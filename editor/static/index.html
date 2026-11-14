@@ -9,7 +9,7 @@
 <body>
   <header class="masthead">
     <h1 class="masthead-title">地理出圖<span class="masthead-mark">編輯器</span></h1>
-    <p class="masthead-note">原型．只在這台電腦上運作</p>
+    <p class="masthead-note">原型．只在這台電腦上運作 <span id="version"></span></p>
     <nav class="file-actions" aria-label="檔案">
       <button type="button" id="new-recipe" class="button">新圖</button>
       <label class="button">開啟配方<input type="file" id="open-recipe" accept="application/json,.json" class="visually-hidden"></label>
@@ -17,6 +17,7 @@
       <label class="export-quality"><span class="visually-hidden">匯出的解析度</span><select id="export-dpi" title="匯出 PNG 的解析度"></select></label>
       <button type="button" id="export-png" class="button button-strong">匯出 PNG</button>
       <button type="button" id="export-pdf" class="button button-strong">匯出 PDF</button>
+      <button type="button" id="quit" class="button" hidden>結束程式</button>
     </nav>
   </header>
 

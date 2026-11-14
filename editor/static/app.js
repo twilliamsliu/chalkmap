@@ -288,6 +288,17 @@ function fillResolution(menu, offered, key) {
   menu.addEventListener("change", () => { try { localStorage.setItem(key, menu.value); } catch { /* not remembered */ } });
 }
 
+// Stops the program behind this page. The page itself stays open, so say what happened.
+async function quit() {
+  try {
+    await post("/api/quit", {});
+    showStatus("程式已結束");
+    showMessage("地理出圖已經結束，可以關掉這個分頁。要再使用時，請重新打開「地理出圖」。");
+  } catch (error) {
+    showMessage(`結束時發生問題：${error.message}`);
+  }
+}
+
 function bindFiles() {
   fillResolution(dom.previewDpi, options.previewDpi, "previewDpi");
   fillResolution(dom.exportDpi, options.exportDpi, "exportDpi");
@@ -311,6 +322,11 @@ async function start() {
     showStatus("無法啟動");
     return;
   }
+  $("version").textContent = `．版本 ${options.version}`;
+  $("quit").hidden = !options.installed;
+  // An installed copy stops by itself some minutes after its page goes quiet; this says the page is still open.
+  setInterval(() => { fetch("/api/version").catch(() => {}); }, 60000);
+  $("quit").addEventListener("click", quit);
   bindView();
   bindFiles();
   startOver();

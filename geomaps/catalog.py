@@ -1,22 +1,22 @@
-"""What the tool can draw with: data files, fonts, palettes, and the counties and regions of Taiwan.
-
-Paths assume the workspace layout: this repo sits beside `data/`, `fonts/` and `tools/`.
-"""
+"""What the tool can draw with: data files, fonts, palettes, and the counties and regions of Taiwan."""
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 
-WORKSPACE = Path(__file__).resolve().parents[2]
-CLI = WORKSPACE / "tools/rustgis-cli-0.6.0-macos-aarch64/rustgis-cli"
-FONT_HOME = WORKSPACE / "fonts/home"          # the engine scans $HOME/Library/Fonts
-CACHE = WORKSPACE / "data/cache"
-WORLD_FILE = WORKSPACE / "data/work/world/countries.geojson"
-COUNTIES_FILE = WORKSPACE / "data/work/territory/county_regions.geojson"
-ELEVATION_FILE = WORKSPACE / "data/work/dem/taiwan/dem_20m.tif"
-RIVER_CHANNELS_FILE = WORKSPACE / "data/work/rivers/riverpoly.shp"
-RIVER_TRIBUTARIES_FILE = WORKSPACE / "data/work/rivers/riverlin.shp"
+from . import paths
+
+PATHS = paths.resolve(dict(os.environ), Path.home(), Path(__file__).resolve().parents[2])
+CLI = PATHS.engine
+FONT_HOME = PATHS.font_home                   # the engine scans $HOME/Library/Fonts
+CACHE = PATHS.cache
+WORLD_FILE = PATHS.world
+COUNTIES_FILE = PATHS.counties
+ELEVATION_FILE = PATHS.elevation
+RIVER_CHANNELS_FILE = PATHS.river_channels
+RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
 
 # The engine's family name, and what the editor calls it.
 FONTS = {"Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "LXGW WenKai TC": "霞鶩文楷",
