@@ -1,0 +1,154 @@
+"""The sheet a map is printed on: where the title, map frame, legend and the rest go.
+
+Built from a blank layout, never from the engine's ready-made publication layout: that one cannot
+drop its frame line, does not re-flow when an element is hidden, and renumbers its elements when a
+text is empty. Here every element is one this module added, so it knows each one's number.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from . import tm
+from .engine import cmd
+
+MARGIN = 12.0
+TITLE_H, SUBTITLE_H, GAP, FOOTER_H = 11.0, 7.0, 3.0, 8.0
+LEGEND_ROW, LEGEND_PAD, LEGEND_W, SWATCH_W = 5.5, 2.5, 52.0, 8.0
+INSET_GAP = 4.0
+FIT_MARGIN = 1.08                             # the area fills this much less than the whole frame
+WIDE_PAGE = 190                               # millimetres; narrower pages get smaller type
+
+
+@dataclass(frozen=True)
+class Rect:
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+@dataclass(frozen=True)
+class View:
+    center: list
+    scale: int
+
+
+def frame_rect(page_w: float, page_h: float, title: bool, subtitle: bool, footer: bool) -> Rect:
+    """The map frame, taking the room that hidden elements leave."""
+    top = MARGIN + (TITLE_H if title else 0) + (SUBTITLE_H if subtitle else 0) + (GAP if title or subtitle else 0)
+    bottom = MARGIN + (FOOTER_H if footer else 0)
+    return Rect(MARGIN, top, page_w - 2 * MARGIN, page_h - top - bottom)
+
+
+def fit(bounds: list, frame: Rect) -> View:
+    """The centre and scale at which the frame just holds `bounds` (degrees), with a little air.
+
+    The engine fits a frame to a layer or to the map view, not to an extent, so it is worked out
+    here. Distances use a sphere, within a percent at the sizes drawn.
+    """
+    west, south, east, north = bounds
+    center = [(west + east) / 2, (south + north) / 2]
+    per_lon, per_lat = tm.metres_per_degree(center[1])
+    scale = max((east - west) * per_lon / (frame.w / 1000), (north - south) * per_lat / (frame.h / 1000))
+    return View([round(center[0], 6), round(center[1], 6)], max(1000, round(scale * FIT_MARGIN)))
+
+
+def visible_rect(view: View, frame: Rect, inset: float = 0.94) -> tuple:
+    """The longitudes and latitudes a frame shows at a view, pulled in a little so names clear its edge.
+
+    The map is drawn in a transverse Mercator projection and this uses a sphere, so the rectangle is
+    approximate: good to a percent or two, which the inset covers.
+    """
+    per_lon, per_lat = tm.metres_per_degree(view.center[1])
+    half_w = frame.w / 1000 * view.scale / 2 * inset / per_lon
+    half_h = frame.h / 1000 * view.scale / 2 * inset / per_lat
+    return view.center[0] - half_w, view.center[1] - half_h, view.center[0] + half_w, view.center[1] + half_h
+
+
+def inset_side(frame: Rect, count: int) -> float:
+    """The side of each square inset frame, so `count` of them fit down the frame's right edge."""
+    return min(42.0, frame.w * 0.24, (frame.h - 40) / max(count, 1) - INSET_GAP)
+
+
+def fit_beside_insets(bounds: list, frame: Rect, has_insets: bool) -> View:
+    """Like `fit`, but keeps the area clear of the column of inset frames on the right."""
+    if not has_insets:
+        return fit(bounds, frame)
+    column = inset_side(frame, 4) + 8
+    view = fit(bounds, Rect(frame.x, frame.y, frame.w - column, frame.h))
+    per_lon, _ = tm.metres_per_degree(view.center[1])
+    shift = (column / 2 / 1000) * view.scale / per_lon           # the frame's centre lies east of the area's
+    return View([round(view.center[0] + shift, 6), view.center[1]], view.scale)
+
+
+class Sheet:
+    """Collects layout commands and numbers the elements they create, as the engine will."""
+
+    def __init__(self, font: str, width: float, height: float):
+        self.font, self.width, self.height, self.count = font, width, height, 0
+        # Without an orientation the engine lays a custom size on its side (210 x 297 comes out 297 x 210).
+        orientation = "landscape" if width > height else "portrait"
+        self.commands = cmd("layout.new", {"name": "sheet", "width": width, "height": height,
+                                           "orientation": orientation, "template": "blank"})
+
+    def _add(self, command: str, params: dict) -> int:
+        self.commands += cmd(command, params)
+        self.count += 1
+        return self.count
+
+    def text(self, text: str, rect: Rect, **style) -> int:
+        return self._add("layout.addElement", {"kind": "text", "text": text, "font": self.font,
+                                               "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h, **style})
+
+    def box(self, rect: Rect, fill: str, outline: str, width: float = 0.4) -> int:
+        return self._add("layout.addElement", {"kind": "rectangle", "fill": fill, "color": outline, "width": width,
+                                               "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
+
+    def line(self, rect: Rect, colour: str, width: float) -> int:
+        return self._add("layout.addElement", {"kind": "line", "dir": "horizontal", "color": colour, "width": width,
+                                               "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
+
+    def frame(self, rect: Rect, view: View, graticule: bool = False) -> int:
+        """A map frame at a view. `graticule` asks the engine for labelled latitude and longitude lines,
+        spaced as it sees fit; it draws them only in projections with straight meridians and parallels."""
+        element = self._add("layout.addFrame", {"x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
+        grid = {"type": "graticule", "step": 0} if graticule else False
+        self.commands += cmd("layout.update", {"element": element, "grid": grid,
+                                               "center": view.center, "scale": view.scale})
+        return element
+
+    def furniture(self, kind: str, frame: int, rect: Rect) -> int:
+        """A north arrow or scale bar tied to a map frame."""
+        return self._add("layout.addElement", {"kind": kind, "frame": frame,
+                                               "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
+
+    def legend(self, frame: Rect, title: str, rows: list, ink: str) -> None:
+        """A boxed legend at the frame's lower left. A row is ("swatch", colour, label) or
+        ("line", colour, width, label)."""
+        if not rows:
+            return
+        height = LEGEND_PAD * 2 + LEGEND_ROW * (len(rows) + (1 if title else 0))
+        box = Rect(frame.x + 4, frame.y + frame.h - 4 - height, LEGEND_W, height)
+        self.box(box, "#fffffff0", ink + "88", 0.3)
+        y = box.y + LEGEND_PAD
+        if title:
+            self.text(title, Rect(box.x + LEGEND_PAD, y, LEGEND_W - 2 * LEGEND_PAD, LEGEND_ROW - 1), size=8.5, bold=True)
+            y += LEGEND_ROW
+        for row in rows:
+            mark = Rect(box.x + LEGEND_PAD, y + 0.6, SWATCH_W, LEGEND_ROW - 2)
+            if row[0] == "swatch":
+                self.box(mark, row[1] + "ff", ink + "aa", 0.3)
+            else:
+                self.line(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7))
+            self.text(row[-1], Rect(mark.x + SWATCH_W + 3, y, LEGEND_W - SWATCH_W - 3 - 2 * LEGEND_PAD, LEGEND_ROW - 1), size=8)
+            y += LEGEND_ROW
+
+    def insets(self, frame: Rect, insets: list, ink: str) -> None:
+        """Small framed maps down the frame's right side, each (caption, centre, scale)."""
+        side = inset_side(frame, max(len(insets), 4))
+        for row, (caption, center, scale) in enumerate(insets):
+            rect = Rect(frame.x + frame.w - side - 4, frame.y + 22 + row * (side + INSET_GAP), side, side)
+            self.box(rect, "#ffffffff", ink, 0.5)
+            self.frame(rect, View(center, scale))
+            self.box(rect, "#ffffff00", ink, 0.5)
+            self.text(caption, Rect(rect.x + 1.5, rect.y + 1.2, side - 3, 5), size=7)

@@ -1,0 +1,130 @@
+"""What the tool can draw with: data files, fonts, palettes, and the counties and regions of Taiwan.
+
+Paths assume the workspace layout: this repo sits beside `data/`, `fonts/` and `tools/`.
+"""
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+
+WORKSPACE = Path(__file__).resolve().parents[2]
+CLI = WORKSPACE / "tools/rustgis-cli-0.6.0-macos-aarch64/rustgis-cli"
+FONT_HOME = WORKSPACE / "fonts/home"          # the engine scans $HOME/Library/Fonts
+CACHE = WORKSPACE / "data/cache"
+WORLD_FILE = WORKSPACE / "data/work/world/countries.geojson"
+COUNTIES_FILE = WORKSPACE / "data/work/territory/county_regions.geojson"
+ELEVATION_FILE = WORKSPACE / "data/work/dem/taiwan/dem_20m.tif"
+RIVER_CHANNELS_FILE = WORKSPACE / "data/work/rivers/riverpoly.shp"
+RIVER_TRIBUTARIES_FILE = WORKSPACE / "data/work/rivers/riverlin.shp"
+
+# The engine's family name, and what the editor calls it.
+FONTS = {"Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "LXGW WenKai TC": "霞鶩文楷",
+         "jf-openhuninn-2.1": "粉圓", "Iansui": "芫荽"}
+
+# Light to dark. ColorBrewer 2.0 five-class schemes (Apache-2.0, colorbrewer2.org) and viridis (CC0).
+PALETTES = {
+    "橘紅": ["#fef0d9", "#fdcc8a", "#fc8d59", "#e34a33", "#b30000"],
+    "黃褐": ["#ffffd4", "#fed98e", "#fe9929", "#d95f0e", "#993404"],
+    "藍": ["#eff3ff", "#bdd7e7", "#6baed6", "#3182bd", "#08519c"],
+    "綠": ["#edf8e9", "#bae4b3", "#74c476", "#31a354", "#006d2c"],
+    "紫": ["#f2f0f7", "#cbc9e2", "#9e9ac8", "#756bb1", "#54278f"],
+    "黃綠藍": ["#ffffcc", "#a1dab4", "#41b6c4", "#2c7fb8", "#253494"],
+    "色盲友善": ["#fde725", "#5dc863", "#21908d", "#3b528b", "#440154"],
+}
+GREY_PALETTE = "灰階"                          # not a fixed ramp: its ends are set in the recipe
+DENSITY_BREAKS = [200, 500, 1000, 2000]
+DENSITY_LABELS = ["未滿 200", "200 – 499", "500 – 999", "1,000 – 1,999", "2,000 以上"]
+
+MAIN_ISLAND = "臺灣本島"
+REGIONS = [MAIN_ISLAND, "澎湖", "金門", "烏坵", "馬祖", "東沙群島", "南沙群島", "釣魚臺列嶼"]
+# Regions that can be drawn in a small frame of their own: caption, centre [lon, lat], scale denominator.
+INSETS = {
+    "馬祖": ("馬祖", [120.21, 26.165], 2_300_000),
+    "金門": ("金門", [118.36, 24.44], 900_000),
+    "東沙群島": ("東沙群島", [116.72, 20.70], 250_000),
+    "南沙群島": ("南沙群島（太平島）", [114.366, 10.377], 60_000),
+}
+MAIN_RIVERS = ["淡水河", "基隆河", "新店溪", "大漢溪", "景美溪", "頭前溪", "大安溪", "大甲溪", "烏溪", "濁水溪",
+               "北港溪", "八掌溪", "曾文溪", "高屏溪", "蘭陽溪", "花蓮溪", "秀姑巒溪", "卑南溪"]
+
+SOURCE_BOUNDARY = "行政界：內政部國土測繪中心（2025 年 3 月版）"
+SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
+SOURCE_ELEVATION = "高程：內政部 20 公尺網格數值地形模型"
+SOURCE_RIVERS = "河川：經濟部水利署"
+
+SOURCE_WORLD = "國界：Natural Earth（公有領域）　國名：外交部"
+
+# Continents in the order the editor lists them, each with the box [west, south, east, north] a map of it
+# shows and a fill colour. Boxes are chosen by hand: a continent's true extent runs to remote islands and,
+# for Asia and North America, across the 180th meridian.
+CONTINENTS = {
+    "亞洲": ([25, -12, 150, 56], "#f4c7a1"), "歐洲": ([-25, 34, 45, 72], "#cbbcdf"), "非洲": ([-20, -36, 53, 38], "#f3e0a0"),
+    "北美洲": ([-170, 7, -50, 75], "#b9d8b2"), "南美洲": ([-82, -56, -34, 13], "#a9d6d1"),
+    "大洋洲": ([110, -48, 180, 2], "#f2b8c2"), "南極洲": ([-180, -90, 180, -60], "#e8e8e8"),
+}
+OTHER_CONTINENT, OTHER_COLOUR = "大洋島嶼", "#dddddd"       # scattered ocean islands: drawn with whichever continents are shown
+WORLD_BOX = [-180, -58, 180, 84]                           # the whole world, without most of Antarctica
+WHOLE_WORLD_SPAN = 200                                     # degrees of longitude beyond which a map is of the world
+PROJECTIONS = {"robinson": "羅賓森", "equalEarth": "Equal Earth（等積）", "naturalEarth": "Natural Earth",
+               "winkelTripel": "溫克爾三重", "mollweide": "摩爾威德（等積）", "mercator": "麥卡托"}
+CENTRES = {"pacific": ("以太平洋為中心", 150), "atlantic": ("以大西洋為中心", 0)}
+
+PAGES = {"a4": (210, 297), "a5": (148, 210), "b5": (176, 250)}   # millimetres, portrait
+
+
+def ring_bounds(polygons: list) -> list:
+    xs = [x for polygon in polygons for x, _ in polygon[0]]
+    ys = [y for polygon in polygons for _, y in polygon[0]]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def union(bounds: list) -> list:
+    return [min(b[0] for b in bounds), min(b[1] for b in bounds), max(b[2] for b in bounds), max(b[3] for b in bounds)]
+
+
+class Catalog:
+    """The county polygons, read once: one feature per (county, region)."""
+
+    def __init__(self, path: Path = COUNTIES_FILE):
+        self.features = json.loads(path.read_text(encoding="utf-8"))["features"]
+        self.bounds = {(f["properties"]["COUNTYNAME"], f["properties"]["REGION"]): ring_bounds(f["geometry"]["coordinates"])
+                       for f in self.features}
+        numbered = {f["properties"]["COUNTYNAME"]: int(f["properties"]["NUM"]) for f in self.features if f["properties"]["NUM"]}
+        self.counties = sorted(numbered, key=numbered.get)
+
+    def regions_of(self, county: str) -> list:
+        return [region for name, region in self.bounds if name == county]
+
+    def select(self, counties: list, regions: list) -> list:
+        return [f for f in self.features
+                if f["properties"]["COUNTYNAME"] in counties and f["properties"]["REGION"] in regions]
+
+    def extent(self, counties: list, regions: list) -> list | None:
+        found = [b for (county, region), b in self.bounds.items() if county in counties and region in regions]
+        return union(found) if found else None
+
+
+@lru_cache(maxsize=1)
+def load() -> Catalog:
+    return Catalog()
+
+
+class World:
+    """The world's countries and territories, read once."""
+
+    def __init__(self, path: Path = WORLD_FILE):
+        self.features = json.loads(path.read_text(encoding="utf-8"))["features"]
+        self.countries = sorted(({"iso": f["properties"]["ISO"], "zh": f["properties"]["NAME_ZH"],
+                                  "en": f["properties"]["NAME_EN"], "continent": f["properties"]["CONTINENT"]}
+                                 for f in self.features), key=lambda c: (c["continent"], c["zh"]))
+        self.codes = [c["iso"] for c in self.countries]
+
+    def select(self, continents: list) -> list:
+        shown = {*continents, OTHER_CONTINENT}
+        return [f for f in self.features if f["properties"]["CONTINENT"] in shown]
+
+
+@lru_cache(maxsize=1)
+def load_world() -> World:
+    return World()

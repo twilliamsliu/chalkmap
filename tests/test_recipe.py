@@ -1,0 +1,133 @@
+import unittest
+
+from geomaps import catalog, recipe
+
+
+class FakeCatalog:
+    """Three counties, enough to exercise selection without reading the 13 MB boundary file."""
+    counties = ["臺北市", "高雄市", "金門縣"]
+    _bounds = {("臺北市", catalog.MAIN_ISLAND): [121.4, 24.9, 121.7, 25.2],
+               ("高雄市", catalog.MAIN_ISLAND): [120.1, 22.4, 121.1, 23.5],
+               ("高雄市", "東沙群島"): [116.7, 20.6, 116.8, 20.8],
+               ("金門縣", "金門"): [118.1, 24.1, 118.5, 24.6]}
+
+    def extent(self, counties, regions):
+        found = [b for (c, r), b in self._bounds.items() if c in counties and r in regions]
+        return catalog.union(found) if found else None
+
+
+CAT = FakeCatalog()
+
+
+class NormalizeTest(unittest.TestCase):
+    def test_empty_recipe_gets_every_default(self):
+        r = recipe.normalize({}, CAT)
+        self.assertEqual(r["area"]["counties"], CAT.counties)
+        self.assertEqual(r["page"], {"size": "a4", "orientation": "portrait", "width": 210, "height": 297})
+        self.assertIsNone(r["view"])
+
+    def test_normalizing_twice_changes_nothing(self):
+        once = recipe.normalize({"title": "  圖（一） "}, CAT)
+        self.assertEqual(recipe.normalize(once, CAT), once)
+        self.assertEqual(once["title"], "圖（一）")
+
+    def test_landscape_swaps_the_page_sides(self):
+        r = recipe.normalize({"page": {"orientation": "landscape"}}, CAT)
+        self.assertEqual((r["page"]["width"], r["page"]["height"]), (297, 210))
+
+    def test_custom_page_keeps_its_size_and_is_bounded(self):
+        r = recipe.normalize({"page": {"size": "custom", "width": 150, "height": 150}}, CAT)
+        self.assertEqual((r["page"]["width"], r["page"]["height"]), (150, 150))
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"page": {"size": "custom", "width": 5, "height": 150}}, CAT)
+
+    def test_unknown_county_is_refused(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"area": {"counties": ["不存在縣"]}}, CAT)
+
+    def test_counties_come_back_in_catalogue_order(self):
+        r = recipe.normalize({"area": {"counties": ["高雄市", "臺北市", "高雄市"]}}, CAT)
+        self.assertEqual(r["area"]["counties"], ["臺北市", "高雄市"])
+
+    def test_area_with_nothing_to_draw_is_refused(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"area": {"counties": ["金門縣"], "regions": [catalog.MAIN_ISLAND]}}, CAT)
+
+    def test_inset_is_dropped_when_no_selected_county_reaches_it(self):
+        r = recipe.normalize({"area": {"counties": ["臺北市"], "insets": ["東沙群島", "金門"]}}, CAT)
+        self.assertEqual(r["area"]["insets"], [])
+
+    def test_inset_is_dropped_when_the_region_is_already_on_the_main_map(self):
+        r = recipe.normalize({"area": {"regions": [catalog.MAIN_ISLAND, "金門"], "insets": ["金門", "東沙群島"]}}, CAT)
+        self.assertEqual(r["area"]["insets"], ["東沙群島"])
+
+    def test_highlight_must_be_among_the_drawn_counties(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"area": {"counties": ["臺北市"]}, "counties": {"highlight": ["高雄市"]}}, CAT)
+
+    def test_grey_range_must_run_light_to_dark(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"counties": {"grey": [80, 20]}}, CAT)
+
+    def test_view_is_checked(self):
+        r = recipe.normalize({"view": {"center": [121.5, 25.0], "scale": 123456.7}}, CAT)
+        self.assertEqual(r["view"], {"center": [121.5, 25.0], "scale": 123457})
+        for bad in ({"center": [10, 25], "scale": 1000}, {"center": [121, 25], "scale": 5}, {"center": "x"}, "oops"):
+            with self.assertRaises(recipe.RecipeError):
+                recipe.normalize({"view": bad}, CAT)
+
+    def test_unknown_keys_are_ignored_and_bad_choices_refused(self):
+        self.assertNotIn("evil", recipe.normalize({"evil": 1, "show": {"evil": True}}, CAT))
+        for bad in ({"font": "Comic Sans"}, {"colour": "neon"}, {"contours": {"interval": 7}}, {"version": 9}, []):
+            with self.assertRaises(recipe.RecipeError):
+                recipe.normalize(bad, CAT)
+
+    def test_a_section_of_the_wrong_type_is_refused_not_crashed_on(self):
+        for bad in ({"area": []}, {"page": "x"}, {"show": 1}, {"counties": None}, {"rivers": []}, {"contours": 5},
+                    {"rivers": {"names": "淡水河"}}):
+            with self.assertRaises(recipe.RecipeError):
+                recipe.normalize(bad, CAT)
+
+    def test_page_too_small_for_a_map_is_refused(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"page": {"size": "custom", "width": 60, "height": 62}}, CAT)
+        bare = {"page": {"size": "custom", "width": 60, "height": 62}, "show": {"title": False, "subtitle": False, "sources": False}}
+        self.assertEqual(recipe.normalize(bare, CAT)["page"]["width"], 60)
+
+    def test_page_too_large_to_draw_is_refused(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"page": {"size": "custom", "width": 800, "height": 800}}, CAT)
+
+    def test_text_loses_what_cannot_be_drawn_or_passed_to_the_engine(self):
+        r = recipe.normalize({"title": "圖\ud800（一）\x00\n", "rivers": {"names": ["淡水河", "", 5, " 基隆河 "]}}, CAT)
+        self.assertEqual(r["title"], "圖（一）")
+        self.assertEqual(r["rivers"]["names"], ["淡水河", "基隆河"])
+
+    def test_world_section(self):
+        r = recipe.normalize({"base": "world", "world": {"continents": ["非洲", "亞洲"], "highlight": ["TWN"]}}, CAT, ["JPN", "TWN"])
+        self.assertEqual(r["base"], "world")
+        self.assertEqual(r["world"]["continents"], ["亞洲", "非洲"])
+        self.assertEqual(r["world"]["highlight"], ["TWN"])
+        self.assertEqual(len(recipe.normalize({"base": "world"}, CAT)["world"]["continents"]), len(catalog.CONTINENTS))
+        for bad in ({"base": "moon"}, {"world": {"projection": "flat"}}, {"world": {"continents": ["亞特蘭提斯"]}},
+                    {"world": {"highlight": ["XXX"]}}, {"world": 3}):
+            with self.assertRaises(recipe.RecipeError):
+                recipe.normalize(bad, CAT, ["JPN", "TWN"])
+
+    def test_a_world_view_may_be_anywhere_and_wraps_past_the_date_line(self):
+        r = recipe.normalize({"base": "world", "view": {"center": [200, -40], "scale": 150_000_000}}, CAT)
+        self.assertEqual(r["view"], {"center": [-160, -40], "scale": 150_000_000})
+        self.assertEqual(recipe.normalize({"base": "world", "view": {"center": [0, 10], "scale": 5_000_000}}, CAT)["view"]["center"], [0, 10])
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"base": "world", "view": {"center": [0, 95], "scale": 5_000_000}}, CAT)
+
+    def test_a_taiwan_view_stays_near_taiwan(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"view": {"center": [0, 10], "scale": 5_000_000}}, CAT)
+
+    def test_text_is_trimmed_to_a_limit(self):
+        self.assertEqual(len(recipe.normalize({"title": "字" * 999}, CAT)["title"]), recipe.TEXT_MAX)
+
+
+if __name__ == "__main__":
+    unittest.main()

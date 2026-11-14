@@ -1,0 +1,133 @@
+"""Layers cut to the map's area ahead of drawing, and kept so the next drawing is quick.
+
+Clipping rivers or contours to a county takes the engine seconds; drawing what is already cut takes
+a fraction of one. Each prepared file is named by a hash of what it was made from.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from . import catalog, contours, graticule, labels
+from .engine import cmd, gp, run
+
+CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
+CONTOUR_MARGIN = 0.01                         # degrees read beyond the area, so lines reach its edge
+
+
+def _stamp(source: Path) -> list:
+    """What changes when a source file is replaced, so files prepared from the old one are not reused."""
+    stat = source.stat()
+    return [source.name, stat.st_mtime_ns, stat.st_size]
+
+
+def _path(kind: str, sources: list, *parts) -> Path:
+    key = [CACHE_VERSION, [_stamp(s) for s in sources], *parts]
+    digest = hashlib.sha1(json.dumps(key, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+    catalog.CACHE.mkdir(parents=True, exist_ok=True)
+    return catalog.CACHE / f"{kind}_{digest}.geojson"
+
+
+def _draft(path: Path) -> Path:
+    """Where a file is written before it takes its real name, so a half-written one is never reused."""
+    draft = path.with_name(f"draft_{path.name}")
+    draft.unlink(missing_ok=True)             # the engine refuses to export over a file
+    return draft
+
+
+def _write(path: Path, collection: dict) -> None:
+    draft = _draft(path)
+    draft.write_text(json.dumps(collection, ensure_ascii=False), encoding="utf-8")
+    os.replace(draft, path)
+
+
+def area(cat: catalog.Catalog, counties: list, regions: list) -> Path:
+    """The selected counties' polygons in the selected regions."""
+    path = _path("area", [catalog.COUNTIES_FILE], counties, regions)
+    if not path.exists():
+        _write(path, {"type": "FeatureCollection", "features": cat.select(counties, regions)})
+    return path
+
+
+def world(countries: catalog.World, continents: list) -> Path:
+    """The countries of the chosen continents."""
+    path = _path("world", [catalog.WORLD_FILE], continents)
+    if not path.exists():
+        _write(path, {"type": "FeatureCollection", "features": countries.select(continents)})
+    return path
+
+
+def graticule_lines(step: int, middle: float) -> Path:
+    """Latitude and longitude lines for a world map centred on `middle`."""
+    path = _path("graticule", [], step, middle)
+    if not path.exists():
+        _write(path, graticule.collection(step, middle))
+    return path
+
+
+def name_points(source: Path, features: list, fields: tuple, visible: tuple, *selection, gap: float = 0.0,
+                centre: float | None = None) -> Path:
+    """Points for the names of `features` (read from `source`) that keep them inside the visible rectangle.
+
+    Any named layer uses this: `fields` are the properties to carry, `selection` whatever chose the features.
+    """
+    rect = [round(v, 4) for v in visible]
+    path = _path("names", [source], fields, rect, gap, centre, *selection)
+    if not path.exists():
+        placed = features if centre is None else labels.recentre(features, centre)   # a world map centred off Greenwich
+        _write(path, labels.label_points(placed, tuple(rect), fields, gap))
+    return path
+
+
+def features_of(path: Path) -> list:
+    return json.loads(path.read_text(encoding="utf-8"))["features"]
+
+
+def clipped_contours(area_file: Path, bounds: list, interval: int, extra: list) -> Path:
+    """Contours inside the area's polygons. Traced here, then cut to the outline by the engine."""
+    # The window traced comes from `bounds`, which two recipes with the same area file can differ in.
+    path = _path("contours", [catalog.ELEVATION_FILE], area_file.name, bounds, interval, extra)
+    if path.exists():
+        return path
+    margin = [bounds[0] - CONTOUR_MARGIN, bounds[1] - CONTOUR_MARGIN, bounds[2] + CONTOUR_MARGIN, bounds[3] + CONTOUR_MARGIN]
+    raw, draft = path.with_name(f"raw_{path.name}"), _draft(path)
+    _write(raw, contours.contours(catalog.ELEVATION_FILE, margin, interval, extra))
+    try:
+        run([area_file, raw], [*gp("clip", input=raw.stem, clip=area_file.stem, output="cut"),
+                               *cmd("share.exportLayer", {"layer": "cut", "path": str(draft)})])
+        os.replace(draft, path)
+    finally:
+        raw.unlink(missing_ok=True)
+        draft.unlink(missing_ok=True)
+    return path
+
+
+def clipped_rivers(area_file: Path) -> tuple:
+    """River channels (polygons, one per river name) and tributaries (lines) inside the area."""
+    source_c, source_t = catalog.RIVER_CHANNELS_FILE, catalog.RIVER_TRIBUTARIES_FILE
+    channels = _path("channels", [source_c], area_file.name)
+    tributaries = _path("tributaries", [source_t], area_file.name)
+    if channels.exists() and tributaries.exists():
+        return channels, tributaries
+    draft_c, draft_t = _draft(channels), _draft(tributaries)
+    try:
+        run([area_file, source_c, source_t], [
+            *gp("clip", input=source_c.stem, clip=area_file.stem, output="pieces"),
+            # A river is hundreds of polygons in the source; merged by name it is one feature, labelled once.
+            *gp("dissolve", input="pieces", field="RIVER_NAME", output="merged"),
+            *cmd("share.exportLayer", {"layer": "merged", "path": str(draft_c)}),
+            *gp("clip", input=source_t.stem, clip=area_file.stem, output="lines"),
+            *cmd("share.exportLayer", {"layer": "lines", "path": str(draft_t)})])
+        os.replace(draft_c, channels)
+        os.replace(draft_t, tributaries)
+    finally:
+        draft_c.unlink(missing_ok=True)
+        draft_t.unlink(missing_ok=True)
+    return channels, tributaries
+
+
+def river_names(channels: Path) -> list:
+    """The names of the rivers in a prepared channels file, sorted."""
+    return sorted({f["properties"].get("RIVER_NAME") or "" for f in features_of(channels)} - {""})

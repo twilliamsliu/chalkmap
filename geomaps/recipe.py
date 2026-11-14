@@ -1,0 +1,193 @@
+"""The map recipe: what map is wanted, with no engine commands in it.
+
+A recipe is plain JSON, so it can be saved, reopened and edited. `normalize` fills in what is
+missing and rejects what makes no sense, so everything after it can trust the recipe.
+"""
+from __future__ import annotations
+
+import copy
+
+from . import catalog, contours, sheet
+
+VERSION = 1
+PAGE_MM = (60, 900)                           # the smallest and largest page side accepted
+PAGE_AREA_MAX = 420 * 594                     # square millimetres (A2): larger sheets at 300 dpi exhaust memory
+FRAME_MIN = 30                                # millimetres left for the map once the other elements are placed
+SCALE = (1_000, 400_000_000)                  # a street map to the whole world on a postcard
+TEXT_MAX = 200
+
+DEFAULT = {
+    "version": VERSION,
+    "base": "taiwan",                         # or "world"
+    "page": {"size": "a4", "orientation": "portrait", "width": 210, "height": 297},
+    "area": {"counties": [], "regions": [catalog.MAIN_ISLAND, "澎湖"], "insets": []},
+    "view": None,                             # None fits the area; else {"center": [lon, lat], "scale": n}
+    "colour": "colour",                       # or "grey", for photocopying
+    "font": "Noto Sans TC",
+    "title": "臺灣各縣市人口密度",
+    "subtitle": "2024 年底",
+    "show": {"title": True, "subtitle": True, "northArrow": True, "scaleBar": True, "legend": True, "sources": True,
+             "graticule": False},
+    "counties": {"fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
+                 "highlight": []},
+    "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
+    "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
+    # Used when base is "world". No continents means all of them.
+    "world": {"continents": [], "centre": "pacific", "projection": "robinson", "fill": "continent",
+              "labels": "zh", "borders": True, "highlight": []},
+}
+
+
+class RecipeError(ValueError):
+    """The recipe asks for something that cannot be drawn; the message is fit to show to the user."""
+
+
+def _choice(value, allowed, what: str):
+    if value not in allowed:
+        raise RecipeError(f"{what}：不認得「{value}」")
+    return value
+
+
+def _names(value, allowed, what: str) -> list:
+    if not isinstance(value, list) or any(not isinstance(v, str) for v in value):
+        raise RecipeError(f"{what}：格式不對")
+    unknown = [v for v in value if v not in allowed]
+    if unknown:
+        raise RecipeError(f"{what}：不認得「{'、'.join(unknown[:5])}」")
+    return [v for v in allowed if v in value]            # in the catalogue's order, without repeats
+
+
+def _text(value, what: str) -> str:
+    if not isinstance(value, str):
+        raise RecipeError(f"{what}：要是文字")
+    printable = "".join(c for c in value if not 0xD800 <= ord(c) <= 0xDFFF and (c.isprintable() or c == " "))
+    return printable.strip()[:TEXT_MAX]
+
+
+def _number(value, low: float, high: float, what: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+        raise RecipeError(f"{what}：要在 {low} 到 {high} 之間")
+    return value
+
+
+def _merged(given: dict) -> dict:
+    """The defaults with the given recipe's values over them, one level into each section."""
+    out = copy.deepcopy(DEFAULT)
+    for key, value in given.items():
+        if key not in out:
+            continue
+        if isinstance(out[key], dict) and not isinstance(value, dict):
+            raise RecipeError(f"配方的「{key}」格式不對")
+        if isinstance(out[key], dict):
+            out[key].update({k: v for k, v in value.items() if k in out[key]})
+        else:
+            out[key] = value
+    return out
+
+
+def _page(page: dict) -> dict:
+    size = _choice(page["size"], [*catalog.PAGES, "custom"], "紙張")
+    orientation = _choice(page["orientation"], ["portrait", "landscape"], "方向")
+    if size == "custom":
+        width = _number(page["width"], *PAGE_MM, "紙張寬度（公釐）")
+        height = _number(page["height"], *PAGE_MM, "紙張高度（公釐）")
+    else:
+        short, long = catalog.PAGES[size]
+        width, height = (long, short) if orientation == "landscape" else (short, long)
+    if width * height > PAGE_AREA_MAX:
+        raise RecipeError("紙張太大：最大到 A2（420 × 594 公釐）")
+    return {"size": size, "orientation": orientation, "width": width, "height": height}
+
+
+def _area(area: dict, cat: catalog.Catalog) -> dict:
+    counties = _names(area["counties"], cat.counties, "縣市") or list(cat.counties)
+    regions = _names(area["regions"], catalog.REGIONS, "區域")
+    insets = [r for r in _names(area["insets"], list(catalog.INSETS), "插圖框") if r not in regions]
+    if cat.extent(counties, regions) is None:
+        raise RecipeError("選的縣市在勾選的區域裡沒有任何範圍，請多勾一個區域（例如臺灣本島）")
+    return {"counties": counties, "regions": regions,
+            "insets": [r for r in insets if cat.extent(counties, [r])]}
+
+
+VIEW_LIMITS = {"taiwan": ((100, 135), (5, 35)), "world": ((-540, 540), (-90, 90))}   # longitudes, latitudes
+
+
+def _view(view, base: str) -> dict | None:
+    """The map's centre and scale. A world map may be dragged past the 180th meridian; its longitude wraps."""
+    if view is None:
+        return None
+    if not isinstance(view, dict) or not isinstance(view.get("center"), list) or len(view["center"]) != 2:
+        raise RecipeError("檢視範圍：格式不對")
+    lons, lats = VIEW_LIMITS[base]
+    lon, lat = _number(view["center"][0], *lons, "經度"), _number(view["center"][1], *lats, "緯度")
+    if base == "world":
+        lon = (lon + 180) % 360 - 180
+    return {"center": [lon, lat], "scale": round(_number(view.get("scale"), *SCALE, "比例尺"))}
+
+
+def _world(world: dict, codes: list) -> dict:
+    continents = _names(world["continents"], list(catalog.CONTINENTS), "洲") or list(catalog.CONTINENTS)
+    return {
+        "continents": continents,
+        "centre": _choice(world["centre"], list(catalog.CENTRES), "世界地圖的中心"),
+        "projection": _choice(world["projection"], list(catalog.PROJECTIONS), "投影"),
+        "fill": _choice(world["fill"], ["continent", "plain", "none"], "國家底色"),
+        "labels": _choice(world["labels"], ["zh", "en", "none"], "國名"),
+        "borders": bool(world["borders"]),
+        "highlight": _names(world["highlight"], codes, "塗深的國家"),
+    }
+
+
+def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None) -> dict:
+    """A complete, valid recipe from a partial or untrusted one. Raises RecipeError.
+
+    `world_codes` are the country codes a world map may highlight; without them none are accepted.
+    """
+    if not isinstance(given, dict):
+        raise RecipeError("配方格式不對")
+    if given.get("version", VERSION) != VERSION:
+        raise RecipeError(f"這份配方是第 {given.get('version')} 版，這個程式只讀第 {VERSION} 版")
+    r = _merged(given)
+    area = _area(r["area"], cat)
+    counties, show, layer_c, layer_k, layer_r = r["counties"], r["show"], r["counties"], r["contours"], r["rivers"]
+    grey = [_number(v, 0, 100, "灰階深淺") for v in counties["grey"]] if isinstance(counties["grey"], list) else []
+    if len(grey) != 2 or grey[0] >= grey[1]:
+        raise RecipeError("灰階深淺：最淺要比最深小")
+    if not isinstance(layer_r["names"], list):
+        raise RecipeError("河川名稱：格式不對")
+    page, title, subtitle = _page(r["page"]), _text(r["title"], "標題"), _text(r["subtitle"], "副標題")
+    frame = sheet.frame_rect(page["width"], page["height"], bool(show["title"]) and bool(title),
+                             bool(show["subtitle"]) and bool(subtitle), bool(show["sources"]))
+    if min(frame.w, frame.h) < FRAME_MIN:
+        raise RecipeError("紙張太小，放不下地圖；請加大紙張，或關掉標題、副標題、資料來源")
+    return {
+        "version": VERSION,
+        "base": _choice(r["base"], ["taiwan", "world"], "地圖範圍"),
+        "world": _world(r["world"], world_codes or []),
+        "page": page,
+        "area": area,
+        "view": _view(r["view"], _choice(r["base"], ["taiwan", "world"], "地圖範圍")),
+        "colour": _choice(r["colour"], ["colour", "grey"], "色彩"),
+        "font": _choice(r["font"], list(catalog.FONTS), "字型"),
+        "title": title,
+        "subtitle": subtitle,
+        "show": {key: bool(show[key]) for key in DEFAULT["show"]},
+        "counties": {
+            "fill": _choice(layer_c["fill"], ["none", "plain", "density"], "縣市底色"),
+            "palette": _choice(layer_c["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE], "色票"),
+            "grey": grey,
+            "borders": bool(layer_c["borders"]),
+            "labels": _choice(layer_c["labels"], ["none", "name", "number"], "縣市名稱"),
+            "highlight": _names(layer_c["highlight"], area["counties"], "塗深的縣市"),
+        },
+        "contours": {
+            "show": bool(layer_k["show"]),
+            "interval": _choice(layer_k["interval"], [0, *contours.INTERVALS], "等高距"),
+            "labels": bool(layer_k["labels"]),
+        },
+        "rivers": {
+            "show": bool(layer_r["show"]),
+            "tributaries": bool(layer_r["tributaries"]),
+            "names": [_text(n, "河川名稱") for n in layer_r["names"] if isinstance(n, str) and n.strip()][:60],
+        },
+    }
