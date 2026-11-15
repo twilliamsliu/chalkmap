@@ -2,6 +2,7 @@
 """The map editor's local server: serves the page and draws recipes with the engine.
 
     python3 editor/server.py [--port 8765]
+    python3 editor/server.py --hosted          (started by an application shell, see shell/)
 
 Standard library only. It listens on 127.0.0.1 and nowhere else: it starts a local program on
 request and reads files under the workspace, so it must not be reachable from the network.
@@ -14,11 +15,9 @@ import hashlib
 import json
 import logging
 import logging.handlers
-import subprocess
 import sys
 import tempfile
 import threading
-import time
 import urllib.error
 import urllib.request
 import webbrowser
@@ -34,11 +33,9 @@ from geomaps.engine import EngineError                         # noqa: E402
 HOST, DEFAULT_PORT = "127.0.0.1", 8765
 PORTS_TRIED = 20                               # ports after the default tried when it is taken by something else
 APP_NAME = "geo-teacher-maps"
-IDLE_SECONDS = 300                             # an installed copy stops this long after its page was last heard from
 LOG_BYTES = 1_000_000
-# Browsers that can show a page in a window of its own, without tabs or an address bar, so the editor
-# looks like the application the user opened and is not lost among their tabs.
-APP_WINDOW_BROWSERS = ["Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium"]
+HOSTED_PORT = 8775                             # a hosted server's first choice: see hosted_server
+READY = "geomaps-editor ready"                 # followed by the port, on standard output, once a hosted server listens
 VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
 # Which copy this is: a second launch of the same copy shows the running editor, but a different copy
 # (another version, or a developer's checkout) must start its own and not hand the user someone else's.
@@ -56,11 +53,11 @@ def world_codes() -> list:
     return catalog.load_world().codes if catalog.WORLD_FILE.exists() else []
 
 
-def options(cat: catalog.Catalog) -> dict:
-    """What the page needs to build its controls."""
+def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
+    """What the page needs to build its controls. `hosted` says an application shell shows the page."""
     return {
         "default": recipe.normalize({}, cat),
-        "version": VERSION, "installed": catalog.PATHS.installed,
+        "version": VERSION, "installed": catalog.PATHS.installed, "hosted": hosted,
         "previewDpi": {"choices": render.PREVIEW_CHOICES, "default": render.PREVIEW_DPI},
         "exportDpi": {"choices": render.EXPORT_CHOICES, "default": render.EXPORT_DPI},
         "continents": list(catalog.CONTINENTS), "projections": catalog.PROJECTIONS,
@@ -76,11 +73,6 @@ def options(cat: catalog.Catalog) -> dict:
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "GeoMapsEditor/0"
-    last_heard = time.monotonic()              # when any request last arrived; the open page calls in every minute
-
-    def parse_request(self) -> bool:
-        Handler.last_heard = time.monotonic()
-        return super().parse_request()
     timeout = 30                               # seconds a connection may stall before it is dropped
 
     def log_message(self, fmt: str, *args) -> None:
@@ -124,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/version":
             return self._json(HTTPStatus.OK, {"app": APP_NAME, "version": VERSION, "instance": INSTANCE})
         if path == "/api/options":
-            return self._json(HTTPStatus.OK, options(catalog.load()))
+            return self._json(HTTPStatus.OK, options(catalog.load(), getattr(self.server, "hosted", False)))
         name = "index.html" if path == "/" else path.removeprefix("/static/")
         try:
             file = (STATIC / name).resolve()
@@ -138,10 +130,6 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_request():
             return self._json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
         path = self.path.split("?", 1)[0]
-        if path == "/api/quit":
-            self._json(HTTPStatus.OK, {"stopped": True})
-            log.info("stopped from the editor")
-            return threading.Thread(target=self.server.shutdown, daemon=True).start()
         if path not in ("/api/render", "/api/export"):
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         try:
@@ -197,24 +185,52 @@ def bind(first: int) -> tuple:
 
 
 def open_editor(address: str) -> None:
-    """Shows the editor: in a window of its own where a browser offers that, else as a tab in the default browser."""
-    if sys.platform == "darwin":
-        for browser in APP_WINDOW_BROWSERS:
-            if any((folder / f"{browser}.app").exists() for folder in (Path("/Applications"), Path.home() / "Applications")):
-                # -n hands the request to the browser even when it is already running, which then opens the window.
-                started = subprocess.run(["open", "-na", browser, "--args", f"--app={address}"], capture_output=True)
-                if started.returncode == 0:
-                    return log.info("opened in a %s window", browser)
     webbrowser.open(address)
     log.info("opened in the default browser")
 
 
-def stop_when_idle(server: ThreadingHTTPServer) -> None:
-    """Stops an installed copy once its page has gone quiet: the window was closed and nobody is using it."""
-    while time.monotonic() - Handler.last_heard < IDLE_SECONDS:
-        time.sleep(15)
-    log.info("no page open for %d seconds: stopping", IDLE_SECONDS)
+def announce(port: int, stream) -> None:
+    """Tells the shell that started this server which port to open."""
+    stream.write(f"{READY} {port}\n")
+    stream.flush()
+
+
+def stop_when_host_leaves(server, stream) -> None:
+    """Stops a hosted server when the shell's end of the pipe closes: it quit, or it crashed."""
+    while stream.read(4096):
+        pass
+    log.info("the application shell is gone: stopping")
     server.shutdown()
+
+
+def hosted_server(port: int | None) -> ThreadingHTTPServer:
+    """A server on `port`, or with none given on HOSTED_PORT if it is free and else on any free port.
+
+    The same port from one launch to the next matters: the web view keeps what the page remembers
+    (the chosen resolutions) per address, port included.
+    """
+    if port:
+        return ThreadingHTTPServer((HOST, port), Handler)
+    try:
+        return ThreadingHTTPServer((HOST, HOSTED_PORT), Handler)
+    except OSError:
+        return ThreadingHTTPServer((HOST, 0), Handler)
+
+
+def serve_hosted(port: int | None) -> None:
+    """Runs for an application shell, which owns the window and decides when this ends."""
+    server = hosted_server(port)
+    server.hosted = True
+    catalog.load()
+    log.info("editor %s hosted at http://%s:%d/", VERSION, HOST, server.server_address[1])
+    threading.Thread(target=stop_when_host_leaves, args=[server, sys.stdin.buffer], daemon=True).start()
+    announce(server.server_address[1], sys.stdout)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        log.info("stopped")
+    finally:
+        server.server_close()
 
 
 def start_logging() -> None:
@@ -229,15 +245,19 @@ def start_logging() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--port", type=int, help=f"default {DEFAULT_PORT}; when hosted, {HOSTED_PORT} or any free port")
     parser.add_argument("--open", action="store_true", help="open the editor in the default browser")
+    parser.add_argument("--hosted", action="store_true",
+                        help=f"run for an application shell: print '{READY} PORT' and stop when standard input closes")
     args = parser.parse_args()
     start_logging()
     for needed in (catalog.CLI, catalog.COUNTIES_FILE, catalog.FONT_HOME):
         if not needed.exists():
             log.error("missing: %s", needed)
             sys.exit(f"missing: {needed}")
-    server, port = bind(args.port)
+    if args.hosted:
+        return serve_hosted(args.port)
+    server, port = bind(args.port or DEFAULT_PORT)
     address = f"http://{HOST}:{port}/"
     if args.open:
         threading.Timer(0.3, open_editor, [address]).start()
@@ -246,8 +266,6 @@ def main() -> None:
         return
     catalog.load()
     log.info("editor %s at %s", VERSION, address)
-    if catalog.PATHS.installed:
-        threading.Thread(target=stop_when_idle, args=[server], daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
