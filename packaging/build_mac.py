@@ -5,16 +5,17 @@
 
 `--python` is an unpacked relocatable CPython (python-build-standalone, `install_only_stripped`),
 whose `bin/python3` runs wherever the folder is put. The engine, fonts and data come from the
-workspace this repo sits in. Nothing is downloaded and nothing built here is run.
+workspace this repo sits in. The program the user opens is the shell in `shell/mac/`, compiled here
+with `swiftc` (Apple's Command Line Tools). Nothing is downloaded and nothing built here is run.
 
-The application is not signed. The first time it is opened macOS asks the user to allow it.
+The application carries no developer's signature, only the local ("ad hoc") one that seals its
+contents. The first time it is opened macOS asks the user to allow it.
 """
 from __future__ import annotations
 
 import argparse
 import plistlib
 import shutil
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -22,7 +23,12 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 WORKSPACE = REPO.parent
 APP_NAME, BUNDLE_ID = "地理出圖", "tw.geo-teacher-maps.editor"
-MINIMUM_MACOS = "11.0"
+EXECUTABLE, ICON = "GeoTeacherMaps", "AppIcon"
+MINIMUM_MACOS = "13.0"
+SWIFT_TARGET = f"arm64-apple-macos{MINIMUM_MACOS}"
+LANGUAGE = "zh-Hant"
+RECIPE_EXTENSION, RECIPE_TYPE, RECIPE_KIND = "geomap", f"{BUNDLE_ID}.recipe", "地理出圖配方"
+SHELL = REPO / "shell/mac"
 ENGINE = WORKSPACE / "tools/rustgis-cli-0.6.0-macos-aarch64"
 FONTS = WORKSPACE / "fonts/src"
 FONT_FOLDERS = ["noto-sans-tc", "noto-serif-tc", "lxgw-wenkai-tc", "jf-openhuninn", "iansui"]
@@ -34,23 +40,15 @@ DATA = {
     **{f"rivers/{stem}.{ext}": "rivers" for stem in ("riverpoly", "riverlin") for ext in ("shp", "shx", "dbf", "prj", "cpg")},
 }
 # Parts of the Python runtime the editor never imports: its test suite, Tk, IDLE, pip, C headers.
-PYTHON_UNUSED = ["include", "share", "bin/idle3", "bin/idle3.13", "bin/pip", "bin/pip3", "bin/pip3.13", "bin/pydoc3",
-                 "bin/pydoc3.13", "bin/python3-config", "bin/python3.13-config", "lib/python3.13/test",
-                 "lib/python3.13/idlelib", "lib/python3.13/tkinter", "lib/python3.13/turtledemo",
-                 "lib/python3.13/ensurepip", "lib/python3.13/site-packages/pip", "lib/python3.13/config-3.13-darwin",
-                 "lib/tcl9.0", "lib/tk9.0", "lib/tcl8.6", "lib/tk8.6", "lib/itcl4.3.2", "lib/thread3.0.1", "lib/pkgconfig"]
+PYTHON_UNUSED = ["include", "share", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "bin/python3*-config",
+                 "lib/python3.*/test", "lib/python3.*/idlelib", "lib/python3.*/tkinter", "lib/python3.*/turtledemo",
+                 "lib/python3.*/ensurepip", "lib/python3.*/site-packages/pip*", "lib/python3.*/config-3.*-darwin",
+                 "lib/python3.*/lib-dynload/_tkinter*", "lib/tcl*", "lib/tk*", "lib/itcl*", "lib/thread*",
+                 "lib/libtcl*", "lib/libtk*", "lib/pkgconfig"]
+# Programs inside Resources that the shell or the server starts. Each must carry a signature of its own:
+# the system kills an unsigned program on Apple silicon, and the application's seal does not sign them.
+HELPERS = ["python/bin/python3", "engine/rustgis-cli"]
 FONT_SUFFIXES, LICENCE_NAMES = {".otf", ".ttf"}, {"LICENSE", "OFL.txt"}
-
-LAUNCHER = """#!/bin/bash
-# Starts the editor's local server with the bundled Python and opens it in the browser.
-RESOURCES="$(cd "$(dirname "$0")/../Resources" && pwd)"
-export GEOMAPS_RESOURCES="$RESOURCES"
-# The user has just chosen to open this application. Its helper programs arrived in the same download
-# and carry the same "downloaded" mark, which would stop each of them separately; clear it for this
-# application's own files. This fails harmlessly when the application is run from a read-only place.
-xattr -dr com.apple.quarantine "$RESOURCES/.." 2>/dev/null || true
-exec "$RESOURCES/python/bin/python3" -I "$RESOURCES/app/editor/server.py" --open
-"""
 
 NOTICE = """# 地理出圖 {version}
 
@@ -98,12 +96,12 @@ def add_python(runtime: Path, target: Path) -> str:
     if not binary.exists():
         sys.exit(f"--python: no bin/python3 in {runtime}")
     copy(runtime, target)
-    for unused in PYTHON_UNUSED:
-        path = target / unused
-        if path.is_dir():
-            shutil.rmtree(path)
-        elif path.exists() or path.is_symlink():
-            path.unlink()
+    for pattern in PYTHON_UNUSED:
+        for path in sorted(target.glob(pattern)):
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
     return next((p.name.removeprefix("python") for p in (target / "lib").glob("python3.*")), "3")
 
 
@@ -114,6 +112,62 @@ def add_fonts(resources: Path) -> None:
                 copy(file, resources / "fonts/Library/Fonts" / file.name)      # the engine scans $HOME/Library/Fonts
             elif file.name in LICENCE_NAMES:
                 copy(file, resources / "licenses/fonts" / folder / file.name)
+
+
+def info_plist(version: str) -> dict:
+    """What the system reads about the application: how to start it, which files are its own, its language."""
+    return {
+        "CFBundleName": APP_NAME, "CFBundleDisplayName": APP_NAME, "CFBundleIdentifier": BUNDLE_ID,
+        "CFBundleExecutable": EXECUTABLE, "CFBundleIconFile": ICON, "CFBundlePackageType": "APPL",
+        "CFBundleVersion": version, "CFBundleShortVersionString": version, "CFBundleInfoDictionaryVersion": "6.0",
+        "LSMinimumSystemVersion": MINIMUM_MACOS, "LSArchitecturePriority": ["arm64"],
+        "LSApplicationCategoryType": "public.app-category.education",
+        "NSPrincipalClass": "NSApplication", "NSHighResolutionCapable": True, "NSSupportsAutomaticGraphicsSwitching": True,
+        # The only language there is, so the system's own panels use it whatever the Mac is set to.
+        "CFBundleDevelopmentRegion": LANGUAGE, "CFBundleLocalizations": [LANGUAGE],
+        # The page comes from this program's own server on 127.0.0.1, over plain HTTP.
+        "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
+        "UTExportedTypeDeclarations": [{
+            "UTTypeIdentifier": RECIPE_TYPE, "UTTypeDescription": RECIPE_KIND, "UTTypeConformsTo": ["public.json"],
+            "UTTypeTagSpecification": {"public.filename-extension": [RECIPE_EXTENSION]}}],
+        "CFBundleDocumentTypes": [{
+            "CFBundleTypeName": RECIPE_KIND, "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner",
+            "LSItemContentTypes": [RECIPE_TYPE]}],
+    }
+
+
+def compile_shell(target: Path) -> None:
+    """Compiles shell/mac into the program the user opens."""
+    sources = sorted(str(file) for file in SHELL.glob("*.swift"))
+    if not sources:
+        sys.exit(f"missing: {SHELL}/*.swift")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(["swiftc", "-swift-version", "5", "-O", "-target", SWIFT_TARGET, *sources, "-o", str(target)], check=True)
+    except FileNotFoundError:
+        sys.exit("swiftc not found: install Apple's Command Line Tools (xcode-select --install)")
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"the shell did not compile (swiftc exit {error.returncode})")
+
+
+def seal(app: Path) -> None:
+    """Signs the application ad hoc: no developer identity, but its contents are sealed and consistent.
+
+    Without it the program's own signature (the linker's) does not cover Info.plist and the resources,
+    and macOS calls a downloaded copy "damaged" instead of asking the user whether to open it.
+    """
+    try:
+        subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True, capture_output=True)
+    except (FileNotFoundError, subprocess.CalledProcessError) as error:
+        sys.exit(f"could not seal the application: {getattr(error, 'stderr', b'').decode(errors='replace') or error}")
+
+
+def verify(app: Path) -> None:
+    """Stops the build if the seal or a helper program's own signature would not pass on the user's Mac."""
+    for target in [app, *(app / "Contents/Resources" / helper for helper in HELPERS)]:
+        checked = subprocess.run(["codesign", "--verify", "--strict", str(target)], capture_output=True)
+        if checked.returncode != 0:
+            sys.exit(f"signature check failed: {target}\n{checked.stderr.decode(errors='replace')}")
 
 
 def build(runtime: Path, out: Path) -> Path:
@@ -134,18 +188,16 @@ def build(runtime: Path, out: Path) -> Path:
         copy(WORK / source, resources / "data" / folder / Path(source).name)
     (resources / "licenses/NOTICE.md").write_text(NOTICE.format(version=version, python=python_version), encoding="utf-8")
 
-    launcher = contents / "MacOS/launcher"
-    launcher.parent.mkdir(parents=True)
-    launcher.write_text(LAUNCHER, encoding="utf-8")
-    launcher.chmod(launcher.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    compile_shell(contents / "MacOS" / EXECUTABLE)
+    copy(REPO / "packaging" / f"{ICON}.icns", resources / f"{ICON}.icns")
+    (resources / f"{LANGUAGE}.lproj").mkdir()
+    (resources / f"{LANGUAGE}.lproj/InfoPlist.strings").write_text(
+        f'CFBundleName = "{APP_NAME}";\nCFBundleDisplayName = "{APP_NAME}";\n', encoding="utf-16")
+    (contents / "PkgInfo").write_text("APPL????", encoding="ascii")
     with open(contents / "Info.plist", "wb") as f:
-        plistlib.dump({"CFBundleName": APP_NAME, "CFBundleDisplayName": APP_NAME, "CFBundleIdentifier": BUNDLE_ID,
-                       "CFBundleExecutable": "launcher", "CFBundlePackageType": "APPL", "CFBundleVersion": version,
-                       "CFBundleShortVersionString": version, "LSMinimumSystemVersion": MINIMUM_MACOS,
-                       "LSArchitecturePriority": ["arm64"], "NSHighResolutionCapable": True,
-                       # No Dock icon or menu bar: the program has no window of its own, and one that held the
-                       # focus would keep the browser window with the editor behind whatever was in front.
-                       "LSUIElement": True}, f)
+        plistlib.dump(info_plist(version), f)
+    seal(app)
+    verify(app)
     return app
 
 

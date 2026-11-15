@@ -15,6 +15,33 @@ python3 editor/server.py          # then open http://127.0.0.1:8765/
 
 Standard library only, Python 3.9 or later; nothing to install. The server listens on 127.0.0.1 only.
 
+## Run it as a Mac application
+
+In development, against this checkout:
+
+```sh
+swiftc -swift-version 5 -O -target arm64-apple-macos13.0 shell/mac/*.swift -o /tmp/GeoMapsShell
+/tmp/GeoMapsShell --server editor/server.py
+```
+
+The shell in `shell/mac/` gives the editor a window, a menu bar and native open and save panels. It
+starts `editor/server.py --hosted` itself and stops it when the window closes. It needs the Swift
+compiler from Apple's Command Line Tools and macOS 13 or later.
+
+To build the application a teacher installs (`地理出圖.app` and a zip of it, in the workspace's `dist/`):
+
+```sh
+python3 packaging/build_mac.py --python PATH/TO/unpacked-python-build-standalone
+```
+
+It compiles the shell, puts Python, the engine, the fonts and the data inside, declares `.geomap`
+files as the application's own, and seals the result with an ad hoc signature (no developer
+identity). Add `--check OUT.png` when starting the built program from a terminal
+(`地理出圖.app/Contents/MacOS/GeoTeacherMaps --check OUT.png`) to have it draw a map, save a picture
+of its window and quit. `packaging/安裝說明-Mac.md` is what the teacher reads.
+
+Recipes are saved as `.geomap` files (JSON inside). Older `.json` recipes still open.
+
 ## Run the tests
 
 ```sh
@@ -42,6 +69,8 @@ looking at the output.
 | `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export` |
 | `editor/static/` | The page: `app.js` (state, preview, pan and zoom), `controls.js` (the settings rail) |
 | `editor/static/start.js` | The start card: a few coarse choices before anything is drawn |
+| `shell/mac/` | The Mac application shell: window, menu bar, open and save panels around the page |
+| `packaging/` | `build_mac.py` builds the Mac application; `make_icon.swift` drew `AppIcon.icns`; the install notes |
 | `prep/world.py` | One-off data preparation: Natural Earth countries with Traditional Chinese names |
 | `spikes/` | Scripts from the feasibility check. Superseded by `geomaps/`; kept for the record |
 
