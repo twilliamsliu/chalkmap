@@ -50,7 +50,7 @@ MAIN_RIVERS = ["淡水河", "基隆河", "新店溪", "大漢溪", "景美溪", 
 
 SOURCE_BOUNDARY = "行政界：內政部國土測繪中心（2025 年 3 月版）"
 SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
-SOURCE_ELEVATION = "高程：內政部 20 公尺網格數值地形模型"
+SOURCE_ELEVATION = "高程：內政部地政司 20 公尺網格數值地形模型（2026 年版）"
 SOURCE_RIVERS = "河川：經濟部水利署"
 
 SOURCE_WORLD = "國界：Natural Earth（公有領域）　國名：外交部"

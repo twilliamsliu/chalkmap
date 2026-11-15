@@ -72,6 +72,7 @@ looking at the output.
 | `shell/mac/` | The Mac application shell: window, menu bar, open and save panels around the page |
 | `packaging/` | `build_mac.py` builds the Mac application; `make_icon.swift` drew `AppIcon.icns`; the install notes |
 | `prep/world.py` | One-off data preparation: Natural Earth countries with Traditional Chinese names |
+| `prep/dem.py` | One-off data preparation: the ministry's 20 m elevation model with heights rounded to whole metres |
 | `spikes/` | Scripts from the feasibility check. Superseded by `geomaps/`; kept for the record |
 
 ## The recipe
