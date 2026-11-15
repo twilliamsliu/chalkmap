@@ -74,8 +74,22 @@ def label_commands(layer: str, field_name: str, font: str, colour: str, size: fl
     return out + cmd("labels.placement", {"layer": layer, **style.get("placement", {"position": "auto"})})
 
 
+def density_class_count(densities: list) -> int:
+    """How many classes the engine makes of DENSITY_BREAKS for counties with these densities.
+
+    It closes the last class at the largest value in the layer, so it makes no class above that one:
+    central Taiwan alone, where no county reaches 2,000, gets four classes and not five. Asking it to
+    colour a class it did not make is an error, so only this many are coloured.
+    """
+    known = [d for d in densities if d is not None]
+    return sum(bound < max(known) for bound in catalog.DENSITY_BREAKS) + 1 if known else 0
+
+
 def county_commands(recipe: dict, area_stem: str, colours: dict, ramp: list) -> list:
-    """Land, county fills, borders and names. Returns commands; the layers end up LAND and COUNTIES."""
+    """Land, county fills, borders and names. Returns commands; the layers end up LAND and COUNTIES.
+
+    `ramp` holds a colour for each density class the engine will make, lightest first.
+    """
     layer, font = recipe["counties"], recipe["font"]
     out = gp("dissolve", input=area_stem, output=LAND) + cmd("layer.rename", {"layer": area_stem, "name": COUNTIES})
     land = WHITE if layer["fill"] == "none" else colours["land"]      # "none" is the bare outline, for fill-in maps
@@ -172,33 +186,49 @@ def frame_of(recipe: dict) -> sheet.Rect:
 
 def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend, sources: list,
             out: Path, dpi: int, insets: list, engine_graticule: bool = True) -> None:
-    """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready."""
+    """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.
+
+    The job's meta gets `elements`: where each thing on the sheet lies, in millimetres from the page's top
+    left, so the editor can tell which one a click on the preview lands on.
+    """
     page, show = recipe["page"], recipe["show"]
     title, subtitle = show["title"] and bool(recipe["title"]), show["subtitle"] and bool(recipe["subtitle"])
     paper = sheet.Sheet(recipe["font"], page["width"], page["height"])
     inner, big = page["width"] - 2 * sheet.MARGIN, page["width"] >= sheet.WIDE_PAGE
+    placed = []
+
+    def place(key: str, rect: sheet.Rect) -> sheet.Rect:
+        placed.append({"key": key, "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
+        return rect
+
     if title:
-        paper.text(recipe["title"], sheet.Rect(sheet.MARGIN, sheet.MARGIN, inner, sheet.TITLE_H),
+        paper.text(recipe["title"], place("title", sheet.Rect(sheet.MARGIN, sheet.MARGIN, inner, sheet.TITLE_H)),
                    size=20 if big else 15, bold=True, align="center", color=colours["text"])
     if subtitle:
-        paper.text(recipe["subtitle"], sheet.Rect(sheet.MARGIN, sheet.MARGIN + (sheet.TITLE_H if title else 0), inner, sheet.SUBTITLE_H),
+        top = sheet.MARGIN + (sheet.TITLE_H if title else 0)
+        paper.text(recipe["subtitle"], place("subtitle", sheet.Rect(sheet.MARGIN, top, inner, sheet.SUBTITLE_H)),
                    size=10.5 if big else 9, align="center", color=colours["text"])
     element = paper.frame(frame, view, show["graticule"] and engine_graticule)
     if insets:
-        paper.insets(frame, insets, colours["ink"])
+        for box in paper.insets(frame, insets, colours["ink"]):
+            place("insets", box)
     if show["northArrow"]:
-        paper.furniture("northArrow", element, sheet.Rect(frame.x + frame.w - 14, frame.y + 4, 9, 13))
+        paper.furniture("northArrow", element, place("northArrow", sheet.Rect(frame.x + frame.w - 14, frame.y + 4, 9, 13)))
     if show["scaleBar"]:
-        paper.furniture("scaleBar", element, sheet.Rect(frame.x + frame.w - 62, frame.y + frame.h - 13, 56, 10))
+        paper.furniture("scaleBar", element, place("scaleBar", sheet.Rect(frame.x + frame.w - 62, frame.y + frame.h - 13, 56, 10)))
     if show["legend"]:
-        paper.legend(frame, legend.title, legend.rows, colours["ink"])
+        box = paper.legend(frame, legend.title, legend.rows, colours["ink"])
+        if box:
+            place("legend", box)
     if show["sources"]:
-        paper.text("資料來源　" + "　".join(sources), sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.FOOTER_H - 2),
+        paper.text("資料來源　" + "　".join(sources),
+                   place("sources", sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.FOOTER_H - 2)),
                    size=7, color=colours["text"])
     job.commands += paper.commands + cmd("layout.export", {"path": str(out), "dpi": dpi})
     job.meta.update({"page": {"width": page["width"], "height": page["height"]},
                      "frame": {"x": frame.x, "y": frame.y, "w": frame.w, "h": frame.h},
-                     "view": {"center": view.center, "scale": view.scale}, "fitted": recipe["view"] is None})
+                     "view": {"center": view.center, "scale": view.scale}, "fitted": recipe["view"] is None,
+                     "elements": placed})
 
 
 def build(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
@@ -217,7 +247,9 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     greys = recipe["colour"] == "grey" or recipe["counties"]["palette"] == catalog.GREY_PALETTE
     ramp = (grey_ramp(*recipe["counties"]["grey"], len(catalog.DENSITY_LABELS)) if greys
             else catalog.PALETTES[recipe["counties"]["palette"]])
-    job = Job(data=[area_file], commands=county_commands(recipe, area_file.stem, colours, ramp))
+    drawn = cat.select(area["counties"], [*area["regions"], *area["insets"]])
+    classes = density_class_count([f["properties"].get("density") for f in drawn])
+    job = Job(data=[area_file], commands=county_commands(recipe, area_file.stem, colours, ramp[:classes]))
     order, rows, sources = [LAND, COUNTIES], [], [catalog.SOURCE_BOUNDARY]
     legend_title = ""
     if recipe["counties"]["fill"] == "density":

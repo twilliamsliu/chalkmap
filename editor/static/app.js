@@ -1,6 +1,6 @@
 // The editor: holds the recipe, asks the server to draw it, and turns dragging and zooming on the
 // preview into a new view (centre and scale) in the recipe.
-import { buildControls, baseChanges } from "./controls.js";
+import { buildControls, baseChanges, el } from "./controls.js";
 import { buildStart } from "./start.js";
 
 const RENDER_DELAY_MS = 250;
@@ -11,11 +11,21 @@ const WHEEL_LINE_PX = 16;      // Firefox reports wheel movement in lines
 const KEY_PAN_PX = 40;
 const EARTH_RADIUS = 6371000;
 const SCALE_LIMITS = [1000, 400000000];
+const RECIPE_EXTENSION = "geomap";   // a recipe file: JSON inside, under an extension of its own rather than .json
+const DOWNLOAD_KEPT_MS = 1000;       // how long a browser needs the download's address
+const HOSTED_DOWNLOAD_KEPT_MS = 600000;   // a shell reads it only after the user has chosen where to save
+const RENDER_PATIENCE_MS = 120000;   // how long a drawing may take before the page gives up on it
+const EXPORT_PATIENCE_MS = 300000;
+const EXPORT_DPI_TITLE = "匯出 PNG 的解析度";
+// The things on the sheet that can be clicked in the preview, by the server's names for them.
+const SPOT_NAMES = { title: "標題", subtitle: "副標題", legend: "圖例", northArrow: "指北針", scaleBar: "比例尺", sources: "資料來源", insets: "插圖框" };
+const FLASH_MS = 1700;               // how long a setting stays marked after its element was clicked (style.css .flash)
 
 const $ = (id) => document.getElementById(id);
 const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame: $("frame"), desk: $("desk"),
-  status: $("status"), message: $("message"), start: $("start"), intro: $("intro"), tools: $("view-tools"),
-  auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi") };
+  status: $("status"), message: $("message"), start: $("start"), intro: $("intro"), tools: $("view-tools"), spots: $("spots"),
+  auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
+  exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe") };
 
 let options = null;
 let recipe = null;
@@ -26,6 +36,30 @@ let queued = false;
 let gesture = null;          // {dx, dy, zoom} in screen pixels and a zoom factor, while the view is being moved
 let lastGood = null;         // the last recipe the server drew
 let started = false;         // false while the start card is up: nothing is drawn until the user asks
+let exporting = false;       // a file is being made for export
+let opening = false;         // a recipe file is being read and drawn
+let stale = false;           // settings changed with automatic updating off: the preview is not this recipe
+let failed = false;          // the last drawing did not succeed
+let baseline = null;         // the recipe, as text, when it was last opened, saved or first drawn; null before that
+let documentName = null;     // the file this map was opened from or saved to, if any
+let pendingSave = null;      // the recipe text handed to a shell to save, until it says the file is written
+const DISCARD_QUESTION = "這張圖有還沒儲存的更動。要放棄這些更動嗎？";
+
+// Whether closing this map now would lose work: it differs from what was opened, saved or first drawn.
+const edited = () => started && baseline !== null && JSON.stringify(recipe) !== baseline;
+let afterLeaving = null;     // in a shell: what to do once it has asked about the unsaved changes and they are saved or given up
+let asks = 0;
+
+// Whether `action`, which replaces this map, may go ahead now. With unsaved changes a browser asks
+// whether to throw them away; a shell asks whether to save them first, and answers later through
+// `geomapsEditor.proceed` (then `action` runs) or `geomapsEditor.stay`.
+function mayLeave(action) {
+  if (!edited()) return true;
+  if (!options.hosted) return window.confirm(DISCARD_QUESTION);
+  afterLeaving = action;
+  tellHost("unsaved", { ask: ++asks });
+  return false;
+}
 
 // True while the user is in a text box of the rail: rebuilding it then would throw away what they typed.
 const typing = () => dom.form.contains(document.activeElement) && document.activeElement.matches("input[type=text], input[type=number], textarea");
@@ -41,13 +75,63 @@ function assign(target, path, value) {
 // Applies {path: value, ...} to a copy of the recipe and redraws the controls. Once the user has
 // started, it also draws, unless they turned automatic updating off.
 function set(changes) {
+  if (opening) return;         // the recipe on screen is about to be replaced: a change now would be lost unasked
   const next = clone(recipe);
   for (const [path, value] of Object.entries(changes)) assign(next, path, value);
   recipe = next;
   if (!started) { buildStart(dom.start, recipe, options, set, begin); return; }
   buildControls(dom.form, recipe, options, meta, set);
-  if (dom.auto.checked) schedule();
-  else showStatus("設定已變更，按「更新預覽」重新出圖");
+  if (dom.auto.checked) return schedule();
+  stale = true;
+  showStatus("設定已變更，按「更新預覽」重新出圖");
+  syncActions();
+}
+
+// Why the picture cannot be exported now, or "" when it can. The file must be the picture on screen,
+// so anything still on its way to the preview blocks it.
+function exportBlocked() {
+  if (!started) return "還沒有出圖";
+  if (exporting) return "正在匯出";
+  if (opening) return "正在開啟配方";
+  if (running || queued || timer !== null || gesture) return "正在出圖，完成後才能匯出";
+  if (stale) return "設定改過了，先按「更新預覽」";
+  if (failed || !lastGood) return "這張圖沒有畫成功，沒有東西可以匯出";
+  return "";
+}
+
+// Turns the file and view buttons on and off to match what is going on. One request to the engine
+// at a time: while it draws, exports or opens a file, nothing else can be started.
+function syncActions() {
+  const can = allowed();
+  const blocked = exportBlocked();
+  for (const control of [dom.exportPng, dom.exportPdf, dom.exportDpi]) control.disabled = !can.export;
+  dom.exportPng.title = blocked;
+  dom.exportPdf.title = blocked;
+  dom.exportDpi.title = blocked || EXPORT_DPI_TITLE;
+  dom.save.disabled = !can.save;
+  dom.fresh.disabled = !can.fresh;
+  dom.open.disabled = !can.open;
+  dom.refresh.disabled = !can.refresh;
+  dom.form.inert = opening;    // the settings belong to the map being replaced
+  tellHost("actions", { can });
+  tellHost("document", { name: started ? documentName : null, edited: edited() });
+}
+
+// What may be done at this moment. The buttons, a shell's menus and its commands all follow this.
+function allowed() {
+  const working = running || queued || exporting || opening;
+  return { fresh: started && !working, open: !working, save: started && !working, export: !exportBlocked(),
+    refresh: started && !working, view: started && Boolean(meta.view) && !opening && !exporting };
+}
+
+// Sends news to an application shell, if there is one, and only when it differs from the last of its kind.
+const told = new Map();
+function tellHost(kind, detail) {
+  const handler = window.webkit?.messageHandlers?.geomaps;
+  const body = JSON.stringify({ kind, ...detail });
+  if (!handler || told.get(kind) === body) return;
+  told.set(kind, body);
+  handler.postMessage(body);
 }
 
 // Shows the start card (nothing drawn) or the workbench (settings rail and preview).
@@ -58,9 +142,13 @@ function showStage() {
   dom.page.hidden = !started;
   dom.tools.hidden = !started;
   dom.hint.hidden = !started;
+  // Before the first drawing there is nothing to save or export, so those are not offered at all.
+  for (const control of [dom.fresh, dom.save, dom.exportPng, dom.exportPdf, dom.exportDpi.closest("label")]) control.hidden = !started;
+  syncActions();
 }
 
 function begin() {
+  if (started) return;       // a second press of the button while the first is still being handled
   started = true;
   showStage();
   buildControls(dom.form, recipe, options, meta, set);
@@ -72,6 +160,15 @@ function startOver() {
   recipe = clone(options.default);
   meta = {};
   gesture = null;
+  lastGood = null;
+  stale = false;
+  failed = false;
+  clearTimeout(timer);
+  timer = null;
+  baseline = null;
+  documentName = null;
+  pendingSave = null;
+  dom.form.replaceChildren();          // the next map starts with every group of settings closed again
   showMessage("");
   showStage();
   buildStart(dom.start, recipe, options, set, begin);
@@ -80,7 +177,8 @@ function startOver() {
 
 function schedule(delay = RENDER_DELAY_MS) {
   clearTimeout(timer);
-  timer = setTimeout(draw, delay);
+  timer = setTimeout(() => { timer = null; draw(); }, delay);
+  syncActions();
 }
 
 function showStatus(textContent, busy = false) {
@@ -94,8 +192,17 @@ function showMessage(textContent) {
   dom.message.hidden = !textContent;
 }
 
-async function post(path, body) {
-  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+// Sends a request and waits at most `patienceMs` for it, so a drawing that never ends cannot leave
+// the page waiting, with its buttons off, for ever.
+async function post(path, body, patienceMs) {
+  let response;
+  try {
+    response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(patienceMs) });
+  } catch (error) {
+    if (error.name === "TimeoutError") throw new Error(`等了 ${patienceMs / 1000} 秒還沒有結果，這一次先放棄。可以再試一次，或把範圍、解析度調小。`);
+    throw new Error("連不上出圖程式，請重新打開「地理出圖」。");
+  }
   if (response.ok) return response;
   let reason = `伺服器回應 ${response.status}`;
   try { reason = (await response.json()).error || reason; } catch { /* not JSON: keep the status */ }
@@ -103,17 +210,21 @@ async function post(path, body) {
 }
 
 async function draw() {
-  if (running) { queued = true; return; }
+  // One request to the engine at a time: a drawing asked for during another, an export or an opening waits its turn.
+  if (running || exporting || opening) { queued = true; syncActions(); return; }
   running = true;
+  syncActions();
   showStatus("出圖中…", true);
   const started = performance.now();
   const sent = recipe;
   try {
-    const result = await (await post("/api/render", { recipe: sent, dpi: Number(dom.previewDpi.value) })).json();
+    const result = await (await post("/api/render", { recipe: sent, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS)).json();
     // Edits made while this drawing was on its way stay: only an unchanged recipe takes the server's
     // completed copy. The drawing still shows, and the queued one replaces it.
     const current = recipe === sent;
-    if (current) recipe = result.recipe;
+    if (current) { recipe = result.recipe; stale = false; }
+    if (current && baseline === null) baseline = JSON.stringify(recipe);     // a new map as first drawn: nothing to lose yet
+    failed = false;
     meta = current ? result.meta : { ...result.meta, view: meta.view || result.meta.view };
     lastGood = result.recipe;
     dom.preview.src = result.image;
@@ -128,12 +239,15 @@ async function draw() {
     // A view the engine could not draw would fail every later drawing too: go back to the last one that worked.
     if (recipe === sent && lastGood) recipe = { ...clone(recipe), view: lastGood.view };
     gesture = null;
+    failed = true;
+    if (baseline === null) baseline = JSON.stringify(sent);      // never drawn, but the settings chosen since are still work
     clearGesture();
     showMessage(error.message);
     showStatus("沒有出圖");
   } finally {
     running = false;
     if (queued) { queued = false; draw(); }
+    syncActions();
   }
 }
 
@@ -148,6 +262,37 @@ function placePage() {
   dom.page.dataset.perMm = String(perMm);
   const f = meta.frame;
   Object.assign(dom.frame.style, { left: `${f.x * perMm}px`, top: `${f.y * perMm}px`, width: `${f.w * perMm}px`, height: `${f.h * perMm}px` });
+  placeSpots(perMm);
+}
+
+// Lays a button over each element of the sheet (title, legend, north arrow...), where the server says
+// it was drawn. The preview is one picture; these are what make its parts something to click.
+function placeSpots(perMm) {
+  const f = meta.frame;
+  const inFrame = (e) => e.x >= f.x && e.y >= f.y && e.x + e.w <= f.x + f.w && e.y + e.h <= f.y + f.h;
+  const spots = (meta.elements || []).filter((e) => Object.hasOwn(SPOT_NAMES, e.key)).map((e) => {
+    const name = SPOT_NAMES[e.key];
+    const spot = el("button", { type: "button", class: inFrame(e) ? "spot spot-inside" : "spot", "aria-label": `${name}：跳到它的設定`,
+      title: `點一下，左邊跳到「${name}」的設定`, onclick: () => reveal(e.key) });
+    Object.assign(spot.style, { left: `${e.x * perMm}px`, top: `${e.y * perMm}px`, width: `${e.w * perMm}px`, height: `${e.h * perMm}px` });
+    return spot;
+  });
+  dom.spots.replaceChildren(...spots);
+}
+
+// Opens the group of settings that edits one element of the sheet, brings its control into view and
+// marks it for a moment, so the eye lands on what was just clicked.
+function reveal(key) {
+  const control = dom.form.querySelector(`[data-target="${key}"]`);
+  if (!control) return;
+  control.closest("details").open = true;
+  control.scrollIntoView({ block: "center" });
+  control.querySelector("input[type=text], textarea, select, input")?.focus({ preventScroll: true });
+  control.classList.remove("flash");
+  void control.offsetWidth;            // the mark plays again on a second click
+  control.classList.add("flash");
+  setTimeout(() => control.classList.remove("flash"), FLASH_MS);
+  showStatus(`左邊已經打開「${SPOT_NAMES[key]}」的設定`);
 }
 
 // While the view moves, the frame shows the last drawing shifted and scaled, so the hand has
@@ -189,10 +334,11 @@ function clearGesture() {
 
 let settle = null;
 function nudge(change) {
-  if (!meta.view) return;
+  if (!allowed().view) return;
   gesture = gesture || { dx: 0, dy: 0, zoom: 1 };
   gesture = { dx: gesture.dx + (change.dx || 0), dy: gesture.dy + (change.dy || 0), zoom: gesture.zoom * (change.zoom || 1) };
   showGesture();
+  syncActions();
   clearTimeout(settle);
   settle = setTimeout(commitGesture, VIEW_SETTLE_MS);
 }
@@ -200,7 +346,7 @@ function nudge(change) {
 function bindView() {
   let last = null;
   dom.frame.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !meta.view) return;
+    if (event.button !== 0 || !allowed().view) return;
     dom.frame.setPointerCapture(event.pointerId);
     last = { x: event.clientX, y: event.clientY };
     clearTimeout(settle);
@@ -214,7 +360,10 @@ function bindView() {
   const release = () => { if (last) { last = null; commitGesture(); } };
   dom.frame.addEventListener("pointerup", release);
   dom.frame.addEventListener("pointercancel", release);
-  dom.frame.addEventListener("wheel", (event) => {
+  dom.frame.addEventListener("lostpointercapture", release);     // a sheet or another window took the pointer mid-drag
+  window.addEventListener("blur", release);
+  dom.page.addEventListener("wheel", (event) => {
+    if (event.target !== dom.frame && !event.target.closest(".spot-inside")) return;     // over the map, or something drawn on it
     event.preventDefault();
     const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_PX : 1);
     nudge({ zoom: Math.exp(-pixels * WHEEL_ZOOM) });
@@ -237,34 +386,72 @@ function download(blob, name) {
   link.href = URL.createObjectURL(blob);
   link.download = name;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  setTimeout(() => URL.revokeObjectURL(link.href), options.hosted ? HOSTED_DOWNLOAD_KEPT_MS : DOWNLOAD_KEPT_MS);
 }
 
 const fileName = (extension) => `${(recipe.title || "地圖").replace(/[\\/:*?"<>|\s]+/g, "_")}.${extension}`;
 
-async function exportAs(format, button) {
-  button.disabled = true;
+// A browser saves a download by itself. An application shell asks where first and reports the outcome
+// through `geomapsEditor.say`, so until then the page only knows the question is on screen.
+const saving = (name) => (options.hosted ? `請選擇「${name}」要存在哪裡` : `已存成 ${name}`);
+
+function saveRecipe() {
+  const name = documentName?.endsWith(`.${RECIPE_EXTENSION}`) ? documentName : fileName(RECIPE_EXTENSION);
+  download(new Blob([JSON.stringify(recipe, null, 2)], { type: "application/json" }), name);
+  pendingSave = JSON.stringify(recipe);
+  showStatus(saving(name));
+  if (!options.hosted) recipeSaved(name);          // a browser gives no word back: take it as written
+}
+
+// The file is written (a shell says so, with the name the user gave it): these changes are no longer at risk.
+function recipeSaved(name) {
+  if (pendingSave !== null) { baseline = pendingSave; documentName = name; pendingSave = null; }
+  syncActions();
+}
+
+async function exportAs(format) {
+  if (exportBlocked()) return;
+  exporting = true;
+  syncActions();
   showStatus(`匯出 ${format.toUpperCase()} 中…`, true);
   try {
-    download(await (await post("/api/export", { recipe, format, dpi: Number(dom.exportDpi.value) })).blob(), fileName(format));
-    showStatus(`已匯出 ${fileName(format)}`);
+    download(await (await post("/api/export", { recipe, format, dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS)).blob(), fileName(format));
+    showStatus(saving(fileName(format)));
   } catch (error) {
     showMessage(error.message);
     showStatus("匯出失敗");
   } finally {
-    button.disabled = false;
+    exporting = false;
+    dom.page.dataset.busy = "false";
+    if (queued) { queued = false; draw(); }
+    syncActions();
   }
 }
 
-async function openRecipe(file) {
+// Opens a recipe from its text. `name` is the file's name, for the messages.
+async function openRecipe(name, text) {
+  if (!allowed().open) return;
+  opening = true;
+  syncActions();
+  showStatus(`開啟 ${name} 中…`, true);
   try {
-    const loaded = JSON.parse(await file.text());
+    const loaded = JSON.parse(await text);
     if (typeof loaded !== "object" || loaded === null || Array.isArray(loaded)) throw new Error("不是出圖配方");
     // The server completes and checks the file; the page only ever holds a recipe it has returned.
-    const result = await (await post("/api/render", { recipe: loaded, dpi: Number(dom.previewDpi.value) })).json();
+    const result = await (await post("/api/render", { recipe: loaded, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS)).json();
+    clearTimeout(timer);
+    timer = null;
+    queued = false;            // a drawing waiting for the map this one replaces
+    gesture = null;
+    clearGesture();
     recipe = result.recipe;
     meta = result.meta;
     lastGood = result.recipe;
+    stale = false;
+    failed = false;
+    baseline = JSON.stringify(recipe);
+    documentName = name;
+    pendingSave = null;
     dom.preview.src = result.image;
     await dom.preview.decode().catch(() => {});
     started = true;
@@ -272,9 +459,15 @@ async function openRecipe(file) {
     placePage();
     buildControls(dom.form, recipe, options, meta, set);
     showMessage("");
-    showStatus(`已開啟 ${file.name}`);
+    showStatus(`已開啟 ${name}`);
   } catch (error) {
     showMessage(`這個檔案打不開：${error.message}`);
+    showStatus(started ? "沒有開啟，畫面還是原來那張圖" : "沒有開啟");
+  } finally {
+    opening = false;
+    dom.page.dataset.busy = "false";
+    if (queued) { queued = false; draw(); }
+    syncActions();
   }
 }
 
@@ -288,28 +481,58 @@ function fillResolution(menu, offered, key) {
   menu.addEventListener("change", () => { try { localStorage.setItem(key, menu.value); } catch { /* not remembered */ } });
 }
 
-// Stops the program behind this page. The page itself stays open, so say what happened.
-async function quit() {
-  try {
-    await post("/api/quit", {});
-    showStatus("程式已結束");
-    showMessage("地理出圖已經結束，可以關掉這個分頁。要再使用時，請重新打開「地理出圖」。");
-  } catch (error) {
-    showMessage(`結束時發生問題：${error.message}`);
-  }
-}
-
 function bindFiles() {
   fillResolution(dom.previewDpi, options.previewDpi, "previewDpi");
   fillResolution(dom.exportDpi, options.exportDpi, "exportDpi");
   dom.previewDpi.addEventListener("change", () => { if (started) schedule(0); });
-  $("new-recipe").addEventListener("click", startOver);
+  dom.fresh.addEventListener("click", () => { if (mayLeave(startOver)) startOver(); });
+  // Asked before the file chooser comes up, so nothing is chosen only to be refused. Once a shell has
+  // asked, the chooser is brought up again with the question already settled.
+  let settled = false;
+  dom.open.addEventListener("click", (event) => {
+    if (settled) { settled = false; return; }
+    if (!mayLeave(() => { settled = true; dom.open.click(); })) event.preventDefault();
+  });
+  // A browser tab can be closed or reloaded with changes in it; a shell asks at its own window instead.
+  if (!options.hosted) window.addEventListener("beforeunload", (event) => { if (edited()) event.preventDefault(); });
   dom.refresh.addEventListener("click", () => schedule(0));
   dom.auto.addEventListener("change", () => { if (dom.auto.checked) schedule(0); });
-  $("save-recipe").addEventListener("click", () => download(new Blob([JSON.stringify(recipe, null, 2)], { type: "application/json" }), fileName("map.json")));
-  $("open-recipe").addEventListener("change", (event) => { const [file] = event.target.files; if (file) openRecipe(file); event.target.value = ""; });
-  $("export-png").addEventListener("click", (event) => exportAs("png", event.currentTarget));
-  $("export-pdf").addEventListener("click", (event) => exportAs("pdf", event.currentTarget));
+  $("save-recipe").addEventListener("click", saveRecipe);
+  dom.open.addEventListener("change", (event) => { const [file] = event.target.files; if (file) openRecipe(file.name, file.text()); event.target.value = ""; });
+  dom.exportPng.addEventListener("click", () => exportAs("png"));
+  dom.exportPdf.addEventListener("click", () => exportAs("pdf"));
+}
+
+// What an application shell around this page may ask of it. A browser never calls these.
+function bindHost() {
+  if (options.hosted) document.documentElement.dataset.hosted = "true";    // style.css: behave like a program, not a web page
+  // A menu command is the same as pressing the control on the page, when that is allowed now.
+  const commands = { new: [dom.fresh, "fresh"], open: [dom.open, "open"], save: [dom.save, "save"],
+    exportPng: [dom.exportPng, "export"], exportPdf: [dom.exportPdf, "export"], refresh: [dom.refresh, "refresh"],
+    zoomIn: [$("zoom-in"), "view"], zoomOut: [$("zoom-out"), "view"], zoomFit: [$("zoom-fit"), "view"] };
+  window.geomapsEditor = Object.freeze({
+    zoomBy: (factor) => { if (allowed().view && Number.isFinite(factor) && factor > 0) nudge({ zoom: factor }); },
+    say: (text) => showStatus(String(text)),
+    run: (command) => {
+      if (!Object.hasOwn(commands, command)) return;
+      // A text box hands over what was typed only when it is left; a menu key does not leave it.
+      if (typing()) document.activeElement.blur();
+      const [control, need] = commands[command];
+      if (allowed()[need]) control.click();
+      else if (need === "export") showStatus(exportBlocked());
+    },
+    openRecipe: (name, text) => {
+      if (!allowed().open) return showStatus(`正在忙，沒有開啟 ${name}。等這一步完成後再開一次。`);
+      const open = () => openRecipe(String(name), String(text));
+      if (mayLeave(open)) open();
+    },
+    // The shell's answer to "unsaved": the changes are saved or given up, so do what was waiting; or it was cancelled.
+    proceed: () => { const action = afterLeaving; afterLeaving = null; if (action) action(); },
+    stay: () => { afterLeaving = null; },
+    // The window is about to close: take in what is being typed, then say whether there are changes to lose.
+    leaving: () => { if (typing()) document.activeElement.blur(); return edited(); },
+    saved: (name) => { recipeSaved(String(name)); showStatus(`已存成 ${name}`); },
+  });
 }
 
 async function start() {
@@ -323,10 +546,7 @@ async function start() {
     return;
   }
   $("version").textContent = `．版本 ${options.version}`;
-  $("quit").hidden = !options.installed;
-  // An installed copy stops by itself some minutes after its page goes quiet; this says the page is still open.
-  setInterval(() => { fetch("/api/version").catch(() => {}); }, 60000);
-  $("quit").addEventListener("click", quit);
+  bindHost();
   bindView();
   bindFiles();
   startOver();

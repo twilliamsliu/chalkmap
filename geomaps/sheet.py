@@ -122,11 +122,11 @@ class Sheet:
         return self._add("layout.addElement", {"kind": kind, "frame": frame,
                                                "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
 
-    def legend(self, frame: Rect, title: str, rows: list, ink: str) -> None:
-        """A boxed legend at the frame's lower left. A row is ("swatch", colour, label) or
-        ("line", colour, width, label)."""
+    def legend(self, frame: Rect, title: str, rows: list, ink: str) -> Rect | None:
+        """A boxed legend at the frame's lower left; returns its box, or None when there is nothing to
+        list. A row is ("swatch", colour, label) or ("line", colour, width, label)."""
         if not rows:
-            return
+            return None
         height = LEGEND_PAD * 2 + LEGEND_ROW * (len(rows) + (1 if title else 0))
         box = Rect(frame.x + 4, frame.y + frame.h - 4 - height, LEGEND_W, height)
         self.box(box, "#fffffff0", ink + "88", 0.3)
@@ -142,13 +142,17 @@ class Sheet:
                 self.line(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7))
             self.text(row[-1], Rect(mark.x + SWATCH_W + 3, y, LEGEND_W - SWATCH_W - 3 - 2 * LEGEND_PAD, LEGEND_ROW - 1), size=8)
             y += LEGEND_ROW
+        return box
 
-    def insets(self, frame: Rect, insets: list, ink: str) -> None:
-        """Small framed maps down the frame's right side, each (caption, centre, scale)."""
+    def insets(self, frame: Rect, insets: list, ink: str) -> list:
+        """Small framed maps down the frame's right side, each (caption, centre, scale). Returns their boxes."""
         side = inset_side(frame, max(len(insets), 4))
+        boxes = []
         for row, (caption, center, scale) in enumerate(insets):
             rect = Rect(frame.x + frame.w - side - 4, frame.y + 22 + row * (side + INSET_GAP), side, side)
             self.box(rect, "#ffffffff", ink, 0.5)
             self.frame(rect, View(center, scale))
             self.box(rect, "#ffffff00", ink, 0.5)
             self.text(caption, Rect(rect.x + 1.5, rect.y + 1.2, side - 3, 5), size=7)
+            boxes.append(rect)
+        return boxes

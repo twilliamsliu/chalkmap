@@ -1,12 +1,25 @@
 import unittest
+from pathlib import Path
 
-from geomaps import translate
+from geomaps import sheet, translate
 from geomaps.recipe import RecipeError
 
 
 class HelpersTest(unittest.TestCase):
     def test_sql_list_escapes_quotes(self):
         self.assertEqual(translate.sql_list(["臺北市", "o'x"]), "'臺北市', 'o''x'")
+
+    def test_density_classes_stop_at_the_densest_county_drawn(self):
+        # The engine closes the last class at the largest value it is given, so it makes no class above that.
+        self.assertEqual(translate.density_class_count([9164.4, 59.8]), 5)       # Taipei is past every bound
+        self.assertEqual(translate.density_class_count([1291.5, 115.0]), 4)      # central Taiwan: nothing reaches 2,000
+        self.assertEqual(translate.density_class_count([68.1, 59.8]), 1)         # the east: all under 200
+        self.assertEqual(translate.density_class_count([1000.0]), 3)             # on a bound: that bound closes the class
+        self.assertEqual(translate.density_class_count([None, 484.4]), 2)
+
+    def test_density_classes_with_nothing_to_colour(self):
+        self.assertEqual(translate.density_class_count([]), 0)
+        self.assertEqual(translate.density_class_count([None]), 0)
 
     def test_grey_ramp_runs_light_to_dark(self):
         ramp = translate.grey_ramp(0, 100, 5)
@@ -27,6 +40,56 @@ class HelpersTest(unittest.TestCase):
     def test_small_area_gets_supplementary_levels(self):
         interval, extra = translate.contour_plan({"contours": {"interval": 50}}, [121.45, 24.96, 121.67, 25.21])
         self.assertEqual((interval, extra), (50, [10, 20]))
+
+
+
+class SheetElementsTest(unittest.TestCase):
+    """Where each element of the sheet is, as the editor is told, so a click on the preview can find it."""
+
+    FRAME = sheet.Rect(12, 33, 186, 244)
+
+    def _elements(self, legend_rows=(("swatch", "#ffffff", "未滿 200"),), insets=(), **changes) -> dict:
+        show = {"title": True, "subtitle": True, "northArrow": True, "scaleBar": True, "legend": True,
+                "sources": True, "graticule": False, **changes.pop("show", {})}
+        recipe = {"page": {"width": 210, "height": 297}, "show": show, "title": "標題", "subtitle": "副標題",
+                  "font": "Noto Sans TC", "view": None, **changes}
+        job = translate.Job()
+        translate.compose(recipe, job, translate.COLOURS["colour"], self.FRAME, sheet.View([121.0, 23.7], 2000000),
+                          translate.Legend("圖例", list(legend_rows)), ["來源"], Path("out.png"), 80, list(insets))
+        found = {}
+        for element in job.meta["elements"]:
+            found.setdefault(element["key"], []).append(element)
+        return found
+
+    def test_every_shown_element_is_reported_once(self) -> None:
+        found = self._elements()
+        self.assertEqual(sorted(found), ["legend", "northArrow", "scaleBar", "sources", "subtitle", "title"])
+        self.assertTrue(all(len(places) == 1 for places in found.values()))
+
+    def test_places_are_on_the_page_in_millimetres(self) -> None:
+        for places in self._elements().values():
+            for place in places:
+                self.assertGreaterEqual(place["x"], 0)
+                self.assertGreaterEqual(place["y"], 0)
+                self.assertLessEqual(place["x"] + place["w"], 210)
+                self.assertLessEqual(place["y"] + place["h"], 297)
+                self.assertGreater(place["w"] * place["h"], 0)
+
+    def test_furniture_lies_inside_the_map_frame(self) -> None:
+        found, f = self._elements(), self.FRAME
+        for key in ("northArrow", "scaleBar", "legend"):
+            place = found[key][0]
+            self.assertTrue(f.x <= place["x"] and place["x"] + place["w"] <= f.x + f.w, key)
+            self.assertTrue(f.y <= place["y"] and place["y"] + place["h"] <= f.y + f.h, key)
+
+    def test_hidden_or_empty_elements_are_left_out(self) -> None:
+        found = self._elements(show={"northArrow": False, "sources": False, "title": False}, subtitle="")
+        self.assertEqual(sorted(found), ["legend", "scaleBar"])
+        self.assertNotIn("legend", self._elements(legend_rows=()))
+
+    def test_each_inset_frame_is_reported(self) -> None:
+        found = self._elements(insets=[("金門", [118.3, 24.4], 400000), ("馬祖", [119.9, 26.2], 400000)])
+        self.assertEqual(len(found["insets"]), 2)
 
 
 if __name__ == "__main__":

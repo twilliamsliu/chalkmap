@@ -9,6 +9,7 @@ export const PRESETS = {
   "離島": ["澎湖縣", "金門縣", "連江縣"],
 };
 const NAME_SEPARATORS = /[、,，\s]+/;
+const SHOWN_ONLY = ["northArrow", "scaleBar", "sources"];     // elements whose only setting is whether they are drawn
 
 export function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -23,11 +24,20 @@ export function el(tag, props = {}, children = []) {
   return node;
 }
 
-function group(title, hint, open, children) {
-  return el("details", { class: "group", open }, [
+// A group of settings. It starts closed, with a word after its title saying what is set inside, so
+// the whole rail can be read at a glance and one group opened at a time.
+function group(title, hint, children) {
+  return el("details", { class: "group" }, [
     el("summary", {}, [el("span", { text: title }), el("span", { class: "group-hint", text: hint })]),
     el("div", { class: "group-body" }, children),
   ]);
+}
+
+// Marks the control that edits one element of the sheet (title, legend, north arrow...), so a click on
+// that element in the preview can find it. The names are the server's, from the drawing's `elements`.
+function editorOf(key, node) {
+  node.dataset.target = key;
+  return node;
 }
 
 export function field(label, control) {
@@ -76,16 +86,16 @@ function areaGroup(recipe, options, set) {
   const quick = [el("button", { type: "button", class: "chip chip-quiet", text: "全部", onclick: () => pick(all) }),
     ...Object.entries(PRESETS).map(([name, list]) =>
       el("button", { type: "button", class: "chip chip-quiet", text: name, onclick: () => pick(list) }))];
-  return group("範圍", `${drawn.length} 個縣市`, true, [
+  return group("範圍", `${drawn.length} 個縣市`, [
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "快速選取" }), el("div", { class: "chips" }, quick)]),
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "要畫的縣市（點一下切換）" }),
       el("div", { class: "chips" }, chips(all, drawn, (names) => names.length && pick(names)))]),
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "主圖顯示的區域" }),
       el("div", { class: "checks" }, options.regions.map((region) => check(region, recipe.area.regions.includes(region),
         (on) => set({ "area.regions": on ? [...recipe.area.regions, region] : recipe.area.regions.filter((r) => r !== region), view: null }))))]),
-    el("div", { class: "field" }, [el("span", { class: "field-label", text: "另外用插圖框顯示" }),
+    editorOf("insets", el("div", { class: "field" }, [el("span", { class: "field-label", text: "另外用插圖框顯示" }),
       el("div", { class: "checks" }, options.insets.map((region) => check(region, recipe.area.insets.includes(region),
-        (on) => set({ "area.insets": on ? [...recipe.area.insets, region] : recipe.area.insets.filter((r) => r !== region), view: null }))))]),
+        (on) => set({ "area.insets": on ? [...recipe.area.insets, region] : recipe.area.insets.filter((r) => r !== region), view: null }))))])),
   ]);
 }
 
@@ -100,7 +110,7 @@ function countiesGroup(recipe, options, set) {
     return swatch;
   }))]));
   const body = [
-    field("底色", select([["density", "人口密度分級"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v }))),
+    editorOf("legend", field("底色", select([["density", "人口密度分級"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
     field("縣市名稱", select([["name", "顯示名稱"], ["number", "顯示編號"], ["none", "不顯示"]], layer.labels, (v) => set({ "counties.labels": v }))),
     check("顯示縣市界線", layer.borders, (v) => set({ "counties.borders": v })),
   ];
@@ -125,7 +135,7 @@ function countiesGroup(recipe, options, set) {
   }
   body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "塗深的縣市（考題用）" }),
     el("div", { class: "chips" }, chips(recipe.area.counties, layer.highlight, (names) => set({ "counties.highlight": names }), "chip-mark"))]));
-  return group("縣市", layer.fill === "density" ? "人口密度" : layer.fill === "plain" ? "單一底色" : "空白", true, body);
+  return group("縣市", layer.fill === "density" ? "人口密度" : layer.fill === "plain" ? "單一底色" : "空白填充圖", body);
 }
 
 function contoursGroup(recipe, options, meta, set) {
@@ -137,7 +147,7 @@ function contoursGroup(recipe, options, meta, set) {
     body.push(check("標示高度", layer.labels, (v) => set({ "contours.labels": v })));
   }
   const hint = !layer.show ? "關" : meta.contourInterval ? `每 ${meta.contourInterval} 公尺` : "開";
-  return group("等高線", hint, layer.show, body);
+  return group("等高線", hint, body);
 }
 
 function riversGroup(recipe, meta, set) {
@@ -153,7 +163,7 @@ function riversGroup(recipe, meta, set) {
         el("div", { class: "chips chips-scroll" }, chips(meta.riverNames, layer.names, (list) => set({ "rivers.names": list })))]));
     }
   }
-  return group("河川", layer.show ? "開" : "關", layer.show, body);
+  return group("河川", layer.show ? "開" : "關", body);
 }
 
 // What changes with the kind of map: a world map lies on its side and has no single scale or north.
@@ -166,7 +176,7 @@ export function baseChanges(base, options) {
 
 function baseGroup(recipe, options, set) {
   const bases = [["taiwan", "臺灣"], ...(options.worldAvailable ? [["world", "世界"]] : [])];
-  return group("畫哪裡", recipe.base === "world" ? "世界" : "臺灣", false, [
+  return group("畫哪裡", recipe.base === "world" ? "世界" : "臺灣", [
     field("地圖的範圍", select(bases, recipe.base, (v) => set(baseChanges(v, options)))),
   ]);
 }
@@ -186,24 +196,27 @@ function worldGroup(recipe, options, set) {
     field("投影", select(Object.entries(options.projections), layer.projection, (v) => set({ "world.projection": v, view: null }))),
   ];
   if (whole) body.push(field("世界地圖的中心", select(Object.entries(options.centres), layer.centre, (v) => set({ "world.centre": v, view: null }))));
-  body.push(field("底色", select([["continent", "依洲別上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "world.fill": v }))));
+  body.push(editorOf("legend", field("底色", select([["continent", "依洲別上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "world.fill": v })))));
   body.push(field("國名", select([["zh", "中文"], ["en", "英文"], ["none", "不顯示"]], layer.labels, (v) => set({ "world.labels": v }))));
   body.push(check("顯示國界", layer.borders, (v) => set({ "world.borders": v })));
   body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: `塗深的國家（考題用，${inView.length} 個可選）` }),
     el("div", { class: "chips chips-scroll" }, chips(inView.map((c) => c.zh).filter(Boolean), marked,
       (names) => set({ "world.highlight": names.map((n) => byName.get(n)) }), "chip-mark"))]));
-  return group("世界", whole ? "全世界" : layer.continents.join("、"), true, body);
+  return group("世界", whole ? "全世界" : layer.continents.join("、"), body);
 }
 
 function styleGroup(recipe, options, set) {
-  return group("樣式與文字", recipe.colour === "grey" ? "黑白" : "彩色", false, [
+  return group("樣式與文字", recipe.colour === "grey" ? "黑白" : "彩色", [
     field("色彩", select([["colour", "彩色"], ["grey", "黑白（影印用）"]], recipe.colour, (v) => set({ colour: v }))),
     field("字型", select(Object.entries(options.fonts), recipe.font, (v) => set({ font: v }))),
-    field("標題", text(recipe.title, (v) => set({ title: v }))),
-    field("副標題", text(recipe.subtitle, (v) => set({ subtitle: v }))),
+    editorOf("title", field("標題", text(recipe.title, (v) => set({ title: v })))),
+    editorOf("subtitle", field("副標題", text(recipe.subtitle, (v) => set({ subtitle: v })))),
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "圖上要顯示的項目" }),
       el("div", { class: "checks" }, [["title", "標題"], ["subtitle", "副標題"], ["legend", "圖例"], ["northArrow", "指北針"], ["scaleBar", "比例尺"], ["graticule", "經緯線"], ["sources", "資料來源"]]
-        .map(([key, label]) => check(label, recipe.show[key], (v) => set({ [`show.${key}`]: v }))))]),
+        .map(([key, label]) => {
+          const box = check(label, recipe.show[key], (v) => set({ [`show.${key}`]: v }));
+          return SHOWN_ONLY.includes(key) ? editorOf(key, box) : box;
+        }))]),
   ]);
 }
 
@@ -222,7 +235,7 @@ function pageGroup(recipe, options, set) {
   } else {
     body.push(field("方向", select([["portrait", "直式"], ["landscape", "橫式"]], page.orientation, (v) => set({ "page.orientation": v, view: null }))));
   }
-  return group("畫布", `${page.width} × ${page.height} 公釐`, false, body);
+  return group("畫布", `${page.width} × ${page.height} 公釐`, body);
 }
 
 // Rebuilds the rail, keeping which groups are open. `set` takes {path: value, ...}.

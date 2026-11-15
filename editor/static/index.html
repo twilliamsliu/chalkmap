@@ -12,12 +12,11 @@
     <p class="masthead-note">原型．只在這台電腦上運作 <span id="version"></span></p>
     <nav class="file-actions" aria-label="檔案">
       <button type="button" id="new-recipe" class="button">新圖</button>
-      <label class="button">開啟配方<input type="file" id="open-recipe" accept="application/json,.json" class="visually-hidden"></label>
+      <label class="button">開啟配方<input type="file" id="open-recipe" accept=".geomap,.json,application/json" class="visually-hidden"></label>
       <button type="button" id="save-recipe" class="button">儲存配方</button>
       <label class="export-quality"><span class="visually-hidden">匯出的解析度</span><select id="export-dpi" title="匯出 PNG 的解析度"></select></label>
       <button type="button" id="export-png" class="button button-strong">匯出 PNG</button>
       <button type="button" id="export-pdf" class="button button-strong">匯出 PDF</button>
-      <button type="button" id="quit" class="button" hidden>結束程式</button>
     </nav>
   </header>
 
@@ -44,10 +43,11 @@
         <div id="page" class="page" hidden>
           <img id="preview" class="preview" alt="地圖預覽">
           <div id="frame" class="frame" tabindex="0" aria-label="地圖範圍。拖曳可平移，滾輪或加減鍵可縮放"></div>
+          <div id="spots" class="spots"></div>
         </div>
         <p id="message" class="message" role="alert" hidden></p>
       </div>
-      <p id="hint" class="hint" hidden>在地圖上拖曳可以平移，滾輪可以放大縮小；放開後會重新出圖。</p>
+      <p id="hint" class="hint" hidden>在地圖上拖曳可以平移，滾輪可以放大縮小；放開後會重新出圖。點圖上的標題、圖例、指北針、比例尺，左邊會跳到它的設定。</p>
     </section>
   </main>
 
