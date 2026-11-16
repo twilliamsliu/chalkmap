@@ -1,6 +1,11 @@
-// Runs before the page is first painted. Inside an application shell the page is a program's window:
-// style.css then leaves out what the window's own title bar already says. (app.js sets the same mark
-// again once the server confirms it; this only spares the first frame.)
-if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.geomaps) {
-  document.documentElement.dataset.hosted = "true";
-}
+// Runs before the page is first painted, so the first frame already has the right look.
+// Inside an application shell the page is a program's window (style.css: no hand over buttons, no text
+// selection). The theme and the side of the settings panel are the user's, kept by prefs.js.
+(function () {
+  var root = document.documentElement;
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.geomaps) root.dataset.hosted = "true";
+  var theme = "system";
+  try { theme = localStorage.getItem("pref.theme") || theme; } catch (error) { /* storage is off */ }
+  var dark = theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  root.dataset.theme = dark ? "dark" : "light";
+}());

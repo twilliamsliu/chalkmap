@@ -72,6 +72,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     static let readyAnywaySeconds = 4.0                         // take the splash away even if the page has not spoken
     static let reloadsAllowed = 3                               // times the page is started again after its process died
     static let messageName = "geomaps"
+    static let themeKey = "theme"                               // the page's theme preference, kept for the next launch's splash
 
     private struct Saving {
         let temporary: URL
@@ -131,8 +132,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         holder.addSubview(web)
         holder.addSubview(splash)
         window.title = Text.appName
-        window.appearance = NSAppearance(named: .aqua)         // the page is light whatever the system is set to
         window.backgroundColor = Splash.background
+        wear(UserDefaults.standard.string(forKey: Self.themeKey))      // as the page was last left; it says again once loaded
         window.contentView = holder
         window.contentMinSize = Self.minimumSize
         window.isReleasedWhenClosed = false
@@ -141,6 +142,15 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         window.setFrameAutosaveName(Self.frameName)            // remembers size and place between launches
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Dresses the window as the page is: "light", "dark", or anything else to follow the system.
+    private func wear(_ theme: String?) {
+        switch theme {
+        case "light": window.appearance = NSAppearance(named: .aqua)
+        case "dark": window.appearance = NSAppearance(named: .darkAqua)
+        default: window.appearance = nil
+        }
     }
 
     /// Names the step of starting that is under way, on the splash.
@@ -214,6 +224,10 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             chosen = nil
             if let documentFile { recent.note(documentFile) }
             showDocument()
+        case "theme":                                           // the user's choice of light, dark or the system's
+            let theme = news["theme"] as? String
+            UserDefaults.standard.set(theme, forKey: Self.themeKey)
+            wear(theme)
         case "saving":                                          // a recipe is on its way: Save, or Save As
             saveElsewhere = news["elsewhere"] as? Bool ?? true
         case "print":

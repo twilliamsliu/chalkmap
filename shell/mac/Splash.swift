@@ -9,8 +9,11 @@ import AppKit
 final class Splash: NSView {
     static let shortestSeconds = 1.1
     static let fadeSeconds = 0.35
-    static let background = NSColor(srgbRed: 0.955, green: 0.97, blue: 0.96, alpha: 1)       // a pale tint of the icon's green
-    static let tint = NSColor(srgbRed: 0.12, green: 0.48, blue: 0.35, alpha: 1)
+    /// A pale tint of the icon's green on a light window, a dark slate on a dark one.
+    static let background = NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.105, green: 0.115, blue: 0.125, alpha: 1) : NSColor(srgbRed: 0.955, green: 0.97, blue: 0.96, alpha: 1)
+    }
 
     private let status = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
@@ -21,20 +24,18 @@ final class Splash: NSView {
 
     init(name: String, tagline: String, icon: NSImage?) {
         super.init(frame: .zero)
-        wantsLayer = true
-        layer?.backgroundColor = Self.background.cgColor
         autoresizingMask = [.width, .height]
 
         let picture = NSImageView(image: icon ?? NSImage())
         picture.imageScaling = .scaleProportionallyUpOrDown
         let title = NSTextField(labelWithString: name)
         title.font = .systemFont(ofSize: 34, weight: .semibold)
-        title.textColor = NSColor(white: 0.12, alpha: 1)
+        title.textColor = .labelColor
         let line = NSTextField(labelWithString: tagline)
         line.font = .systemFont(ofSize: 14)
-        line.textColor = NSColor(white: 0.42, alpha: 1)
+        line.textColor = .secondaryLabelColor
         status.font = .systemFont(ofSize: 12)
-        status.textColor = NSColor(white: 0.45, alpha: 1)
+        status.textColor = .secondaryLabelColor
         bar.style = .bar
         bar.isIndeterminate = true
         bar.controlSize = .small
@@ -56,6 +57,12 @@ final class Splash: NSView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// Filled by drawing, not by a layer colour, so it follows the window when that turns light or dark.
+    override func draw(_ dirtyRect: NSRect) {
+        Self.background.setFill()
+        dirtyRect.fill()
+    }
 
     /// Clicks stop here: what lies beneath is not ready to be used.
     override func mouseDown(with event: NSEvent) {}

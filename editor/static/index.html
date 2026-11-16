@@ -22,6 +22,8 @@
         <h2 class="side-heading">最近的地圖</h2>
         <div id="recent-list" class="side-list"></div>
       </div>
+      <button type="button" id="open-settings-gallery" class="side-item side-settings">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2"/></svg>設定</button>
       <p class="side-foot">所有資料都在這台電腦上 <span id="version"></span></p>
     </aside>
     <div class="gallery-main">
@@ -66,11 +68,16 @@
         <button type="button" id="zoom-fit" title="回到剛好放下整個範圍的大小">完整範圍</button>
       </div>
       <span class="tool-space"></span>
+      <details id="display-menu" class="menu">
+        <summary class="tool" title="圖上要顯示哪些項目">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z"/><circle cx="10" cy="10" r="2.4"/></svg>顯示</summary>
+        <div id="display-list" class="menu-list display-list"></div>
+      </details>
       <button type="button" id="print-map" class="tool" title="列印" hidden>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 7V3h8v4M6 14H4V8h12v6h-2"/><rect x="6" y="12" width="8" height="5"/></svg>列印</button>
-      <details id="export-menu" class="export">
+      <details id="export-menu" class="menu export">
         <summary class="primary"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 7l4-4 4 4M4 13v4h12v-4"/></svg>匯出</summary>
-        <div class="export-list">
+        <div class="menu-list export-list">
           <button type="button" id="export-png" class="export-item"><b>PNG 圖片</b><span>貼進講義、簡報</span></button>
           <button type="button" id="export-pdf" class="export-item"><b>PDF</b><span>線條不會糊，適合印刷與放大</span></button>
           <label class="export-quality"><span>PNG 解析度</span><select id="export-dpi"></select></label>
@@ -89,7 +96,22 @@
       <p id="message" class="message" role="alert" hidden></p>
     </div>
 
-    <aside class="inspector" aria-label="設定">
+    <aside id="inspector" class="inspector" aria-label="設定">
+      <nav id="rail" class="rail" aria-label="設定的分頁">
+        <button type="button" class="rail-item" data-tab="area" title="範圍：畫哪裡">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5 7.5 4l5 1.5L17 4v10.5L12.5 16l-5-1.5L3 16z"/><path d="M7.5 4v10.5M12.5 5.5V16"/></svg>範圍</button>
+        <button type="button" class="rail-item" data-tab="layers" title="圖層：圖上畫什麼">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 17 7l-7 4-7-4z"/><path d="M3 10.5l7 4 7-4M3 14l7 4 7-4"/></svg>圖層</button>
+        <button type="button" class="rail-item" data-tab="text" title="文字：標題、字型">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.5V4h12v1.5M10 4v12M7.5 16h5"/></svg>文字</button>
+        <button type="button" class="rail-item" data-tab="page" title="紙張：大小與方向">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.5h7l3 3V17.5H5z"/><path d="M12 2.5v3h3"/></svg>紙張</button>
+        <span class="tool-space"></span>
+        <button type="button" id="toggle-panel" class="rail-item" title="收起或打開設定面板">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5"/><path d="M12.5 4v12"/></svg><span id="toggle-panel-label">收起</span></button>
+        <button type="button" id="open-settings" class="rail-item" title="外觀與面板位置">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/></svg>設定</button>
+      </nav>
       <form id="controls" class="controls" aria-label="出圖設定" autocomplete="off"></form>
     </aside>
 
@@ -102,6 +124,14 @@
       <label class="status-option">預覽畫質 <select id="preview-dpi" title="只影響這裡的預覽，不影響匯出的檔案"></select></label>
     </footer>
   </section>
+
+  <dialog id="settings" class="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title" class="settings-title">設定</h2>
+    <div class="field"><span class="field-label">外觀</span><div id="pref-theme" class="segments" role="group" aria-label="外觀"></div></div>
+    <div class="field"><span class="field-label">設定面板的位置</span><div id="pref-side" class="segments" role="group" aria-label="設定面板的位置"></div></div>
+    <p class="settings-note">這些只記在這台電腦上，不會存進地圖檔。</p>
+    <button type="button" id="close-settings" class="primary settings-done">完成</button>
+  </dialog>
 
   <script type="module" src="/static/app.js"></script>
 </body>

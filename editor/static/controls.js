@@ -9,7 +9,6 @@ export const PRESETS = {
   "離島": ["澎湖縣", "金門縣", "連江縣"],
 };
 const NAME_SEPARATORS = /[、,，\s]+/;
-const SHOWN_ONLY = ["northArrow", "scaleBar", "sources"];     // elements whose only setting is whether they are drawn
 
 export function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -36,12 +35,37 @@ function group(title, hint, children) {
 const TABS = [["area", "範圍"], ["layers", "圖層"], ["text", "文字"], ["page", "紙張"]];
 let shownTab = "layers";
 
-// Brings one tab of the inspector forward.
+export const currentTab = () => shownTab;
+
+// Brings one tab of the inspector forward. The tabs' buttons are the rail beside the form; the page marks them.
 export function showTab(form, key) {
   if (!TABS.some(([name]) => name === key)) return;
   shownTab = key;
-  for (const tab of form.querySelectorAll(".tab")) tab.setAttribute("aria-selected", String(tab.dataset.tab === key));
   for (const panel of form.querySelectorAll(".tab-panel")) panel.hidden = panel.dataset.tab !== key;
+}
+
+// What is drawn on the sheet around the map, whatever the map is of: switches for each, and for black and white.
+const SHOWN = [["title", "標題"], ["subtitle", "副標題"], ["legend", "圖例"], ["northArrow", "指北針"], ["scaleBar", "比例尺"],
+  ["graticule", "經緯線"], ["sources", "資料來源"]];
+
+// Fills the Display menu. Built once and then only re-marked, so the switch in use keeps the focus.
+export function buildDisplay(holder, recipe, set) {
+  if (!holder.childElementCount) {
+    const row = (key, label, onChange) => {
+      const box = check(label, false, onChange);
+      box.dataset.target = key;
+      return box;
+    };
+    holder.replaceChildren(
+      el("p", { class: "menu-title", text: "圖上要顯示" }),
+      ...SHOWN.map(([key, label]) => row(key, label, (on) => set({ [`show.${key}`]: on }))),
+      el("hr", { class: "menu-rule" }),
+      row("grey", "黑白（影印用）", (on) => set({ colour: on ? "grey" : "colour" })));
+  }
+  for (const box of holder.querySelectorAll("[data-target]")) {
+    const key = box.dataset.target;
+    box.querySelector("input").checked = key === "grey" ? recipe.colour === "grey" : Boolean(recipe.show[key]);
+  }
 }
 
 // Marks the control that edits one element of the sheet (title, legend, north arrow...), so a click on
@@ -228,12 +252,7 @@ function styleGroup(recipe, options, set) {
     field("字型", select(Object.entries(options.fonts), recipe.font, (v) => set({ font: v }))),
     editorOf("title", field("標題", text(recipe.title, (v) => set({ title: v })))),
     editorOf("subtitle", field("副標題", text(recipe.subtitle, (v) => set({ subtitle: v })))),
-    el("div", { class: "field" }, [el("span", { class: "field-label", text: "圖上要顯示的項目" }),
-      el("div", { class: "checks" }, [["title", "標題"], ["subtitle", "副標題"], ["legend", "圖例"], ["northArrow", "指北針"], ["scaleBar", "比例尺"], ["graticule", "經緯線"], ["sources", "資料來源"]]
-        .map(([key, label]) => {
-          const box = check(label, recipe.show[key], (v) => set({ [`show.${key}`]: v }));
-          return SHOWN_ONLY.includes(key) ? editorOf(key, box) : box;
-        }))]),
+    el("p", { class: "group-note", text: "標題、圖例、指北針等要不要顯示，在工具列的「顯示」。" }),
   ]);
 }
 
@@ -269,10 +288,8 @@ export function buildControls(form, recipe, options, meta, set) {
     text: [styleGroup(recipe, options, set)],
     page: [pageGroup(recipe, options, set)],
   };
-  form.replaceChildren(
-    el("div", { class: "tabs", role: "tablist" }, TABS.map(([key, label]) =>
-      el("button", { type: "button", class: "tab", role: "tab", text: label, "data-tab": key, onclick: () => showTab(form, key) }))),
-    ...TABS.map(([key]) => el("div", { class: "tab-panel", role: "tabpanel", "data-tab": key }, panels[key])));
+  form.replaceChildren(...TABS.map(([key, label]) =>
+    el("div", { class: "tab-panel", "data-tab": key }, [el("h2", { class: "panel-title", text: label }), ...panels[key]])));
   showTab(form, shownTab);
   const again = held >= 0 ? form.querySelectorAll(focusable)[held] : null;
   if (again && again.tagName === heldTag) again.focus({ preventScroll: true });

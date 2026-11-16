@@ -3,7 +3,7 @@ import AppKit
 /// What the menus can ask of the editor page. The raw value is the command's name on the page
 /// (`geomapsEditor.run` in editor/static/app.js); `needs` is the page's word for what must be allowed.
 enum EditorCommand: String, CaseIterable {
-    case new, open, save, saveAs, exportPng, exportPdf, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit
+    case new, open, save, saveAs, exportPng, exportPdf, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit, settings, togglePanel
 
     var needs: String {
         switch self {
@@ -15,6 +15,8 @@ enum EditorCommand: String, CaseIterable {
         case .redo: return "redo"
         case .refresh: return "refresh"
         case .zoomIn, .zoomOut, .zoomFit: return "view"
+        case .settings: return "settings"
+        case .togglePanel: return "panel"
         }
     }
 }
@@ -51,6 +53,8 @@ enum AppMenu {
         let bar = NSMenu()
         bar.addItem(submenu(Text.appName, [
             item("關於「\(Text.appName)」", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            .separator(),
+            editor("設定⋯", .settings, ","),
             .separator(),
             item("隱藏「\(Text.appName)」", #selector(NSApplication.hide(_:)), "h"),
             item("隱藏其他", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
@@ -91,6 +95,8 @@ enum AppMenu {
             editor("完整範圍", .zoomFit, "0"),
             .separator(),
             editor("更新預覽", .refresh, "r"),
+            .separator(),
+            editor("顯示或隱藏設定面板", .togglePanel, "i", [.command, .option]),
             .separator(),
             item("進入全螢幕", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ]))

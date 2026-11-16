@@ -26,7 +26,7 @@ function card(key, name, note, inside, actions) {
 }
 
 // A row of buttons of which one is pressed. Built once and then only re-marked, so the button in use keeps the focus.
-function segments(holder, choices, value, onPick) {
+export function segments(holder, choices, value, onPick) {
   if (!holder.childElementCount) {
     holder.replaceChildren(...choices.map(([key, label]) =>
       el("button", { type: "button", class: "segment", text: label, "data-choice": key, onclick: () => onPick(key) })));

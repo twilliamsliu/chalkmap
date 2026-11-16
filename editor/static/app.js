@@ -1,8 +1,9 @@
 // The editor: holds the recipe, asks the server to draw it, and turns dragging and zooming on the
 // preview into a new view (centre and scale) in the recipe.
-import { buildControls, showTab, baseChanges, el } from "./controls.js";
+import { buildControls, buildDisplay, showTab, currentTab, baseChanges, el } from "./controls.js";
 import { buildStart } from "./start.js";
-import { buildGallery, buildRecent } from "./gallery.js";
+import { buildGallery, buildRecent, segments } from "./gallery.js";
+import { OFFERED, readPrefs, withPref, shownTheme } from "./prefs.js";
 import { emptyHistory, remember, stepBack, stepForward } from "./history.js";
 
 const RENDER_DELAY_MS = 250;
@@ -29,7 +30,9 @@ const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame
   grid: $("template-grid"), paperSize: $("paper-size"), paperTurn: $("paper-turn"), templatesView: $("templates-view"),
   customView: $("custom-view"), galleryStatus: $("gallery-status"), recentHolder: $("recent"), recentList: $("recent-list"),
   openFromGallery: $("open-from-gallery"), openFromWork: $("open-from-work"), scale: $("scale"), exportMenu: $("export-menu"),
-  exportNote: $("export-note"),
+  exportNote: $("export-note"), displayMenu: $("display-menu"), display: $("display-list"), rail: $("rail"),
+  settings: $("settings"), prefTheme: $("pref-theme"), prefSide: $("pref-side"), togglePanel: $("toggle-panel"),
+  togglePanelLabel: $("toggle-panel-label"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action") };
@@ -56,6 +59,13 @@ let chosen = null;           // on the first screen: the template picked, by its
 let customising = false;     // on the first screen: setting a map up from scratch, not picking a template
 let paper = {};              // on the first screen: the paper size and turn the user picked, kept from one template to the next
 const HINT_SEEN = "hintSeen";
+// The browser's storage, or a stand-in that keeps nothing when storage is turned off.
+const storage = (() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => {} }; } })();
+let prefs = readPrefs(storage);            // the look and layout this user likes: prefs.js
+let visiting = false;                      // preferences came with the link, for this visit only (see start)
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+const THEMES = [["system", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]];
+const SIDES = [["left", "靠左"], ["right", "靠右"]];
 const DISCARD_QUESTION = "這張圖有還沒儲存的更動。要放棄這些更動嗎？";
 
 // Whether closing this map now would lose work: it differs from what was opened, saved or first drawn.
@@ -102,10 +112,56 @@ function set(changes) {
   show(next);
 }
 
+// Changes one preference and makes the page follow.
+function prefer(key, value) {
+  // Putting the panel away takes the control in use with it: the focus goes to the button that brings it back.
+  const leaving = key === "panelOpen" && !value && dom.form.contains(document.activeElement);
+  prefs = withPref(storage, prefs, key, value);
+  applyPrefs();
+  if (leaving) dom.togglePanel.focus();
+}
+
+// Marks, on the rail, the tab whose panel is showing; none while the panel is put away.
+function markRail() {
+  for (const tab of dom.rail.querySelectorAll("[data-tab]")) {
+    tab.setAttribute("aria-pressed", String(prefs.panelOpen && tab.dataset.tab === currentTab()));
+  }
+}
+
+// Makes the page look and lie as the preferences say, and tells a shell the theme so its window matches.
+function applyPrefs() {
+  const root = document.documentElement;
+  root.dataset.theme = shownTheme(prefs.theme, systemDark.matches);
+  dom.work.dataset.side = prefs.panelSide;
+  dom.work.dataset.panel = prefs.panelOpen ? "open" : "closed";
+  dom.togglePanelLabel.textContent = prefs.panelOpen ? "收起" : "展開";
+  dom.togglePanel.setAttribute("aria-expanded", String(prefs.panelOpen));
+  segments(dom.prefTheme, THEMES, prefs.theme, (value) => prefer("theme", value));
+  segments(dom.prefSide, SIDES, prefs.panelSide, (value) => prefer("panelSide", value));
+  markRail();
+  if (!visiting) tellHost("theme", { theme: prefs.theme });      // a shell keeps it for its next launch: not a look tried for one visit
+  placePage();           // the desk is wider or narrower than it was
+}
+
+// A press on the rail: the tab comes forward; pressed again while showing, the panel is put away.
+function pickTab(key) {
+  if (prefs.panelOpen && currentTab() === key) return prefer("panelOpen", false);
+  showTab(dom.form, key);
+  if (!prefs.panelOpen) prefer("panelOpen", true);
+  markRail();
+}
+
+// Everything that shows the recipe's settings: the inspector, and the Display menu.
+function showSettings() {
+  buildControls(dom.form, recipe, options, meta, set);
+  buildDisplay(dom.display, recipe, set);
+  markRail();
+}
+
 // Puts `next` in place of the recipe: the settings follow, and so does the drawing unless automatic updating is off.
 function show(next) {
   recipe = next;
-  buildControls(dom.form, recipe, options, meta, set);
+  showSettings();
   if (dom.auto.checked) return schedule();
   stale = true;
   showStatus("設定已變更，按「更新預覽」重新出圖");
@@ -128,6 +184,11 @@ function travel(step) {
 }
 
 // The first screen as it stands: the wall of templates, or the step-by-step form.
+function openSettings() {
+  if (!dom.settings.open) dom.settings.showModal();
+  syncActions();           // menus and keys stand down while it is up
+}
+
 function showStart() {
   dom.templatesView.hidden = customising;
   dom.customView.hidden = !customising;
@@ -194,10 +255,12 @@ function syncActions() {
 
 // What may be done at this moment. The buttons, a shell's menus and its commands all follow this.
 function allowed() {
+  // The settings dialog is in front: nothing behind it may be changed from a menu or a key.
+  if (dom.settings.open) return { settings: true };
   const working = running || queued || exporting || opening;
   const steady = started && !opening && !exporting;            // the recipe may be changed now
   return { fresh: started && !working, open: !working, save: started && !working, export: !exportBlocked(),
-    refresh: started && !working, view: steady && Boolean(meta.view),
+    refresh: started && !working, view: steady && Boolean(meta.view), settings: true, panel: started,
     undo: steady && (typing() || history.past.length > 0), redo: steady && (typing() || history.future.length > 0) };
 }
 
@@ -218,6 +281,7 @@ function showStage() {
   dom.work.hidden = !started;
   dom.print.hidden = !options.hosted;      // printing is the shell's: a browser has its own
   dom.exportMenu.open = false;
+  dom.displayMenu.open = false;
   syncActions();
 }
 
@@ -225,7 +289,7 @@ function begin() {
   if (started) return;       // a second press of the button while the first is still being handled
   started = true;
   showStage();
-  buildControls(dom.form, recipe, options, meta, set);
+  showSettings();
   draw();
 }
 
@@ -323,7 +387,7 @@ async function draw() {
     await dom.preview.decode().catch(() => {});
     if (current) clearGesture();
     placePage();
-    if (!typing()) buildControls(dom.form, recipe, options, meta, set);
+    if (!typing()) showSettings();
     showMessage("");
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
     showScale();
@@ -366,7 +430,7 @@ function placeSpots(perMm) {
   const spots = (meta.elements || []).filter((e) => Object.hasOwn(SPOT_NAMES, e.key)).map((e) => {
     const name = SPOT_NAMES[e.key];
     const spot = el("button", { type: "button", class: inFrame(e) ? "spot spot-inside" : "spot", "aria-label": `${name}：跳到它的設定`,
-      title: `點一下，右邊跳到「${name}」的設定`, onclick: () => reveal(e.key) });
+      title: `點一下，跳到「${name}」的設定`, onclick: () => reveal(e.key) });
     Object.assign(spot.style, { left: `${e.x * perMm}px`, top: `${e.y * perMm}px`, width: `${e.w * perMm}px`, height: `${e.h * perMm}px` });
     return spot;
   });
@@ -376,16 +440,30 @@ function placeSpots(perMm) {
 // Opens the group of settings that edits one element of the sheet, brings its control into view and
 // marks it for a moment, so the eye lands on what was just clicked.
 function reveal(key) {
-  const control = dom.form.querySelector(`[data-target="${key}"]`);
+  const control = dom.form.querySelector(`[data-target="${key}"]`) || dom.display.querySelector(`[data-target="${key}"]`);
   if (!control) return;
-  showTab(dom.form, control.closest(".tab-panel").dataset.tab);
+  const panel = control.closest(".tab-panel");
+  if (panel) {
+    showTab(dom.form, panel.dataset.tab);
+    if (!prefs.panelOpen) prefer("panelOpen", true);
+    markRail();
+  } else {
+    // An element with nothing to set but whether it is drawn: its switch is in the Display menu. Opened once
+    // this click is over, or the rule that a click outside a menu closes it would shut it again at once.
+    return setTimeout(() => { dom.displayMenu.open = true; mark(control, key); });
+  }
+  mark(control, key);
+}
+
+// Brings a setting into view and marks it for a moment, so the eye lands on it.
+function mark(control, key) {
   control.scrollIntoView({ block: "center" });
   control.querySelector("input[type=text], textarea, select, input")?.focus({ preventScroll: true });
   control.classList.remove("flash");
   void control.offsetWidth;            // the mark plays again on a second click
   control.classList.add("flash");
   setTimeout(() => control.classList.remove("flash"), FLASH_MS);
-  showStatus(`右邊已經打開「${SPOT_NAMES[key]}」的設定`);
+  showStatus(`已經打開「${SPOT_NAMES[key]}」的設定`);
 }
 
 // While the view moves, the frame shows the last drawing shifted and scaled, so the hand has
@@ -591,7 +669,7 @@ async function openRecipe(name, text, offer = null) {
     started = true;
     showStage();
     placePage();
-    buildControls(dom.form, recipe, options, meta, set);
+    showSettings();
     showMessage("");
     showScale();
     showStatus(`已打開 ${name}`);
@@ -626,14 +704,28 @@ function bindFiles() {
   $("start-template").addEventListener("click", begin);
   $("back-to-templates").addEventListener("click", () => choose(chosen ?? options.templates[0]?.id));
   $("show-templates").addEventListener("click", () => choose(chosen ?? options.templates[0]?.id));
-  // The export menu closes once something in it is chosen, on a click elsewhere, and on Escape.
+  // A menu closes on a click elsewhere and on Escape; the export menu also once something in it is chosen.
+  const menus = [dom.exportMenu, dom.displayMenu];
   dom.exportMenu.addEventListener("click", (event) => { if (event.target.closest("button")) dom.exportMenu.open = false; });
-  document.addEventListener("click", (event) => { if (!dom.exportMenu.contains(event.target)) dom.exportMenu.open = false; });
+  document.addEventListener("click", (event) => { for (const menu of menus) if (!menu.contains(event.target)) menu.open = false; });
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !dom.exportMenu.open) return;
-    dom.exportMenu.open = false;
-    dom.exportMenu.querySelector("summary").focus();
+    const open = menus.find((menu) => menu.open);
+    if (event.key !== "Escape" || !open) return;
+    open.open = false;
+    open.querySelector("summary").focus();
   });
+  for (const tab of dom.rail.querySelectorAll("[data-tab]")) tab.addEventListener("click", () => pickTab(tab.dataset.tab));
+  dom.togglePanel.addEventListener("click", () => prefer("panelOpen", !prefs.panelOpen));
+  for (const id of ["open-settings", "open-settings-gallery"]) $(id).addEventListener("click", openSettings);
+  $("close-settings").addEventListener("click", () => dom.settings.close());
+  dom.settings.addEventListener("click", (event) => {       // a click on the dimmed surround, outside the dialog's own box
+    const box = dom.settings.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (event.target === dom.settings && !inside) dom.settings.close();
+  });
+  for (const type of ["close", "cancel"]) dom.settings.addEventListener(type, () => setTimeout(syncActions));
+  dom.settings.addEventListener("toggle", syncActions);
+  systemDark.addEventListener("change", applyPrefs);
   try { dom.hint.hidden = localStorage.getItem(HINT_SEEN) === "1"; } catch { /* storage is off: the hint shows */ }
   // Asked before the file chooser comes up, so nothing is chosen only to be refused. Once a shell has
   // asked, the chooser is brought up again with the question already settled.
@@ -673,7 +765,8 @@ function bindHost() {
     save: [() => saveRecipe(), "save"], saveAs: [() => saveRecipe(true), "save"],
     exportPng: [press(dom.exportPng), "export"], exportPdf: [press(dom.exportPdf), "export"], print: [printMap, "export"],
     refresh: [press(dom.refresh), "refresh"], zoomIn: [press($("zoom-in")), "view"], zoomOut: [press($("zoom-out")), "view"],
-    zoomFit: [press($("zoom-fit")), "view"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
+    zoomFit: [press($("zoom-fit")), "view"], settings: [openSettings, "settings"],
+    togglePanel: [() => prefer("panelOpen", !prefs.panelOpen), "panel"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
   window.geomapsEditor = Object.freeze({
     zoomBy: (factor) => { if (allowed().view && Number.isFinite(factor) && factor > 0) nudge({ zoom: factor }); },
     say: (text) => showStatus(String(text)),
@@ -718,8 +811,16 @@ async function start() {
   bindView();
   bindFiles();
   startOver();
-  // A link can skip the start card: #taiwan or #world opens straight into that map.
-  const direct = { "#taiwan": "taiwan", "#world": "world" }[location.hash];
+  applyPrefs();
+  // A link can skip the first screen: #taiwan or #world opens straight into that map. For looking at a
+  // build, preferences can follow for that visit only, unsaved: #taiwan&theme=dark&panelSide=left.
+  const [place, ...wishes] = location.hash.slice(1).split("&");
+  for (const [key, value] of wishes.map((wish) => wish.split("="))) {
+    const offered = OFFERED[key]?.find((choice) => String(choice) === value);
+    if (offered !== undefined) { prefs = { ...prefs, [key]: offered }; visiting = true; }
+  }
+  if (visiting) applyPrefs();
+  const direct = { taiwan: "taiwan", world: "world" }[place];
   if (direct && (direct === "taiwan" || options.worldAvailable)) {
     if (direct === "world") set(baseChanges("world", options));
     begin();
