@@ -10,12 +10,19 @@ import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let server = EditorServer()
+    private let recent = RecentFiles()
+    private lazy var recentMenu = RecentMenu(recent)
+    private let texts = TextWindows()
+    private var splash: Splash?
     private var editor: EditorWindow?
     private var launch: Launch?
     private var filesToOpen: [URL] = []                         // handed over by the system before the window exists
 
+    /// Starting has three steps, each named on the splash while it runs: clearing the "downloaded" mark
+    /// from the application's own files (installed copies only), starting the server, loading the page.
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.mainMenu = AppMenu.build()
+        NSWindow.allowsAutomaticWindowTabbing = false           // one window: no "Show Tab Bar" in the menus
+        NSApp.mainMenu = AppMenu.build(recent: recentMenu)
         let packaged = Bundle.main.bundleURL.pathExtension == "app"       // else a bare program, built for development
         switch Launch.resolve(arguments: CommandLine.arguments, resources: packaged ? Bundle.main.resourceURL : nil,
                               environment: ProcessInfo.processInfo.environment) {
@@ -23,13 +30,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             giveUp(Text.cannotStart, String(describing: error))
         case .success(let launch):
             self.launch = launch
-            if launch.installed {
-                if Launch.runsFromTemporaryCopy(Bundle.main.bundleURL) { return giveUp(Text.moveFirst, Text.moveFirstDetail) }
-                Launch.trustOwnFiles(bundle: Bundle.main.bundleURL)
+            if launch.installed && Launch.runsFromTemporaryCopy(Bundle.main.bundleURL) { return giveUp(Text.moveFirst, Text.moveFirstDetail) }
+            let splash = Splash(name: Text.appName, icon: NSApp.applicationIconImage)
+            self.splash = splash
+            guard launch.installed else {
+                splash.show(Text.startingEngine)
+                return startServer(launch)
             }
-            server.start(launch, ready: { [weak self] result in self?.serverAnswered(result) },
-                         lost: { [weak self] in self?.giveUp(Text.stoppedUnexpectedly, Text.reopen) })
+            splash.show(Text.checkingFiles)
+            // Off the main thread: it touches every file in the application, and the splash must keep moving meanwhile.
+            let bundle = Bundle.main.bundleURL
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                Launch.trustOwnFiles(bundle: bundle)
+                DispatchQueue.main.async { [weak self] in
+                    self?.splash?.say(Text.startingEngine)
+                    self?.startServer(launch)
+                }
+            }
         }
+    }
+
+    private func startServer(_ launch: Launch) {
+        server.start(launch, ready: { [weak self] result in self?.serverAnswered(result) },
+                     lost: { [weak self] in self?.giveUp(Text.stoppedUnexpectedly, Text.reopen) })
     }
 
     private func serverAnswered(_ result: Result<Int, EditorServer.Failure>) {
@@ -38,12 +61,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .failure(let failure):
             giveUp(Text.cannotStart, reason(failure))
         case .success(let port):
+            splash?.say(Text.preparingWindow)
             let checking = launch.snapshot != nil
-            let editor = EditorWindow(port: port, inspectable: !launch.installed, fragment: checking && launch.recipe == nil ? "taiwan" : nil)
+            let straightIn = checking && launch.recipe == nil && !launch.startCard
+            let editor = EditorWindow(port: port, inspectable: !launch.installed, fragment: straightIn ? "taiwan" : nil, recent: recent,
+                                      ready: { [weak self] in self?.windowReady() })
             self.editor = editor
             (filesToOpen + [launch.recipe].compactMap { $0 }).forEach(editor.open(file:))
             filesToOpen = []
-            if let file = launch.snapshot { check(editor, into: file) }
+            if let file = launch.snapshot { check(editor, into: file, startCard: launch.startCard) }
+        }
+    }
+
+    /// The page is drawn: the splash gives way to the window.
+    private func windowReady() {
+        guard let editor else { return }
+        guard let splash else { return editor.show() }
+        splash.finish { [weak self] in
+            editor.show()
+            self?.splash = nil
         }
     }
 
@@ -61,9 +97,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// A menu item is available exactly when the page's own button for it is.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        guard let command = AppMenu.command(of: item) else { return true }
+        switch item.action {
+        case RecentMenu.clear: return !recent.files.isEmpty
+        case #selector(showHelp(_:)): return launch.map { FileManager.default.fileExists(atPath: $0.help.path) } ?? false
+        case #selector(showNotices(_:)), #selector(revealLicences(_:)): return notices != nil
+        default: break
+        }
+        let command = item.action == RecentMenu.open ? EditorCommand.open : AppMenu.command(of: item)
+        guard let command else { return true }
         guard let editor, editor.window.attachedSheet == nil else { return false }      // a panel is up: answer it first
         return editor.allows(command)
+    }
+
+    // MARK: Recent files
+
+    @objc func openRecent(_ sender: NSMenuItem) {
+        if let file = sender.representedObject as? URL { editor?.open(file: file) }
+    }
+
+    @objc func clearRecent(_ sender: NSMenuItem) {
+        recent.clear()
+    }
+
+    // MARK: Help
+
+    /// The notices that go with an installed copy (packaging/build_mac.py writes them); a development run has none.
+    private var notices: URL? {
+        guard launch?.installed == true, let file = Bundle.main.resourceURL?.appendingPathComponent("licenses/NOTICE.md"),
+              FileManager.default.fileExists(atPath: file.path) else { return nil }
+        return file
+    }
+
+    @objc func showHelp(_ sender: Any?) {
+        if let file = launch?.help { showText(file, Text.help) }
+    }
+
+    @objc func showNotices(_ sender: Any?) {
+        if let file = notices { showText(file, Text.notices) }
+    }
+
+    @objc func revealLicences(_ sender: Any?) {
+        if let file = notices { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+    }
+
+    private func showText(_ file: URL, _ title: String) {
+        if texts.show(file, title: title) { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = Text.cannotShowText
+        alert.informativeText = file.path
+        alert.addButton(withTitle: Text.ok)
+        alert.runModal()
     }
 
     // MARK: Ending
@@ -91,6 +175,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func giveUp(_ title: String, _ detail: String) {
+        splash?.close()
+        splash = nil
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = title
@@ -101,26 +187,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.terminate(nil)
     }
 
-    // MARK: Checking a build (`--check FILE [--recipe FILE]`)
+    // MARK: Checking a build (`--check FILE [--recipe FILE | --stage start]`)
 
-    /// Lets the page draw, presses View > Zoom Out through the menu as a user would, then asks for a new
-    /// map over that change. Prints what the page reported, which menu items are available and whether
-    /// the question about unsaved changes came up, saves a picture, and quits without asking.
-    private func check(_ editor: EditorWindow, into file: URL) {
+    /// Lets the page draw, presses View > Zoom Out through the menu as a user would, undoes and redoes
+    /// that, then asks for a new map over the change. Prints what the page reported, which menu items
+    /// are available, whether Undo took the change back and whether the question about unsaved changes
+    /// came up; saves a picture of the page (and one of the splash, beside it), and quits without asking.
+    /// With `--stage start` it only pictures the start card. With `--recipe FILE` it also presses File >
+    /// Save after the change, which must write over FILE without a panel: give it a copy.
+    private func check(_ editor: EditorWindow, into file: URL, startCard: Bool) {
         let say: (String) -> Void = { FileHandle.standardOutput.write(($0 + "\n").data(using: .utf8)!) }
-        editor.heard = { say("page: \($0)") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            say("menus before: \(self.menuStates())")
-            if let view = NSApp.mainMenu?.item(withTitle: "顯示方式")?.submenu, let zoomOut = view.item(withTitle: "縮小") {
-                view.performActionForItem(at: view.index(of: zoomOut))
+        let after: (Double, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }
+        let press: (String, String) -> Void = { menu, title in
+            if let items = NSApp.mainMenu?.item(withTitle: menu)?.submenu, let item = items.item(withTitle: title) {
+                items.performActionForItem(at: items.index(of: item))
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        }
+        let document = { "title: \(editor.window.title) edited: \(editor.window.isDocumentEdited)" }
+        editor.heard = { say("page: \($0.prefix(400))") }
+        let beside = file.deletingPathExtension().appendingPathExtension("splash.png")
+        if let picture = splash?.picture() { try? picture.write(to: beside) }
+        if startCard {
+            return after(4) {
+                say(document())
+                editor.snapshot(to: file) { exit(0) }
+            }
+        }
+        after(5) {
+            say("menus before: \(self.menuStates())")
+            press("顯示方式", "縮小")
+            after(4) {
                 say("menus after: \(self.menuStates())")
-                say("title: \(editor.window.title) edited: \(editor.window.isDocumentEdited)")
-                editor.run(.new)                                // over the change just made: must ask, not start over
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    say("asked about unsaved changes: \(editor.window.attachedSheet != nil)")
-                    editor.snapshot(to: file) { exit(0) }
+                say(document())
+                let opened = self.launch?.recipe != nil
+                if opened { press("檔案", "儲存") }
+                after(opened ? 2 : 0) {
+                    if opened { say("after save: \(document()) panel: \(editor.window.attachedSheet != nil)") }
+                    press("編輯", "還原")
+                    after(3) {
+                        say("after undo: \(document())")
+                        press("編輯", "重做")
+                        after(3) {
+                            say("after redo: \(document())")
+                            editor.run(.new)                    // over the change just made: must ask, not start over
+                            after(1.5) {
+                                say("asked about unsaved changes: \(editor.window.attachedSheet != nil)")
+                                editor.snapshot(to: file) { exit(0) }
+                            }
+                        }
+                    }
                 }
             }
         }

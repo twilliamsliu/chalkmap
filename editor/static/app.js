@@ -2,6 +2,7 @@
 // preview into a new view (centre and scale) in the recipe.
 import { buildControls, baseChanges, el } from "./controls.js";
 import { buildStart } from "./start.js";
+import { emptyHistory, remember, stepBack, stepForward } from "./history.js";
 
 const RENDER_DELAY_MS = 250;
 const VIEW_SETTLE_MS = 450;
@@ -25,7 +26,8 @@ const $ = (id) => document.getElementById(id);
 const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame: $("frame"), desk: $("desk"),
   status: $("status"), message: $("message"), start: $("start"), intro: $("intro"), tools: $("view-tools"), spots: $("spots"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
-  exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe") };
+  exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
+  undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action") };
 
 let options = null;
 let recipe = null;
@@ -43,6 +45,8 @@ let failed = false;          // the last drawing did not succeed
 let baseline = null;         // the recipe, as text, when it was last opened, saved or first drawn; null before that
 let documentName = null;     // the file this map was opened from or saved to, if any
 let pendingSave = null;      // the recipe text handed to a shell to save, until it says the file is written
+let history = emptyHistory();   // the recipes before each change made since this map was started or opened
+let recent = [];             // in a shell: names of the files opened or saved lately, newest first
 const DISCARD_QUESTION = "這張圖有還沒儲存的更動。要放棄這些更動嗎？";
 
 // Whether closing this map now would lose work: it differs from what was opened, saved or first drawn.
@@ -78,8 +82,15 @@ function set(changes) {
   if (opening) return;         // the recipe on screen is about to be replaced: a change now would be lost unasked
   const next = clone(recipe);
   for (const [path, value] of Object.entries(changes)) assign(next, path, value);
+  if (!started) { recipe = next; showStart(); return; }
+  if (JSON.stringify(next) === JSON.stringify(recipe)) return;
+  history = remember(history, recipe);
+  show(next);
+}
+
+// Puts `next` in place of the recipe: the settings follow, and so does the drawing unless automatic updating is off.
+function show(next) {
   recipe = next;
-  if (!started) { buildStart(dom.start, recipe, options, set, begin); return; }
   buildControls(dom.form, recipe, options, meta, set);
   if (dom.auto.checked) return schedule();
   stale = true;
@@ -87,12 +98,32 @@ function set(changes) {
   syncActions();
 }
 
+// Undo (`step` is stepBack) or Redo (stepForward). In a text box it is the typing that is undone.
+function travel(step) {
+  if (typing()) { document.execCommand(step === stepBack ? "undo" : "redo"); return; }
+  if (!allowed()[step === stepBack ? "undo" : "redo"]) return;
+  const moved = step(history, recipe);
+  if (!moved) return;
+  history = moved.history;
+  clearTimeout(settle);
+  gesture = null;
+  clearGesture();
+  // The view on screen is no longer the recipe's: until the next drawing says what a fitted view is, there is none to move.
+  meta = { ...meta, view: moved.state.view };
+  show(moved.state);
+}
+
+function showStart() {
+  buildStart(dom.start, recipe, options, set, begin,
+    { names: options.hosted ? recent : [], open: (index) => tellHost("openRecent", { index, ask: ++asks }, true) });
+}
+
 // Why the picture cannot be exported now, or "" when it can. The file must be the picture on screen,
 // so anything still on its way to the preview blocks it.
 function exportBlocked() {
   if (!started) return "還沒有出圖";
   if (exporting) return "正在匯出";
-  if (opening) return "正在開啟配方";
+  if (opening) return "正在打開地圖檔";
   if (running || queued || timer !== null || gesture) return "正在出圖，完成後才能匯出";
   if (stale) return "設定改過了，先按「更新預覽」";
   if (failed || !lastGood) return "這張圖沒有畫成功，沒有東西可以匯出";
@@ -112,25 +143,32 @@ function syncActions() {
   dom.fresh.disabled = !can.fresh;
   dom.open.disabled = !can.open;
   dom.refresh.disabled = !can.refresh;
+  dom.undo.disabled = !can.undo;
+  dom.redo.disabled = !can.redo;
+  dom.print.disabled = !can.export;
+  dom.print.title = blocked;
   dom.form.inert = opening;    // the settings belong to the map being replaced
   tellHost("actions", { can });
-  tellHost("document", { name: started ? documentName : null, edited: edited() });
+  tellHost("document", { name: started ? documentName : null, edited: edited(), started });
 }
 
 // What may be done at this moment. The buttons, a shell's menus and its commands all follow this.
 function allowed() {
   const working = running || queued || exporting || opening;
+  const steady = started && !opening && !exporting;            // the recipe may be changed now
   return { fresh: started && !working, open: !working, save: started && !working, export: !exportBlocked(),
-    refresh: started && !working, view: started && Boolean(meta.view) && !opening && !exporting };
+    refresh: started && !working, view: steady && Boolean(meta.view),
+    undo: steady && (typing() || history.past.length > 0), redo: steady && (typing() || history.future.length > 0) };
 }
 
-// Sends news to an application shell, if there is one, and only when it differs from the last of its kind.
+// Sends news to an application shell, if there is one. A report of how things stand is sent only when it
+// differs from the last of its kind; a request (`request` true) is sent every time.
 const told = new Map();
-function tellHost(kind, detail) {
+function tellHost(kind, detail, request = false) {
   const handler = window.webkit?.messageHandlers?.geomaps;
   const body = JSON.stringify({ kind, ...detail });
-  if (!handler || told.get(kind) === body) return;
-  told.set(kind, body);
+  if (!handler || (!request && told.get(kind) === body)) return;
+  if (!request) told.set(kind, body);
   handler.postMessage(body);
 }
 
@@ -143,7 +181,8 @@ function showStage() {
   dom.tools.hidden = !started;
   dom.hint.hidden = !started;
   // Before the first drawing there is nothing to save or export, so those are not offered at all.
-  for (const control of [dom.fresh, dom.save, dom.exportPng, dom.exportPdf, dom.exportDpi.closest("label")]) control.hidden = !started;
+  for (const control of [dom.fresh, dom.save, dom.undo, dom.redo, dom.exportPng, dom.exportPdf, dom.exportDpi.closest("label")]) control.hidden = !started;
+  dom.print.hidden = !started || !options.hosted;      // printing is the shell's: a browser has its own
   syncActions();
 }
 
@@ -168,10 +207,11 @@ function startOver() {
   baseline = null;
   documentName = null;
   pendingSave = null;
+  history = emptyHistory();
   dom.form.replaceChildren();          // the next map starts with every group of settings closed again
   showMessage("");
   showStage();
-  buildStart(dom.start, recipe, options, set, begin);
+  showStart();
   showStatus("選好大方向後按「出圖預覽」");
 }
 
@@ -181,10 +221,14 @@ function schedule(delay = RENDER_DELAY_MS) {
   syncActions();
 }
 
-function showStatus(textContent, busy = false) {
+// `action`, when given, is what the button beside the words does (a shell showing a saved file in the Finder).
+function showStatus(textContent, busy = false, action = null) {
   dom.status.textContent = textContent;
+  dom.status.title = textContent;      // in a narrow window the line is cut short: the whole of it on hover
   dom.status.dataset.busy = String(busy);
   dom.page.dataset.busy = String(busy);
+  dom.statusAction.hidden = !action;
+  dom.statusAction.onclick = action;
 }
 
 function showMessage(textContent) {
@@ -322,7 +366,9 @@ function commitGesture() {
   const latitude = Math.max(-85, Math.min(85, center[1] + gesture.dy * metresPerPx / perLat));
   const view = { center: [center[0] - gesture.dx * metresPerPx / perLon, latitude], scale: newScale };
   gesture = null;
+  if (JSON.stringify(view) === JSON.stringify(recipe.view)) { clearGesture(); syncActions(); return; }     // a move that came to nothing
   meta = { ...meta, view };
+  history = remember(history, recipe);
   recipe = { ...clone(recipe), view };
   schedule(0);
 }
@@ -394,12 +440,16 @@ const fileName = (extension) => `${(recipe.title || "地圖").replace(/[\\/:*?"<
 // A browser saves a download by itself. An application shell asks where first and reports the outcome
 // through `geomapsEditor.say`, so until then the page only knows the question is on screen.
 const saving = (name) => (options.hosted ? `請選擇「${name}」要存在哪裡` : `已存成 ${name}`);
+// A shell writes over the file this map came from without asking, when it knows the file (it may not: then its panel says the rest).
+const savingRecipe = (name, elsewhere) => (options.hosted && !elsewhere && documentName === name ? "儲存中…" : saving(name));
 
-function saveRecipe() {
+// `elsewhere` is Save As: a shell that knows this map's file writes over it unless told to ask where.
+function saveRecipe(elsewhere = false) {
   const name = documentName?.endsWith(`.${RECIPE_EXTENSION}`) ? documentName : fileName(RECIPE_EXTENSION);
+  tellHost("saving", { elsewhere, ask: ++asks }, true);
   download(new Blob([JSON.stringify(recipe, null, 2)], { type: "application/json" }), name);
   pendingSave = JSON.stringify(recipe);
-  showStatus(saving(name));
+  showStatus(savingRecipe(name, elsewhere));
   if (!options.hosted) recipeSaved(name);          // a browser gives no word back: take it as written
 }
 
@@ -428,15 +478,44 @@ async function exportAs(format) {
   }
 }
 
-// Opens a recipe from its text. `name` is the file's name, for the messages.
-async function openRecipe(name, text) {
+const base64Of = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(",")[1]);
+  reader.onerror = () => reject(new Error("讀不到要列印的檔案"));
+  reader.readAsDataURL(blob);
+});
+
+// Printing is the shell's work: the page has the map made as a PDF, the same one Export gives, and hands it over.
+async function printMap() {
+  if (!options.hosted || exportBlocked()) return;
+  exporting = true;
+  syncActions();
+  showStatus("準備列印中…", true);
+  try {
+    const sheet = await (await post("/api/export", { recipe, format: "pdf", dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS)).blob();
+    tellHost("print", { pdf: await base64Of(sheet), title: recipe.title || "地圖", ask: ++asks }, true);
+    showStatus("請在列印視窗選擇印表機");
+  } catch (error) {
+    showMessage(error.message);
+    showStatus("沒有列印");
+  } finally {
+    exporting = false;
+    dom.page.dataset.busy = "false";
+    if (queued) { queued = false; draw(); }
+    syncActions();
+  }
+}
+
+// Opens a recipe from its text. `name` is the file's name, for the messages. `offer` is the number a shell
+// gave with a file it handed over, returned to it once that file is the map on screen.
+async function openRecipe(name, text, offer = null) {
   if (!allowed().open) return;
   opening = true;
   syncActions();
-  showStatus(`開啟 ${name} 中…`, true);
+  showStatus(`打開 ${name} 中…`, true);
   try {
     const loaded = JSON.parse(await text);
-    if (typeof loaded !== "object" || loaded === null || Array.isArray(loaded)) throw new Error("不是出圖配方");
+    if (typeof loaded !== "object" || loaded === null || Array.isArray(loaded)) throw new Error("不是「地理出圖」的地圖檔");
     // The server completes and checks the file; the page only ever holds a recipe it has returned.
     const result = await (await post("/api/render", { recipe: loaded, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS)).json();
     clearTimeout(timer);
@@ -452,6 +531,7 @@ async function openRecipe(name, text) {
     baseline = JSON.stringify(recipe);
     documentName = name;
     pendingSave = null;
+    history = emptyHistory();
     dom.preview.src = result.image;
     await dom.preview.decode().catch(() => {});
     started = true;
@@ -459,10 +539,11 @@ async function openRecipe(name, text) {
     placePage();
     buildControls(dom.form, recipe, options, meta, set);
     showMessage("");
-    showStatus(`已開啟 ${name}`);
+    showStatus(`已打開 ${name}`);
+    tellHost("opened", { name, offer, ask: ++asks }, true);
   } catch (error) {
     showMessage(`這個檔案打不開：${error.message}`);
-    showStatus(started ? "沒有開啟，畫面還是原來那張圖" : "沒有開啟");
+    showStatus(started ? "沒有打開，畫面還是原來那張圖" : "沒有打開");
   } finally {
     opening = false;
     dom.page.dataset.busy = "false";
@@ -497,7 +578,19 @@ function bindFiles() {
   if (!options.hosted) window.addEventListener("beforeunload", (event) => { if (edited()) event.preventDefault(); });
   dom.refresh.addEventListener("click", () => schedule(0));
   dom.auto.addEventListener("change", () => { if (dom.auto.checked) schedule(0); });
-  $("save-recipe").addEventListener("click", saveRecipe);
+  dom.save.addEventListener("click", () => saveRecipe());
+  dom.undo.addEventListener("click", () => travel(stepBack));
+  dom.redo.addEventListener("click", () => travel(stepForward));
+  dom.print.addEventListener("click", printMap);
+  // Undo is offered while a text box is in use (it undoes the typing), so the buttons follow where the cursor is.
+  dom.form.addEventListener("focusin", syncActions);
+  dom.form.addEventListener("focusout", () => setTimeout(syncActions));
+  // A shell's Edit menu has these keys; in a browser the page listens for them itself.
+  if (!options.hosted) window.addEventListener("keydown", (event) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z" || typing()) return;
+    event.preventDefault();
+    travel(event.shiftKey ? stepForward : stepBack);
+  });
   dom.open.addEventListener("change", (event) => { const [file] = event.target.files; if (file) openRecipe(file.name, file.text()); event.target.value = ""; });
   dom.exportPng.addEventListener("click", () => exportAs("png"));
   dom.exportPdf.addEventListener("click", () => exportAs("pdf"));
@@ -506,24 +599,28 @@ function bindFiles() {
 // What an application shell around this page may ask of it. A browser never calls these.
 function bindHost() {
   if (options.hosted) document.documentElement.dataset.hosted = "true";    // style.css: behave like a program, not a web page
-  // A menu command is the same as pressing the control on the page, when that is allowed now.
-  const commands = { new: [dom.fresh, "fresh"], open: [dom.open, "open"], save: [dom.save, "save"],
-    exportPng: [dom.exportPng, "export"], exportPdf: [dom.exportPdf, "export"], refresh: [dom.refresh, "refresh"],
-    zoomIn: [$("zoom-in"), "view"], zoomOut: [$("zoom-out"), "view"], zoomFit: [$("zoom-fit"), "view"] };
+  // A menu command does what the control on the page does, when that is allowed now: [what, the permission it needs].
+  const press = (control) => () => control.click();
+  const commands = { new: [press(dom.fresh), "fresh"], open: [press(dom.open), "open"],
+    save: [() => saveRecipe(), "save"], saveAs: [() => saveRecipe(true), "save"],
+    exportPng: [press(dom.exportPng), "export"], exportPdf: [press(dom.exportPdf), "export"], print: [printMap, "export"],
+    refresh: [press(dom.refresh), "refresh"], zoomIn: [press($("zoom-in")), "view"], zoomOut: [press($("zoom-out")), "view"],
+    zoomFit: [press($("zoom-fit")), "view"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
   window.geomapsEditor = Object.freeze({
     zoomBy: (factor) => { if (allowed().view && Number.isFinite(factor) && factor > 0) nudge({ zoom: factor }); },
     say: (text) => showStatus(String(text)),
     run: (command) => {
       if (!Object.hasOwn(commands, command)) return;
-      // A text box hands over what was typed only when it is left; a menu key does not leave it.
-      if (typing()) document.activeElement.blur();
-      const [control, need] = commands[command];
-      if (allowed()[need]) control.click();
+      // A text box hands over what was typed only when it is left; a menu key does not leave it. Undo and
+      // Redo stay in the box: there they are about the typing.
+      if (typing() && command !== "undo" && command !== "redo") document.activeElement.blur();
+      const [act, need] = commands[command];
+      if (allowed()[need]) act();
       else if (need === "export") showStatus(exportBlocked());
     },
-    openRecipe: (name, text) => {
-      if (!allowed().open) return showStatus(`正在忙，沒有開啟 ${name}。等這一步完成後再開一次。`);
-      const open = () => openRecipe(String(name), String(text));
+    openRecipe: (name, text, offer) => {
+      if (!allowed().open) return showStatus(`正在忙，沒有打開 ${name}。等這一步完成後再開一次。`);
+      const open = () => openRecipe(String(name), String(text), Number.isInteger(offer) ? offer : null);
       if (mayLeave(open)) open();
     },
     // The shell's answer to "unsaved": the changes are saved or given up, so do what was waiting; or it was cancelled.
@@ -531,7 +628,11 @@ function bindHost() {
     stay: () => { afterLeaving = null; },
     // The window is about to close: take in what is being typed, then say whether there are changes to lose.
     leaving: () => { if (typing()) document.activeElement.blur(); return edited(); },
-    saved: (name) => { recipeSaved(String(name)); showStatus(`已存成 ${name}`); },
+    saved: (name) => { recipeSaved(String(name)); showStatus(`已儲存 ${name}`); },
+    // A picture or PDF is written: say so, with a way to find it.
+    exported: (name) => showStatus(`已存成 ${name}`, false, () => tellHost("reveal", { ask: ++asks }, true)),
+    // The files opened or saved lately, newest first, for the start card.
+    recent: (names) => { recent = Array.isArray(names) ? names.map(String) : []; if (!started) showStart(); },
   });
 }
 

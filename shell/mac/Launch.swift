@@ -12,17 +12,28 @@ enum Text {
     static let ok = "好"
     static let cancel = "取消"
     static let discard = "放棄更動"
-    static let save = "儲存⋯"
+    static let save = "儲存"
     static let dontSave = "不儲存"
     static let busyNotSaved = "正在出圖，還不能儲存。等這一步完成後再試一次。"
     static let unsavedDetail = "不儲存的話，這些更動就沒有了。"
     static let moveFirst = "請先把「地理出圖」移到「應用程式」資料夾"
     static let moveFirstDetail = "現在是從下載後解開的位置直接打開的，這樣程式沒有辦法正常運作。\n\n請結束後，把「地理出圖」拖到「應用程式」資料夾，再從那裡打開。"
     static let cannotOpen = "這個檔案打不開"
-    static let tooLarge = "檔案太大，不像是出圖配方。"
+    static let tooLarge = "檔案太大，不像是「地理出圖」的地圖檔。"
+    static let fileGone = "這個檔案已經不在原來的位置了。"
+    static let untitled = "未命名"
+    static let checkingFiles = "正在檢查檔案⋯"
+    static let startingEngine = "正在啟動出圖程式⋯"
+    static let preparingWindow = "正在準備畫面⋯"
+    static let cannotPrint = "沒有辦法列印"
+    static let printUnreadable = "要列印的檔案讀不出來。"
+    static let sentToPrinter = "已送到印表機"
+    static let notPrinted = "沒有列印"
+    static let help = "「地理出圖」使用說明"
+    static let notices = "資料來源與授權"
+    static let cannotShowText = "這份說明打不開"
     static let notText = "檔案的內容不是文字。"
     static func unsaved(_ name: String?) -> String { name.map { "要儲存對「\($0)」所做的更動嗎？" } ?? "要儲存這張還沒命名的圖嗎？" }
-    static func saved(_ name: String) -> String { "已存成 \(name)" }
     static func logHint(_ path: String) -> String { "詳細的記錄在：\n\(path)" }
 }
 
@@ -32,7 +43,7 @@ enum LaunchError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE]]"
+        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]]"
         case .missing(let path): return "找不到必要的檔案：\(path)"
         }
     }
@@ -50,6 +61,10 @@ struct Launch {
     let installed: Bool
     let snapshot: URL?                                          // for checking a build: save a picture of the page and quit
     let recipe: URL?                                            // with `snapshot`: a recipe to open first
+    let startCard: Bool                                         // with `snapshot`: picture the start card, and draw nothing
+
+    /// The help text, which lies beside the server so that every shell shows the same one.
+    var help: URL { server.deletingLastPathComponent().appendingPathComponent("help.md") }
 
     /// Installed (`resources` is the application's resources folder): everything is inside the application.
     /// Development (`resources` is nil, the program is a bare file): the caller says where the server is.
@@ -57,6 +72,7 @@ struct Launch {
                         exists: (String) -> Bool = FileManager.default.fileExists) -> Result<Launch, LaunchError> {
         let snapshot = value(after: "--check", in: arguments).map { URL(fileURLWithPath: $0) }
         let recipe = value(after: "--recipe", in: arguments).map { URL(fileURLWithPath: $0) }
+        let startCard = value(after: "--stage", in: arguments) == "start"
         // Inside an application everything is in its resources; a copy with a part missing is damaged,
         // and must say so and not ask for a developer's arguments.
         if let resources {
@@ -65,13 +81,13 @@ struct Launch {
             for needed in [server, python] where !exists(needed.path) { return .failure(.missing(needed.path)) }
             let settings = environment.merging([resourcesVariable: resources.path]) { _, ours in ours }
             return .success(Launch(python: python, server: server, pythonOptions: isolated + compiledElsewhere(),
-                                   environment: settings, installed: true, snapshot: snapshot, recipe: recipe))
+                                   environment: settings, installed: true, snapshot: snapshot, recipe: recipe, startCard: startCard))
         }
         guard let server = value(after: "--server", in: arguments) else { return .failure(.usage) }
         let python = value(after: "--python", in: arguments) ?? developmentPython
         for path in [server, python] where !exists(path) { return .failure(.missing(path)) }
         return .success(Launch(python: URL(fileURLWithPath: python), server: URL(fileURLWithPath: server),
-                               pythonOptions: isolated, environment: environment, installed: false, snapshot: snapshot, recipe: recipe))
+                               pythonOptions: isolated, environment: environment, installed: false, snapshot: snapshot, recipe: recipe, startCard: startCard))
     }
 
     /// macOS runs a downloaded application that was opened where it was unpacked from a read-only copy at

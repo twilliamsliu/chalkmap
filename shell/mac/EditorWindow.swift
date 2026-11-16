@@ -1,13 +1,44 @@
 import AppKit
+import PDFKit
 import UniformTypeIdentifiers
 import WebKit
 
-/// The web view, with two of a browser's habits replaced: a trackpad pinch zooms the map (the engine
-/// would magnify the whole page, or do nothing), and the right-click menu offers only what makes
-/// sense in a program (no Reload, no Inspect, no Look Up).
+/// The web view, with three of a browser's habits replaced: a trackpad pinch zooms the map (the engine
+/// would magnify the whole page, or do nothing), the right-click menu offers only what makes sense in
+/// a program (no Reload, no Inspect, no Look Up), and a file dropped on it is opened as a recipe (a
+/// browser would leave the page to show the file).
 final class EditorView: WKWebView {
     private static let keptMenuItems: Set<String> = ["WKMenuItemIdentifierCut", "WKMenuItemIdentifierCopy", "WKMenuItemIdentifierPaste"]
     var pinched: ((Double) -> Void)?
+    var dropped: (([URL]) -> Void)?
+    var recipeExtensions: [String] = []
+
+    /// The files in a drag, or nil when it carries none (text dragged into a box is the page's own business).
+    private func files(in drag: NSDraggingInfo) -> [URL]? {
+        let found = drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return found.isEmpty ? nil : found
+    }
+
+    private func recipes(in files: [URL]) -> [URL] {
+        files.filter { recipeExtensions.contains($0.pathExtension.lowercased()) }
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let files = files(in: sender) else { return super.draggingEntered(sender) }
+        return recipes(in: files).isEmpty ? [] : .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard let files = files(in: sender) else { return super.draggingUpdated(sender) }
+        return recipes(in: files).isEmpty ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let files = files(in: sender) else { return super.performDragOperation(sender) }
+        let wanted = recipes(in: files)
+        if !wanted.isEmpty { dropped?(wanted) }
+        return !wanted.isEmpty
+    }
 
     override func magnify(with event: NSEvent) {
         pinched?(1 + Double(event.magnification))
@@ -23,6 +54,7 @@ struct PageState {
     var can: [String: Bool] = [:]                               // what may be done now, by the page's own names
     var documentName: String?
     var edited = false
+    var started = false                                         // a map is on screen, not the start card
     var ready = false                                           // the page has spoken once: its commands exist
 }
 
@@ -37,7 +69,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     static let largestRecipeBytes = 200_000                     // the server takes a request of at most 256 KB
     static let leavingAnswerSeconds = 1.0                       // how long the page has to say whether it has changes
     static let saveStartSeconds = 3.0                           // how long a save asked for on closing has to reach its panel
-    static let showAnywaySeconds = 3.0                          // show the window even if the page has not finished loading
+    static let readyAnywaySeconds = 3.0                         // call the window ready even if the page has not spoken
     static let reloadsAllowed = 3                               // times the page is started again after its process died
     static let messageName = "geomaps"
 
@@ -62,13 +94,26 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     private var savings: [ObjectIdentifier: Saving] = [:]
     private var waitingToOpen: [URL] = []
     private var documentFile: URL?                              // where the recipe on screen was opened from or saved to
+    private var offers: [Int: URL] = [:]                        // files handed to the page to open, by the number given with each
+    private var lastOffer = 0
+    private var chosen: URL?                                    // the file picked in the page's own Open panel
+    private var saveElsewhere = true                            // the next recipe save asks where, even if the file is known
+    private var lastExport: URL?                                // the picture or PDF saved last, to show in the Finder
+    private var printing: PDFDocument?                          // kept while the print panel is up
+    private var waitingWarnings: [(String, String)] = []        // raised before the window was on screen
+    private let recent: RecentFiles
+    private let ready: () -> Void
+    private var announced = false
     private var afterSaving: Leaving?                           // the next recipe save is the one chosen in the question
     private var asking = false                                  // the closing question is on its way or on screen
     private(set) var mayClose = false                           // the user has settled what happens to unsaved changes
     private var shown = false
     private var reloads = 0
 
-    init(port: Int, inspectable: Bool, fragment: String? = nil) {
+    /// `ready` is called once, when the page is drawn and the window can be shown without a blank moment.
+    init(port: Int, inspectable: Bool, fragment: String? = nil, recent: RecentFiles, ready: @escaping () -> Void) {
+        self.recent = recent
+        self.ready = ready
         var address = URLComponents(string: "http://127.0.0.1:\(port)/")!
         address.fragment = fragment
         home = address.url!
@@ -79,6 +124,10 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         web.navigationDelegate = self
         web.uiDelegate = self
         web.pinched = { [weak self] factor in self?.ask("zoomBy", factor) }
+        web.recipeExtensions = Self.recipeExtensions
+        web.dropped = { [weak self] files in files.forEach { self?.open(file: $0) } }
+        web.registerForDraggedTypes([.fileURL])
+        recent.changed = { [weak self] in self?.tellRecent() }
         if #available(macOS 13.3, *) { web.isInspectable = inspectable }
         window.title = Text.appName
         window.contentView = web
@@ -88,15 +137,28 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         window.center()
         window.setFrameAutosaveName(Self.frameName)            // remembers size and place between launches
         web.load(URLRequest(url: home))
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.showAnywaySeconds) { [weak self] in self?.show() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.readyAnywaySeconds) { [weak self] in self?.announce() }
     }
 
-    /// Shown once the page is drawn, so the window never appears as an empty white sheet.
-    private func show() {
+    /// Says, once, that the window can be shown: the page has drawn itself, or will not.
+    private func announce() {
+        guard !announced else { return }
+        announced = true
+        ready()
+    }
+
+    /// Puts the window on screen. Called when `ready` has been answered, so it never appears as an empty white sheet.
+    func show() {
         guard !shown else { return }                           // once: a later reload must not pull a minimised window back up
         shown = true
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        waitingWarnings.forEach { warn($0.0, $0.1) }
+        waitingWarnings = []
+    }
+
+    private func tellRecent() {
+        ask("recent", recent.files.map(\.lastPathComponent))
     }
 
     // MARK: Talking with the page
@@ -125,17 +187,41 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         case "document":
             state.documentName = news["name"] as? String
             state.edited = news["edited"] as? Bool ?? false
+            state.started = news["started"] as? Bool ?? false
             showDocument()
+        case "opened":
+            // A file is now the map on screen. Which one is known for certain or not at all: by the number
+            // this shell gave with it, or as the one just picked in the page's Open panel. Left unknown,
+            // Save asks where to write; a guess could write this map over another file of the same name.
+            let name = news["name"] as? String
+            let file = (news["offer"] as? Int).map { offers[$0] } ?? chosen
+            documentFile = file.flatMap { $0.lastPathComponent == name ? $0 : nil }
+            offers = [:]
+            chosen = nil
+            if let documentFile { recent.note(documentFile) }
+            showDocument()
+        case "saving":                                          // a recipe is on its way: Save, or Save As
+            saveElsewhere = news["elsewhere"] as? Bool ?? true
+        case "print":
+            printSheet(news)
+        case "reveal":
+            if let file = lastExport { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        case "openRecent":
+            if let index = news["index"] as? Int, recent.files.indices.contains(index) { open(file: recent.files[index]) }
         case "unsaved":                                         // a new map or another file was asked for over unsaved changes
-            guard !asking, window.attachedSheet == nil else { return ask("stay") }
-            asking = true
-            askAboutChanges(before: .replace)
-            return
+            if asking || window.attachedSheet != nil {
+                ask("stay")
+            } else {
+                asking = true
+                askAboutChanges(before: .replace)
+            }
         default:
             return
         }
-        if !state.ready {
+        if !state.ready {                                       // the page has spoken: its commands exist
             state.ready = true
+            announce()
+            tellRecent()
             waitingToOpen.forEach(open(file:))
             waitingToOpen = []
         }
@@ -143,10 +229,36 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     /// The title bar says which file this is and, by the dot in the close button, whether it has changes.
     private func showDocument() {
+        if state.documentName == nil { documentFile = nil }     // a new map: it has no file yet
         let named = documentFile.flatMap { $0.lastPathComponent == state.documentName ? $0 : nil }
         window.representedURL = named
-        window.title = state.documentName ?? Text.appName
+        window.title = state.documentName ?? (state.started ? Text.untitled : Text.appName)
         window.isDocumentEdited = state.edited
+    }
+
+    // MARK: Printing
+
+    /// Prints the PDF the page hands over (`printMap` in app.js), scaled down if the paper is smaller than the sheet.
+    private func printSheet(_ news: [String: Any]) {
+        guard window.attachedSheet == nil else { return ask("say", Text.notPrinted) }
+        let settings = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
+        settings.horizontalPagination = .fit
+        settings.verticalPagination = .fit
+        settings.isHorizontallyCentered = true
+        settings.isVerticallyCentered = true
+        guard let text = news["pdf"] as? String, let data = Data(base64Encoded: text), let document = PDFDocument(data: data),
+              let operation = document.printOperation(for: settings, scalingMode: .pageScaleDownToFit, autoRotate: true) else {
+            ask("say", Text.notPrinted)
+            return warn(Text.cannotPrint, Text.printUnreadable)
+        }
+        operation.jobTitle = news["title"] as? String ?? Text.appName
+        printing = document
+        operation.runModal(for: window, delegate: self, didRun: #selector(printed(_:success:contextInfo:)), contextInfo: nil)
+    }
+
+    @objc private func printed(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        printing = nil
+        ask("say", success ? Text.sentToPrinter : Text.notPrinted)
     }
 
     func snapshot(to file: URL, then done: @escaping () -> Void) {
@@ -160,13 +272,9 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     // MARK: Navigation
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        show()
-    }
-
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        show()
         warn(Text.cannotShow, error.localizedDescription)
+        announce()
     }
 
     /// The page's own process died: start it again, but not for ever if it keeps dying.
@@ -212,7 +320,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = false
         panel.beginSheetModal(for: window) { [weak self] response in
-            if response == .OK { self?.documentFile = panel.urls.first }
+            if response == .OK { self?.chosen = panel.urls.first }
             completionHandler(response == .OK ? panel.urls : nil)
         }
     }
@@ -225,9 +333,15 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             guard size <= Self.largestRecipeBytes else { return warn(Text.cannotOpen, Text.tooLarge) }
             guard let text = String(data: try Data(contentsOf: file), encoding: .utf8) else { return warn(Text.cannotOpen, Text.notText) }
-            documentFile = file
-            ask("openRecipe", file.lastPathComponent, text)
+            lastOffer += 1
+            offers[lastOffer] = file
+            ask("openRecipe", file.lastPathComponent, text, lastOffer)
         } catch {
+            // A file that is gone is most likely one from the recent list: it should not be offered again.
+            if !FileManager.default.fileExists(atPath: file.path) {
+                recent.forget(file)
+                return warn(Text.cannotOpen, Text.fileGone)
+            }
             warn(Text.cannotOpen, error.localizedDescription)
         }
     }
@@ -249,25 +363,38 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         }
         let isRecipe = (suggestedFilename as NSString).pathExtension == Self.recipeExtension
         let then = isRecipe ? afterSaving : nil
-        if isRecipe { afterSaving = nil }                       // it belongs to this one save from here on
-        panel.beginSheetModal(for: window) { [weak self] answer in
-            guard let self, answer == .OK, let destination = panel.url else {
-                self?.ask("say", Text.notSaved)
-                if then == .replace { self?.ask("stay") }
-                return completionHandler(nil)
-            }
+        let elsewhere = saveElsewhere
+        if isRecipe {                                           // these belong to this one save from here on
+            afterSaving = nil
+            saveElsewhere = true
+        }
+        /// Where the download is written until it is complete, or nil (and the page told) if that cannot be arranged.
+        let begin: (URL) -> URL? = { [weak self] destination in
+            guard let self else { return nil }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("geomaps-\(UUID().uuidString)")
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             } catch {
                 self.failed(error)
                 if then == .replace { self.ask("stay") }
-                return completionHandler(nil)
+                return nil
             }
             let temporary = folder.appendingPathComponent(destination.lastPathComponent)
             self.savings[ObjectIdentifier(download)] = Saving(temporary: temporary, destination: destination,
                                                               isRecipe: isRecipe, then: then)
-            completionHandler(temporary)
+            return temporary
+        }
+        // Save, for a map that has a file: written over that file without asking where.
+        if isRecipe, !elsewhere, let file = documentFile, file.pathExtension == Self.recipeExtension, file.lastPathComponent == suggestedFilename {
+            return completionHandler(begin(file))
+        }
+        panel.beginSheetModal(for: window) { [weak self] answer in
+            guard answer == .OK, let destination = panel.url else {
+                self?.ask("say", Text.notSaved)
+                if then == .replace { self?.ask("stay") }
+                return completionHandler(nil)
+            }
+            completionHandler(begin(destination))
         }
     }
 
@@ -286,8 +413,12 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             return failed(error)
         }
         let name = saving.destination.lastPathComponent
-        guard saving.isRecipe else { return ask("say", Text.saved(name)) }
+        guard saving.isRecipe else {
+            lastExport = saving.destination
+            return ask("exported", name)
+        }
         documentFile = saving.destination
+        recent.note(saving.destination)
         ask("saved", name)                                      // the page now counts its changes as kept
         switch saving.then {
         case .close: close()
@@ -312,6 +443,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     }
 
     private func warn(_ title: String, _ detail: String) {
+        guard shown else { return waitingWarnings.append((title, detail)) }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title

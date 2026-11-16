@@ -46,6 +46,7 @@ Recipes are saved as `.geomap` files (JSON inside). Older `.json` recipes still 
 
 ```sh
 python3 -m unittest discover -s tests -t .
+node --test tests/js/*.test.mjs
 ```
 
 The tests cover the parts that need no engine and no data files: recipe checking, the coordinate
@@ -69,7 +70,9 @@ looking at the output.
 | `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export` |
 | `editor/static/` | The page: `app.js` (state, preview, pan and zoom), `controls.js` (the settings rail) |
 | `editor/static/start.js` | The start card: a few coarse choices before anything is drawn |
-| `shell/mac/` | The Mac application shell: window, menu bar, open and save panels around the page |
+| `editor/static/history.js` | Undo and Redo: the recipes before each change |
+| `editor/help.md` | The help a shell shows from its Help menu |
+| `shell/mac/` | The Mac application shell: splash, window, menu bar, open, save and print panels, recent files |
 | `packaging/` | `build_mac.py` builds the Mac application; `make_icon.swift` drew `AppIcon.icns`; the install notes |
 | `prep/world.py` | One-off data preparation: Natural Earth countries with Traditional Chinese names |
 | `prep/dem.py` | One-off data preparation: the ministry's 20 m elevation model with heights rounded to whole metres |

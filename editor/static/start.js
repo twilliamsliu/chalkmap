@@ -55,8 +55,19 @@ function worldSteps(recipe, options, set) {
   ];
 }
 
+// Maps opened or saved lately, to go straight back to one. Only an application shell knows of any.
+function recentMaps(recent) {
+  if (!recent.names.length) return [];
+  return [el("section", { class: "start-recent" }, [
+    el("h3", { class: "start-recent-title", text: "最近的地圖" }),
+    el("div", { class: "chips" }, recent.names.map((name, index) =>
+      el("button", { type: "button", class: "chip", text: name.replace(/\.geomap$/, ""), title: name, onclick: () => recent.open(index) }))),
+  ])];
+}
+
 // Fills the start card. `set` changes the recipe without drawing; `begin` draws and opens the fine settings.
-export function buildStart(card, recipe, options, set, begin) {
+// `recent` is {names, open(index)}.
+export function buildStart(card, recipe, options, set, begin, recent = { names: [], open: () => {} }) {
   const world = recipe.base === "world";
   const bases = [choice("臺灣", "縣市、等高線、河川", !world, () => set(baseChanges("taiwan", options)))];
   if (options.worldAvailable) bases.push(choice("世界", "各國、各洲、可選投影", world, () => set(baseChanges("world", options))));
@@ -64,6 +75,7 @@ export function buildStart(card, recipe, options, set, begin) {
   card.replaceChildren(
     el("h2", { class: "start-title", text: "先決定大方向" }),
     el("p", { class: "start-lead", text: "選好下面幾項再出圖。細部的設定（顏色、字型、標題、裁切範圍）等看到圖以後再調。" }),
+    ...recentMaps(recent),
     step("1", "畫哪裡", [el("div", { class: "choices" }, bases)]),
     ...(world ? worldSteps(recipe, options, set) : taiwanSteps(recipe, options, set)),
     step("4", "紙張", [el("div", { class: "field-row" }, [

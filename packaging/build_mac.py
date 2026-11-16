@@ -27,7 +27,7 @@ EXECUTABLE, ICON = "GeoTeacherMaps", "AppIcon"
 MINIMUM_MACOS = "13.0"
 SWIFT_TARGET = f"arm64-apple-macos{MINIMUM_MACOS}"
 LANGUAGE = "zh-Hant"
-RECIPE_EXTENSION, RECIPE_TYPE, RECIPE_KIND = "geomap", f"{BUNDLE_ID}.recipe", "地理出圖配方"
+RECIPE_EXTENSION, RECIPE_TYPE, RECIPE_KIND = "geomap", f"{BUNDLE_ID}.recipe", "地理出圖地圖檔"
 SHELL = REPO / "shell/mac"
 ENGINE = WORKSPACE / "tools/rustgis-cli-0.6.0-macos-aarch64"
 FONTS = WORKSPACE / "fonts/src"
@@ -49,6 +49,7 @@ PYTHON_UNUSED = ["include", "share", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "b
 # the system kills an unsigned program on Apple silicon, and the application's seal does not sign them.
 HELPERS = ["python/bin/python3", "engine/rustgis-cli"]
 FONT_SUFFIXES, LICENCE_NAMES = {".otf", ".ttf"}, {"LICENSE", "OFL.txt"}
+COPYRIGHT = "Copyright © 2026 Williams Liu (twilliamsliu)。以 Apache License 2.0 釋出。"
 OWN_NOTICES = ["LICENSE", "DATA-SOURCES.md"]  # this project's own licence and its list of data sources
 
 NOTICE = """# 地理出圖 {version}
@@ -59,13 +60,11 @@ NOTICE = """# 地理出圖 {version}
 
 ## 程式
 
-| 元件 | 授權 | 來源 | 授權全文 |
-|---|---|---|---|
-| RustGIS 命令列工具 0.6.0（出圖引擎，未修改） | Apache-2.0 | https://github.com/opengeos/RustGIS | `rustgis/` |
-| CPython {python}（執行環境，未修改） | PSF-2.0 | https://github.com/astral-sh/python-build-standalone | `python/LICENSE.cpython.txt` |
-| CPython 執行環境內含的函式庫：bzip2、Expat、libedit、libffi、liblzma（XZ Utils）、libuuid、mpdecimal、ncurses、OpenSSL 3、SQLite、zlib、Zstandard | 各自的授權 | 同上 | `python/` |
-| 色票：ColorBrewer 2.0，Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University | Apache-2.0 | https://colorbrewer2.org | `LICENSE` |
-| 色票：viridis | CC0 | https://github.com/BIDS/colormap | |
+- RustGIS 命令列工具 0.6.0（出圖引擎，未修改）：Apache-2.0，https://github.com/opengeos/RustGIS ，授權全文在 `rustgis/`。
+- CPython {python}（執行環境，未修改）：PSF-2.0，https://github.com/astral-sh/python-build-standalone ，授權全文在 `python/LICENSE.cpython.txt`。
+- CPython 執行環境內含的函式庫 bzip2、Expat、libedit、libffi、liblzma（XZ Utils）、libuuid、mpdecimal、ncurses、OpenSSL 3、SQLite、zlib、Zstandard：各自的授權，全文在 `python/`。
+- 色票 ColorBrewer 2.0，Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University：Apache-2.0，https://colorbrewer2.org 。
+- 色票 viridis：CC0，https://github.com/BIDS/colormap 。
 
 ## 字型（皆為 SIL Open Font License 1.1，未修改，授權全文在 `fonts/`）
 
@@ -150,6 +149,7 @@ def info_plist(version: str) -> dict:
         "CFBundleVersion": version, "CFBundleShortVersionString": version, "CFBundleInfoDictionaryVersion": "6.0",
         "LSMinimumSystemVersion": MINIMUM_MACOS, "LSArchitecturePriority": ["arm64"],
         "LSApplicationCategoryType": "public.app-category.education",
+        "NSHumanReadableCopyright": COPYRIGHT,
         "NSPrincipalClass": "NSApplication", "NSHighResolutionCapable": True, "NSSupportsAutomaticGraphicsSwitching": True,
         # The only language there is, so the system's own panels use it whatever the Mac is set to.
         "CFBundleDevelopmentRegion": LANGUAGE, "CFBundleLocalizations": [LANGUAGE],

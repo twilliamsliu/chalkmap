@@ -5,18 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>地理出圖編輯器</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/host.js"></script>
 </head>
 <body>
   <header class="masthead">
     <h1 class="masthead-title">地理出圖<span class="masthead-mark">編輯器</span></h1>
-    <p class="masthead-note">原型．只在這台電腦上運作 <span id="version"></span></p>
+    <p class="masthead-note">只在這台電腦上運作 <span id="version"></span></p>
     <nav class="file-actions" aria-label="檔案">
-      <button type="button" id="new-recipe" class="button">新圖</button>
-      <label class="button">開啟配方<input type="file" id="open-recipe" accept=".geomap,.json,application/json" class="visually-hidden"></label>
-      <button type="button" id="save-recipe" class="button">儲存配方</button>
-      <label class="export-quality"><span class="visually-hidden">匯出的解析度</span><select id="export-dpi" title="匯出 PNG 的解析度"></select></label>
-      <button type="button" id="export-png" class="button button-strong">匯出 PNG</button>
-      <button type="button" id="export-pdf" class="button button-strong">匯出 PDF</button>
+      <span class="action-set">
+        <button type="button" id="new-recipe" class="button">新增</button>
+        <label class="button">打開<input type="file" id="open-recipe" accept=".geomap,.json,application/json" class="visually-hidden"></label>
+        <button type="button" id="save-recipe" class="button">儲存</button>
+      </span>
+      <span class="action-set">
+        <button type="button" id="undo" class="button" title="還原上一個更動">還原</button>
+        <button type="button" id="redo" class="button" title="重做剛才還原的更動">重做</button>
+      </span>
+      <span class="action-set action-set-end">
+        <label class="export-quality"><span class="visually-hidden">匯出的解析度</span><select id="export-dpi" title="匯出 PNG 的解析度"></select></label>
+        <button type="button" id="export-png" class="button button-strong">匯出 PNG</button>
+        <button type="button" id="export-pdf" class="button button-strong">匯出 PDF</button>
+        <button type="button" id="print-map" class="button" hidden>列印</button>
+      </span>
     </nav>
   </header>
 
@@ -37,6 +47,7 @@
           <label class="auto">預覽畫質 <select id="preview-dpi" title="只影響這裡的預覽，不影響匯出的檔案"></select></label>
         </div>
         <p id="status" class="status" role="status" aria-live="polite">準備中…</p>
+        <button type="button" id="status-action" class="status-action" hidden>在 Finder 顯示</button>
       </div>
       <div id="desk" class="desk">
         <div id="start" class="start" aria-label="開始"></div>
@@ -47,7 +58,7 @@
         </div>
         <p id="message" class="message" role="alert" hidden></p>
       </div>
-      <p id="hint" class="hint" hidden>在地圖上拖曳可以平移，滾輪可以放大縮小；放開後會重新出圖。點圖上的標題、圖例、指北針、比例尺，左邊會跳到它的設定。</p>
+      <p id="hint" class="hint" hidden>拖曳地圖可以平移；滾輪、觸控板兩指滑動或開合可以縮放。點圖上的標題、圖例、指北針、比例尺，左邊會跳到它的設定。</p>
     </section>
   </main>
 

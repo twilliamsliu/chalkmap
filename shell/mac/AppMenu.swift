@@ -3,26 +3,51 @@ import AppKit
 /// What the menus can ask of the editor page. The raw value is the command's name on the page
 /// (`geomapsEditor.run` in editor/static/app.js); `needs` is the page's word for what must be allowed.
 enum EditorCommand: String, CaseIterable {
-    case new, open, save, exportPng, exportPdf, refresh, zoomIn, zoomOut, zoomFit
+    case new, open, save, saveAs, exportPng, exportPdf, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit
 
     var needs: String {
         switch self {
         case .new: return "fresh"
         case .open: return "open"
-        case .save: return "save"
-        case .exportPng, .exportPdf: return "export"
+        case .save, .saveAs: return "save"
+        case .exportPng, .exportPdf, .print: return "export"
+        case .undo: return "undo"
+        case .redo: return "redo"
         case .refresh: return "refresh"
         case .zoomIn, .zoomOut, .zoomFit: return "view"
         }
     }
 }
 
-/// The menu bar: everything the page's buttons do, with the keys a Mac user reaches for, and the
-/// Edit menu without which the text boxes in the page get no Copy, Paste or Undo.
+/// The "Open Recent" menu, filled each time it is opened.
+final class RecentMenu: NSObject, NSMenuDelegate {
+    static let open = #selector(AppDelegate.openRecent(_:))
+    static let clear = #selector(AppDelegate.clearRecent(_:))
+
+    private let recent: RecentFiles
+
+    init(_ recent: RecentFiles) {
+        self.recent = recent
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for file in recent.files {
+            let item = NSMenuItem(title: file.deletingPathExtension().lastPathComponent, action: Self.open, keyEquivalent: "")
+            item.representedObject = file
+            item.toolTip = file.path
+            menu.addItem(item)
+        }
+        if !recent.files.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(NSMenuItem(title: "清除選單", action: Self.clear, keyEquivalent: ""))
+    }
+}
+
+/// The menu bar: everything the page's buttons do, with the keys a Mac user reaches for.
 enum AppMenu {
     static let editorAction = #selector(AppDelegate.runEditorCommand(_:))
 
-    static func build() -> NSMenu {
+    static func build(recent: RecentMenu) -> NSMenu {
         let bar = NSMenu()
         bar.addItem(submenu(Text.appName, [
             item("關於「\(Text.appName)」", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
@@ -33,20 +58,27 @@ enum AppMenu {
             .separator(),
             item("結束「\(Text.appName)」", #selector(NSApplication.terminate(_:)), "q"),
         ]))
+        let recents = submenu("打開最近使用過的檔案", [])
+        recents.submenu?.delegate = recent
         bar.addItem(submenu("檔案", [
-            editor("新圖", .new, "n"),
-            editor("開啟配方⋯", .open, "o"),
+            editor("新增", .new, "n"),
+            editor("打開⋯", .open, "o"),
+            recents,
             .separator(),
-            editor("儲存配方⋯", .save, "s"),
+            editor("儲存", .save, "s"),
+            editor("另存新檔⋯", .saveAs, "s", [.command, .shift]),
             .separator(),
             editor("匯出 PNG⋯", .exportPng, "e"),
             editor("匯出 PDF⋯", .exportPdf, "e", [.command, .shift]),
             .separator(),
+            editor("列印⋯", .print, "p"),
+            .separator(),
             item("關閉視窗", #selector(NSWindow.performClose(_:)), "w"),
         ]))
+        // Undo and Redo go to the page, which undoes typing in a text box and a change to the map anywhere else.
         bar.addItem(submenu("編輯", [
-            item("還原", Selector(("undo:")), "z"),
-            item("重做", Selector(("redo:")), "z", [.command, .shift]),
+            editor("還原", .undo, "z"),
+            editor("重做", .redo, "z", [.command, .shift]),
             .separator(),
             item("剪下", #selector(NSText.cut(_:)), "x"),
             item("拷貝", #selector(NSText.copy(_:)), "c"),
@@ -68,6 +100,14 @@ enum AppMenu {
         ])
         bar.addItem(window)
         NSApp.windowsMenu = window.submenu
+        let help = submenu("輔助說明", [
+            item(Text.help, #selector(AppDelegate.showHelp(_:)), "?"),
+            item(Text.notices, #selector(AppDelegate.showNotices(_:))),
+            .separator(),
+            item("在 Finder 顯示授權檔案", #selector(AppDelegate.revealLicences(_:))),
+        ])
+        bar.addItem(help)
+        NSApp.helpMenu = help.submenu
         return bar
     }
 
