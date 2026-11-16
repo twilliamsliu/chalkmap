@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from geomaps import catalog, contours, recipe, render          # noqa: E402
+from geomaps import catalog, contours, recipe, render, templates          # noqa: E402
 from geomaps.engine import EngineError                         # noqa: E402
 
 HOST, DEFAULT_PORT = "127.0.0.1", 8765
@@ -42,7 +42,8 @@ VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="
 INSTANCE = hashlib.sha256(str(Path(__file__).resolve()).encode()).hexdigest()[:16]
 STATIC = Path(__file__).resolve().parent / "static"
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                 ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}
+                 ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
+THUMBNAILS = "/api/thumbnail/"
 EXPORTS = {"png": "image/png", "pdf": "application/pdf"}
 MAX_BODY = 256 * 1024                          # a recipe is a few kilobytes
 ENGINE = threading.Lock()                      # one drawing at a time: the cache files are shared
@@ -57,6 +58,7 @@ def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
     """What the page needs to build its controls. `hosted` says an application shell shows the page."""
     return {
         "default": recipe.normalize({}, cat),
+        "templates": templates.offered(cat, world_codes()),
         "version": VERSION, "installed": catalog.PATHS.installed, "hosted": hosted,
         "previewDpi": {"choices": render.PREVIEW_CHOICES, "default": render.PREVIEW_DPI},
         "exportDpi": {"choices": render.EXPORT_CHOICES, "default": render.EXPORT_DPI},
@@ -117,6 +119,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, {"app": APP_NAME, "version": VERSION, "instance": INSTANCE})
         if path == "/api/options":
             return self._json(HTTPStatus.OK, options(catalog.load(), getattr(self.server, "hosted", False)))
+        if path.startswith(THUMBNAILS):
+            return self._thumbnail(path.removeprefix(THUMBNAILS))
         name = "index.html" if path == "/" else path.removeprefix("/static/")
         try:
             file = (STATIC / name).resolve()
@@ -125,6 +129,20 @@ class Handler(BaseHTTPRequestHandler):
         if STATIC not in file.parents or file.suffix not in CONTENT_TYPES or not file.is_file():
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         self._send(HTTPStatus.OK, file.read_bytes(), CONTENT_TYPES[file.suffix])
+
+    def _thumbnail(self, template_id: str) -> None:
+        """A template's small picture: the one that came with the application, else drawn the first time and
+        kept with the other throwaway files (a development run; the engine is then busy until it is drawn)."""
+        try:
+            with ENGINE:
+                file = templates.thumbnail(template_id, catalog.load(), world_codes(), catalog.CACHE / "thumbnails", VERSION,
+                                           shipped=catalog.PATHS.thumbnails)
+            return self._send(HTTPStatus.OK, file.read_bytes(), CONTENT_TYPES[".png"])
+        except templates.UnknownTemplate:
+            return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        except Exception:                      # a missing picture is not worth an error on screen: the card shows without one
+            log.exception("thumbnail failed: %s", template_id)
+            return self._json(HTTPStatus.BAD_GATEWAY, {"error": "thumbnail failed"})
 
     def do_POST(self) -> None:
         if not self._local_request():

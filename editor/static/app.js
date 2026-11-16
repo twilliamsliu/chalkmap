@@ -1,7 +1,8 @@
 // The editor: holds the recipe, asks the server to draw it, and turns dragging and zooming on the
 // preview into a new view (centre and scale) in the recipe.
-import { buildControls, baseChanges, el } from "./controls.js";
+import { buildControls, showTab, baseChanges, el } from "./controls.js";
 import { buildStart } from "./start.js";
+import { buildGallery, buildRecent } from "./gallery.js";
 import { emptyHistory, remember, stepBack, stepForward } from "./history.js";
 
 const RENDER_DELAY_MS = 250;
@@ -24,7 +25,11 @@ const FLASH_MS = 1700;               // how long a setting stays marked after it
 
 const $ = (id) => document.getElementById(id);
 const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame: $("frame"), desk: $("desk"),
-  status: $("status"), message: $("message"), start: $("start"), intro: $("intro"), tools: $("view-tools"), spots: $("spots"),
+  status: $("status"), message: $("message"), start: $("start"), spots: $("spots"), gallery: $("gallery"), work: $("work"),
+  grid: $("template-grid"), paperSize: $("paper-size"), paperTurn: $("paper-turn"), templatesView: $("templates-view"),
+  customView: $("custom-view"), galleryStatus: $("gallery-status"), recentHolder: $("recent"), recentList: $("recent-list"),
+  openFromGallery: $("open-from-gallery"), openFromWork: $("open-from-work"), scale: $("scale"), exportMenu: $("export-menu"),
+  exportNote: $("export-note"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action") };
@@ -47,6 +52,10 @@ let documentName = null;     // the file this map was opened from or saved to, i
 let pendingSave = null;      // the recipe text handed to a shell to save, until it says the file is written
 let history = emptyHistory();   // the recipes before each change made since this map was started or opened
 let recent = [];             // in a shell: names of the files opened or saved lately, newest first
+let chosen = null;           // on the first screen: the template picked, by its id
+let customising = false;     // on the first screen: setting a map up from scratch, not picking a template
+let paper = {};              // on the first screen: the paper size and turn the user picked, kept from one template to the next
+const HINT_SEEN = "hintSeen";
 const DISCARD_QUESTION = "這張圖有還沒儲存的更動。要放棄這些更動嗎？";
 
 // Whether closing this map now would lose work: it differs from what was opened, saved or first drawn.
@@ -82,7 +91,12 @@ function set(changes) {
   if (opening) return;         // the recipe on screen is about to be replaced: a change now would be lost unasked
   const next = clone(recipe);
   for (const [path, value] of Object.entries(changes)) assign(next, path, value);
-  if (!started) { recipe = next; showStart(); return; }
+  if (!started) {
+    for (const key of ["size", "orientation"]) if (`page.${key}` in changes) paper = { ...paper, [key]: changes[`page.${key}`] };
+    recipe = next;
+    showStart();
+    return;
+  }
   if (JSON.stringify(next) === JSON.stringify(recipe)) return;
   history = remember(history, recipe);
   show(next);
@@ -113,9 +127,31 @@ function travel(step) {
   show(moved.state);
 }
 
+// The first screen as it stands: the wall of templates, or the step-by-step form.
 function showStart() {
-  buildStart(dom.start, recipe, options, set, begin,
-    { names: options.hosted ? recent : [], open: (index) => tellHost("openRecent", { index, ask: ++asks }, true) });
+  dom.templatesView.hidden = customising;
+  dom.customView.hidden = !customising;
+  $("show-templates").setAttribute("aria-current", String(!customising));
+  if (customising) buildStart(dom.start, recipe, options, set, begin);
+  else buildGallery(dom, { chosen, recipe }, options, { choose, start: (id) => { choose(id); begin(); }, custom, set });
+  buildRecent(dom.recentHolder, dom.recentList, options.hosted ? recent : [],
+    (index) => tellHost("openRecent", { index, ask: ++asks }, true));
+}
+
+// Picks a template: its recipe, on the size of paper already chosen.
+function choose(id) {
+  const template = options.templates.find((t) => t.id === id);
+  if (!template || started) return;
+  chosen = id;
+  customising = false;
+  recipe = { ...clone(template.recipe), page: { ...template.recipe.page, ...paper } };
+  showStart();
+}
+
+function custom() {
+  customising = true;
+  recipe = { ...clone(options.default), page: { ...options.default.page, ...paper } };
+  showStart();
 }
 
 // Why the picture cannot be exported now, or "" when it can. The file must be the picture on screen,
@@ -142,6 +178,10 @@ function syncActions() {
   dom.save.disabled = !can.save;
   dom.fresh.disabled = !can.fresh;
   dom.open.disabled = !can.open;
+  dom.openFromGallery.disabled = !can.open;
+  dom.openFromWork.disabled = !can.open;
+  dom.exportNote.textContent = blocked;
+  dom.exportNote.hidden = !blocked;
   dom.refresh.disabled = !can.refresh;
   dom.undo.disabled = !can.undo;
   dom.redo.disabled = !can.redo;
@@ -172,17 +212,12 @@ function tellHost(kind, detail, request = false) {
   handler.postMessage(body);
 }
 
-// Shows the start card (nothing drawn) or the workbench (settings rail and preview).
+// Shows the first screen (nothing drawn) or the workbench (toolbar, sheet, inspector).
 function showStage() {
-  dom.start.hidden = started;
-  dom.intro.hidden = started;
-  dom.form.hidden = !started;
-  dom.page.hidden = !started;
-  dom.tools.hidden = !started;
-  dom.hint.hidden = !started;
-  // Before the first drawing there is nothing to save or export, so those are not offered at all.
-  for (const control of [dom.fresh, dom.save, dom.undo, dom.redo, dom.exportPng, dom.exportPdf, dom.exportDpi.closest("label")]) control.hidden = !started;
-  dom.print.hidden = !started || !options.hosted;      // printing is the shell's: a browser has its own
+  dom.gallery.hidden = started;
+  dom.work.hidden = !started;
+  dom.print.hidden = !options.hosted;      // printing is the shell's: a browser has its own
+  dom.exportMenu.open = false;
   syncActions();
 }
 
@@ -196,7 +231,10 @@ function begin() {
 
 function startOver() {
   started = false;
-  recipe = clone(options.default);
+  customising = false;
+  paper = {};
+  chosen = options.templates[0]?.id ?? null;
+  recipe = clone(options.templates[0]?.recipe ?? options.default);
   meta = {};
   gesture = null;
   lastGood = null;
@@ -212,7 +250,8 @@ function startOver() {
   showMessage("");
   showStage();
   showStart();
-  showStatus("選好大方向後按「出圖預覽」");
+  showScale();
+  showStatus("");
 }
 
 function schedule(delay = RENDER_DELAY_MS) {
@@ -223,17 +262,26 @@ function schedule(delay = RENDER_DELAY_MS) {
 
 // `action`, when given, is what the button beside the words does (a shell showing a saved file in the Finder).
 function showStatus(textContent, busy = false, action = null) {
-  dom.status.textContent = textContent;
+  for (const line of [dom.status, dom.galleryStatus]) {       // the workbench's status bar, and the first screen's line
+    line.textContent = textContent;
+    line.dataset.busy = String(busy);
+  }
   dom.status.title = textContent;      // in a narrow window the line is cut short: the whole of it on hover
-  dom.status.dataset.busy = String(busy);
   dom.page.dataset.busy = String(busy);
   dom.statusAction.hidden = !action;
   dom.statusAction.onclick = action;
 }
 
+// An error, over the sheet. On the first screen there is no sheet: it goes on that screen's status line.
 function showMessage(textContent) {
   dom.message.textContent = textContent || "";
   dom.message.hidden = !textContent;
+  if (textContent && !started) showStatus(textContent);
+}
+
+// The scale in the toolbar, between the zoom buttons.
+function showScale() {
+  dom.scale.textContent = meta.view ? `1 : ${meta.view.scale.toLocaleString("zh-TW")}` : "—";
 }
 
 // Sends a request and waits at most `patienceMs` for it, so a drawing that never ends cannot leave
@@ -278,7 +326,8 @@ async function draw() {
     if (!typing()) buildControls(dom.form, recipe, options, meta, set);
     showMessage("");
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
-    showStatus(`比例尺 1:${meta.view.scale.toLocaleString("zh-TW")}　紙張 ${meta.page.width} × ${meta.page.height} 公釐　出圖 ${seconds} 秒`);
+    showScale();
+    showStatus(`已更新　紙張 ${meta.page.width} × ${meta.page.height} 公釐　出圖 ${seconds} 秒`);
   } catch (error) {
     // A view the engine could not draw would fail every later drawing too: go back to the last one that worked.
     if (recipe === sent && lastGood) recipe = { ...clone(recipe), view: lastGood.view };
@@ -317,7 +366,7 @@ function placeSpots(perMm) {
   const spots = (meta.elements || []).filter((e) => Object.hasOwn(SPOT_NAMES, e.key)).map((e) => {
     const name = SPOT_NAMES[e.key];
     const spot = el("button", { type: "button", class: inFrame(e) ? "spot spot-inside" : "spot", "aria-label": `${name}：跳到它的設定`,
-      title: `點一下，左邊跳到「${name}」的設定`, onclick: () => reveal(e.key) });
+      title: `點一下，右邊跳到「${name}」的設定`, onclick: () => reveal(e.key) });
     Object.assign(spot.style, { left: `${e.x * perMm}px`, top: `${e.y * perMm}px`, width: `${e.w * perMm}px`, height: `${e.h * perMm}px` });
     return spot;
   });
@@ -329,14 +378,14 @@ function placeSpots(perMm) {
 function reveal(key) {
   const control = dom.form.querySelector(`[data-target="${key}"]`);
   if (!control) return;
-  control.closest("details").open = true;
+  showTab(dom.form, control.closest(".tab-panel").dataset.tab);
   control.scrollIntoView({ block: "center" });
   control.querySelector("input[type=text], textarea, select, input")?.focus({ preventScroll: true });
   control.classList.remove("flash");
   void control.offsetWidth;            // the mark plays again on a second click
   control.classList.add("flash");
   setTimeout(() => control.classList.remove("flash"), FLASH_MS);
-  showStatus(`左邊已經打開「${SPOT_NAMES[key]}」的設定`);
+  showStatus(`右邊已經打開「${SPOT_NAMES[key]}」的設定`);
 }
 
 // While the view moves, the frame shows the last drawing shifted and scaled, so the hand has
@@ -368,6 +417,7 @@ function commitGesture() {
   gesture = null;
   if (JSON.stringify(view) === JSON.stringify(recipe.view)) { clearGesture(); syncActions(); return; }     // a move that came to nothing
   meta = { ...meta, view };
+  showScale();
   history = remember(history, recipe);
   recipe = { ...clone(recipe), view };
   schedule(0);
@@ -381,6 +431,10 @@ function clearGesture() {
 let settle = null;
 function nudge(change) {
   if (!allowed().view) return;
+  if (!dom.hint.hidden) {              // the hint has done its work once the map has been moved
+    dom.hint.hidden = true;
+    try { localStorage.setItem(HINT_SEEN, "1"); } catch { /* not remembered */ }
+  }
   gesture = gesture || { dx: 0, dy: 0, zoom: 1 };
   gesture = { dx: gesture.dx + (change.dx || 0), dy: gesture.dy + (change.dy || 0), zoom: gesture.zoom * (change.zoom || 1) };
   showGesture();
@@ -539,11 +593,12 @@ async function openRecipe(name, text, offer = null) {
     placePage();
     buildControls(dom.form, recipe, options, meta, set);
     showMessage("");
+    showScale();
     showStatus(`已打開 ${name}`);
     tellHost("opened", { name, offer, ask: ++asks }, true);
   } catch (error) {
     showMessage(`這個檔案打不開：${error.message}`);
-    showStatus(started ? "沒有打開，畫面還是原來那張圖" : "沒有打開");
+    showStatus(started ? "沒有打開，畫面還是原來那張圖" : `「${name}」打不開：${error.message}`);
   } finally {
     opening = false;
     dom.page.dataset.busy = "false";
@@ -567,6 +622,19 @@ function bindFiles() {
   fillResolution(dom.exportDpi, options.exportDpi, "exportDpi");
   dom.previewDpi.addEventListener("change", () => { if (started) schedule(0); });
   dom.fresh.addEventListener("click", () => { if (mayLeave(startOver)) startOver(); });
+  for (const button of [dom.openFromGallery, dom.openFromWork]) button.addEventListener("click", () => dom.open.click());
+  $("start-template").addEventListener("click", begin);
+  $("back-to-templates").addEventListener("click", () => choose(chosen ?? options.templates[0]?.id));
+  $("show-templates").addEventListener("click", () => choose(chosen ?? options.templates[0]?.id));
+  // The export menu closes once something in it is chosen, on a click elsewhere, and on Escape.
+  dom.exportMenu.addEventListener("click", (event) => { if (event.target.closest("button")) dom.exportMenu.open = false; });
+  document.addEventListener("click", (event) => { if (!dom.exportMenu.contains(event.target)) dom.exportMenu.open = false; });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !dom.exportMenu.open) return;
+    dom.exportMenu.open = false;
+    dom.exportMenu.querySelector("summary").focus();
+  });
+  try { dom.hint.hidden = localStorage.getItem(HINT_SEEN) === "1"; } catch { /* storage is off: the hint shows */ }
   // Asked before the file chooser comes up, so nothing is chosen only to be refused. Once a shell has
   // asked, the chooser is brought up again with the question already settled.
   let settled = false;
@@ -642,8 +710,7 @@ async function start() {
     if (!response.ok) throw new Error(`伺服器回應 ${response.status}`);
     options = await response.json();
   } catch (error) {
-    showMessage(`連不上出圖伺服器：${error.message}`);
-    showStatus("無法啟動");
+    showStatus(`連不上出圖伺服器，無法啟動：${error.message}`);
     return;
   }
   $("version").textContent = `．版本 ${options.version}`;

@@ -1,0 +1,65 @@
+"""Ready-made maps to start from: each is a recipe, and has a small picture of itself."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+from . import catalog, recipe as recipes, render
+
+THUMBNAIL_DPI = 40                             # an A4 sheet comes out about 330 pixels wide
+PLAIN = {"fill": "plain"}
+NO_SUBTITLE = {"subtitle": ""}
+# (id, name, what it is for, what differs from the default recipe). Quick ones first: their pictures are drawn in this order.
+TEMPLATES = [
+    ("density", "臺灣人口密度", "縣市分級設色", {}),
+    ("blank", "臺灣填充圖", "空白底圖，縣市編號，考卷用",
+     {"title": "臺灣縣市填充圖", **NO_SUBTITLE, "counties": {"fill": "none", "labels": "number"}, "show": {"legend": False}}),
+    ("grey", "黑白影印圖", "灰階，適合講義", {"colour": "grey"}),
+    ("world", "世界各國", "依洲別上色，可選投影",
+     {"base": "world", "title": "世界各國", **NO_SUBTITLE, "page": {"orientation": "landscape"},
+      "show": {"northArrow": False, "scaleBar": False}}),
+    ("rivers", "河川水系圖", "主流、支流與河名", {"title": "臺灣主要河川", **NO_SUBTITLE, "counties": PLAIN, "rivers": {"show": True}}),
+    ("region", "區域綜合圖", "幾個縣市，疊上地形與河川",
+     {"title": "臺北盆地", **NO_SUBTITLE, "area": {"counties": ["臺北市", "新北市", "基隆市"]}, "counties": PLAIN,
+      "contours": {"show": True}, "rivers": {"show": True, "names": ["淡水河", "基隆河", "新店溪", "大漢溪"]}}),
+    ("contours", "等高線地形圖", "全臺或單一縣市", {"title": "臺灣地形", **NO_SUBTITLE, "counties": PLAIN, "contours": {"show": True}}),
+]
+
+
+class UnknownTemplate(KeyError):
+    """No template has that id."""
+
+
+def offered(cat: catalog.Catalog, world_codes: list) -> list:
+    """The templates that can be drawn here, each with its complete recipe. World maps need the world's data."""
+    return [{"id": key, "name": name, "note": note, "recipe": recipes.normalize(changes, cat, world_codes)}
+            for key, name, note, changes in TEMPLATES if changes.get("base") != "world" or world_codes]
+
+
+def thumbnail_file(template: dict, folder: Path, version: str) -> Path:
+    """Where a template's picture is kept. The name changes with the recipe and the program's version, so a
+    picture is never shown for a template that has since changed."""
+    mark = hashlib.sha256(json.dumps([version, template["recipe"]], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+    return folder / f"{template['id']}-{mark}.png"
+
+
+def thumbnail(template_id: str, cat: catalog.Catalog, world_codes: list, folder: Path, version: str, draw=render.render,
+              shipped: Path | None = None) -> Path:
+    """The picture of a template: the one that came with the application (in `shipped`) if there is one, else
+    drawn into `folder` the first time it is asked for. Raises UnknownTemplate."""
+    template = next((t for t in offered(cat, world_codes) if t["id"] == template_id), None)
+    if template is None:
+        raise UnknownTemplate(template_id)
+    if shipped and thumbnail_file(template, shipped, version).exists():
+        return thumbnail_file(template, shipped, version)
+    file = thumbnail_file(template, folder, version)
+    if not file.exists():
+        draft = file.with_name(file.name + ".part.png")       # the engine picks the format from the extension
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            draw(template["recipe"], draft, THUMBNAIL_DPI, cat)
+            draft.replace(file)
+        finally:
+            draft.unlink(missing_ok=True)
+    return file

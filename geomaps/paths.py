@@ -30,6 +30,7 @@ class Paths:
     river_channels: Path
     river_tributaries: Path
     installed: bool
+    thumbnails: Path | None = None            # pictures of the templates drawn when the application was built
 
 
 def user_data(platform: str, env: dict, home: Path) -> Path:
@@ -51,7 +52,7 @@ def resolve(env: dict, home: Path, workspace: Path, platform: str = sys.platform
         engine = root / "engine" / ("rustgis-cli.exe" if platform.startswith("win") else "rustgis-cli")
         return Paths(engine, root / "fonts", cache, data / "territory" / "county_regions.geojson",
                      data / "world" / "countries.geojson", data / "dem" / "dem_20m.tif",
-                     data / "rivers" / "riverpoly.shp", data / "rivers" / "riverlin.shp", True)
+                     data / "rivers" / "riverpoly.shp", data / "rivers" / "riverlin.shp", True, data / "thumbnails")
     work = workspace / "data" / "work"
     return Paths(workspace / DEVELOPMENT_ENGINE, workspace / "fonts" / "home",
                  Path(env.get(CACHE_VARIABLE) or workspace / "data" / "cache"),

@@ -3,64 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>地理出圖編輯器</title>
+  <title>地理出圖</title>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/host.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <h1 class="masthead-title">地理出圖<span class="masthead-mark">編輯器</span></h1>
-    <p class="masthead-note">只在這台電腦上運作 <span id="version"></span></p>
-    <nav class="file-actions" aria-label="檔案">
-      <span class="action-set">
-        <button type="button" id="new-recipe" class="button">新增</button>
-        <label class="button">打開<input type="file" id="open-recipe" accept=".geomap,.json,application/json" class="visually-hidden"></label>
-        <button type="button" id="save-recipe" class="button">儲存</button>
-      </span>
-      <span class="action-set">
-        <button type="button" id="undo" class="button" title="還原上一個更動">還原</button>
-        <button type="button" id="redo" class="button" title="重做剛才還原的更動">重做</button>
-      </span>
-      <span class="action-set action-set-end">
-        <label class="export-quality"><span class="visually-hidden">匯出的解析度</span><select id="export-dpi" title="匯出 PNG 的解析度"></select></label>
-        <button type="button" id="export-png" class="button button-strong">匯出 PNG</button>
-        <button type="button" id="export-pdf" class="button button-strong">匯出 PDF</button>
-        <button type="button" id="print-map" class="button" hidden>列印</button>
-      </span>
-    </nav>
-  </header>
+  <input type="file" id="open-recipe" accept=".geomap,.json,application/json" class="visually-hidden" tabindex="-1" aria-hidden="true">
 
-  <main class="workbench">
-    <aside class="rail">
-      <p id="intro" class="rail-intro">先在右邊選好要畫哪裡、要有什麼。<br>按下「出圖預覽」後，細部的設定會出現在這裡。</p>
-      <form id="controls" class="controls" aria-label="出圖設定" autocomplete="off" hidden></form>
+  <!-- The first screen: pick a map to start from. -->
+  <section id="gallery" class="gallery" aria-label="開始">
+    <aside class="side">
+      <div class="side-brand"><img src="/static/icon.png" alt="" width="36" height="36"><span>地理出圖</span></div>
+      <button type="button" id="show-templates" class="side-item" aria-current="true">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>選擇範本</button>
+      <button type="button" id="open-from-gallery" class="side-item">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14V13H2z"/></svg>打開地圖檔⋯</button>
+      <div id="recent" class="side-recent" hidden>
+        <h2 class="side-heading">最近的地圖</h2>
+        <div id="recent-list" class="side-list"></div>
+      </div>
+      <p class="side-foot">所有資料都在這台電腦上 <span id="version"></span></p>
+    </aside>
+    <div class="gallery-main">
+      <div id="templates-view" class="gallery-view">
+        <h1 class="gallery-title">要畫哪一種圖？</h1>
+        <p class="gallery-lead">選一張最接近的，進去以後每一項都可以再改。</p>
+        <div id="template-grid" class="template-grid"></div>
+        <div class="gallery-foot">
+          <span class="gallery-foot-label">紙張</span>
+          <div id="paper-size" class="segments" role="group" aria-label="紙張大小"></div>
+          <div id="paper-turn" class="segments" role="group" aria-label="紙張方向"></div>
+          <button type="button" id="start-template" class="primary gallery-go">開始</button>
+        </div>
+      </div>
+      <div id="custom-view" class="gallery-view" hidden>
+        <button type="button" id="back-to-templates" class="quiet">‹ 回到範本</button>
+        <div id="start" class="start"></div>
+      </div>
+      <p id="gallery-status" class="gallery-status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- The workbench: toolbar, the sheet, the inspector, a status bar. -->
+  <section id="work" class="work" aria-label="編輯" hidden>
+    <header class="toolbar">
+      <button type="button" id="new-recipe" class="tool" title="回到範本，開一張新的圖">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.2"/><rect x="11" y="3" width="6" height="6" rx="1.2"/><rect x="3" y="11" width="6" height="6" rx="1.2"/><rect x="11" y="11" width="6" height="6" rx="1.2"/></svg>範本</button>
+      <button type="button" id="open-from-work" class="tool" title="打開地圖檔">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h5l1.6 1.8H17V16H3z"/></svg>打開</button>
+      <button type="button" id="save-recipe" class="tool" title="儲存這張圖的設定">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h10l3 3v11H4z"/><path d="M7 3v5h6V3M7 17v-5h6v5"/></svg>儲存</button>
+      <span class="tool-gap" aria-hidden="true"></span>
+      <button type="button" id="undo" class="tool" title="還原上一個更動">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5 3.5 8.5 7 12"/><path d="M4 8.5h8a4.5 4.5 0 0 1 0 9H9"/></svg>還原</button>
+      <button type="button" id="redo" class="tool" title="重做剛才還原的更動">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 5l3.5 3.5L13 12"/><path d="M16 8.5H8a4.5 4.5 0 0 0 0 9h3"/></svg>重做</button>
+      <span class="tool-space"></span>
+      <div id="view-tools" class="zoom" role="group" aria-label="檢視">
+        <button type="button" id="zoom-out" title="縮小" aria-label="縮小">－</button>
+        <span id="scale" class="zoom-scale" title="比例尺">—</span>
+        <button type="button" id="zoom-in" title="放大" aria-label="放大">＋</button>
+        <button type="button" id="zoom-fit" title="回到剛好放下整個範圍的大小">完整範圍</button>
+      </div>
+      <span class="tool-space"></span>
+      <button type="button" id="print-map" class="tool" title="列印" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 7V3h8v4M6 14H4V8h12v6h-2"/><rect x="6" y="12" width="8" height="5"/></svg>列印</button>
+      <details id="export-menu" class="export">
+        <summary class="primary"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 7l4-4 4 4M4 13v4h12v-4"/></svg>匯出</summary>
+        <div class="export-list">
+          <button type="button" id="export-png" class="export-item"><b>PNG 圖片</b><span>貼進講義、簡報</span></button>
+          <button type="button" id="export-pdf" class="export-item"><b>PDF</b><span>線條不會糊，適合印刷與放大</span></button>
+          <label class="export-quality"><span>PNG 解析度</span><select id="export-dpi"></select></label>
+          <p id="export-note" class="export-note" hidden></p>
+        </div>
+      </details>
+    </header>
+
+    <div id="desk" class="desk">
+      <div id="page" class="page">
+        <img id="preview" class="preview" alt="地圖預覽">
+        <div id="frame" class="frame" tabindex="0" aria-label="地圖範圍。拖曳可平移，滾輪或加減鍵可縮放"></div>
+        <div id="spots" class="spots"></div>
+      </div>
+      <p id="hint" class="hint">拖曳平移．滾輪或兩指縮放．點圖上的標題、圖例可直接改</p>
+      <p id="message" class="message" role="alert" hidden></p>
+    </div>
+
+    <aside class="inspector" aria-label="設定">
+      <form id="controls" class="controls" aria-label="出圖設定" autocomplete="off"></form>
     </aside>
 
-    <section class="stage" aria-label="預覽">
-      <div class="stage-bar">
-        <div id="view-tools" class="view-tools" role="group" aria-label="檢視" hidden>
-          <button type="button" id="zoom-in" class="tool" title="放大" aria-label="放大">＋</button>
-          <button type="button" id="zoom-out" class="tool" title="縮小" aria-label="縮小">－</button>
-          <button type="button" id="zoom-fit" class="tool tool-wide">完整範圍</button>
-          <button type="button" id="refresh" class="tool tool-wide">更新預覽</button>
-          <label class="auto"><input type="checkbox" id="auto-update" checked> 改設定就自動更新</label>
-          <label class="auto">預覽畫質 <select id="preview-dpi" title="只影響這裡的預覽，不影響匯出的檔案"></select></label>
-        </div>
-        <p id="status" class="status" role="status" aria-live="polite">準備中…</p>
-        <button type="button" id="status-action" class="status-action" hidden>在 Finder 顯示</button>
-      </div>
-      <div id="desk" class="desk">
-        <div id="start" class="start" aria-label="開始"></div>
-        <div id="page" class="page" hidden>
-          <img id="preview" class="preview" alt="地圖預覽">
-          <div id="frame" class="frame" tabindex="0" aria-label="地圖範圍。拖曳可平移，滾輪或加減鍵可縮放"></div>
-          <div id="spots" class="spots"></div>
-        </div>
-        <p id="message" class="message" role="alert" hidden></p>
-      </div>
-      <p id="hint" class="hint" hidden>拖曳地圖可以平移；滾輪、觸控板兩指滑動或開合可以縮放。點圖上的標題、圖例、指北針、比例尺，左邊會跳到它的設定。</p>
-    </section>
-  </main>
+    <footer class="statusbar">
+      <p id="status" class="status" role="status" aria-live="polite">準備中…</p>
+      <button type="button" id="status-action" class="status-action" hidden>在 Finder 顯示</button>
+      <span class="tool-space"></span>
+      <label class="status-option"><input type="checkbox" id="auto-update" checked> 自動更新預覽</label>
+      <button type="button" id="refresh" class="status-action">更新預覽</button>
+      <label class="status-option">預覽畫質 <select id="preview-dpi" title="只影響這裡的預覽，不影響匯出的檔案"></select></label>
+    </footer>
+  </section>
 
   <script type="module" src="/static/app.js"></script>
 </body>

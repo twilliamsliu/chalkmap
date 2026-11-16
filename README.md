@@ -68,8 +68,10 @@ looking at the output.
 | `geomaps/tm.py` | TWD97 TM2 to and from longitude and latitude |
 | `geomaps/catalog.py` | Data files, fonts, palettes, counties and regions |
 | `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export` |
-| `editor/static/` | The page: `app.js` (state, preview, pan and zoom), `controls.js` (the settings rail) |
-| `editor/static/start.js` | The start card: a few coarse choices before anything is drawn |
+| `editor/static/` | The page: `app.js` (state, preview, pan and zoom), `controls.js` (the tabbed inspector) |
+| `geomaps/templates.py` | Ready-made maps to start from, and the small picture of each |
+| `editor/static/gallery.js` | The first screen: the wall of templates and the recent files |
+| `editor/static/start.js` | Setting a map up from scratch: a few coarse choices before anything is drawn |
 | `editor/static/history.js` | Undo and Redo: the recipes before each change |
 | `editor/help.md` | The help a shell shows from its Help menu |
 | `shell/mac/` | The Mac application shell: splash, window, menu bar, open, save and print panels, recent files |

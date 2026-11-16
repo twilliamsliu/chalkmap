@@ -69,7 +69,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     static let largestRecipeBytes = 200_000                     // the server takes a request of at most 256 KB
     static let leavingAnswerSeconds = 1.0                       // how long the page has to say whether it has changes
     static let saveStartSeconds = 3.0                           // how long a save asked for on closing has to reach its panel
-    static let readyAnywaySeconds = 3.0                         // call the window ready even if the page has not spoken
+    static let readyAnywaySeconds = 4.0                         // take the splash away even if the page has not spoken
     static let reloadsAllowed = 3                               // times the page is started again after its process died
     static let messageName = "geomaps"
 
@@ -90,7 +90,9 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     private(set) var state = PageState()
     var heard: ((String) -> Void)?                              // development: every message from the page, as sent
     private let web: EditorView
-    private let home: URL
+    private let holder = NSView()                               // the page, and the splash over it while the program starts
+    private var splash: Splash?
+    private var home: URL?                                      // the editor's address, once its server is up
     private var savings: [ObjectIdentifier: Saving] = [:]
     private var waitingToOpen: [URL] = []
     private var documentFile: URL?                              // where the recipe on screen was opened from or saved to
@@ -100,23 +102,15 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     private var saveElsewhere = true                            // the next recipe save asks where, even if the file is known
     private var lastExport: URL?                                // the picture or PDF saved last, to show in the Finder
     private var printing: PDFDocument?                          // kept while the print panel is up
-    private var waitingWarnings: [(String, String)] = []        // raised before the window was on screen
     private let recent: RecentFiles
-    private let ready: () -> Void
-    private var announced = false
     private var afterSaving: Leaving?                           // the next recipe save is the one chosen in the question
     private var asking = false                                  // the closing question is on its way or on screen
     private(set) var mayClose = false                           // the user has settled what happens to unsaved changes
-    private var shown = false
     private var reloads = 0
 
-    /// `ready` is called once, when the page is drawn and the window can be shown without a blank moment.
-    init(port: Int, inspectable: Bool, fragment: String? = nil, recent: RecentFiles, ready: @escaping () -> Void) {
+    /// The window comes up at once, showing the splash; `load` then brings the editor in beneath it.
+    init(inspectable: Bool, recent: RecentFiles) {
         self.recent = recent
-        self.ready = ready
-        var address = URLComponents(string: "http://127.0.0.1:\(port)/")!
-        address.fragment = fragment
-        home = address.url!
         web = EditorView(frame: NSRect(origin: .zero, size: Self.size), configuration: WKWebViewConfiguration())
         window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
@@ -129,32 +123,52 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         web.registerForDraggedTypes([.fileURL])
         recent.changed = { [weak self] in self?.tellRecent() }
         if #available(macOS 13.3, *) { web.isInspectable = inspectable }
+        let splash = Splash(name: Text.appName, tagline: Text.tagline, icon: NSApp.applicationIconImage)
+        self.splash = splash
+        holder.frame = web.frame
+        web.autoresizingMask = [.width, .height]
+        splash.frame = holder.bounds
+        holder.addSubview(web)
+        holder.addSubview(splash)
         window.title = Text.appName
-        window.contentView = web
+        window.appearance = NSAppearance(named: .aqua)         // the page is light whatever the system is set to
+        window.backgroundColor = Splash.background
+        window.contentView = holder
         window.contentMinSize = Self.minimumSize
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
         window.setFrameAutosaveName(Self.frameName)            // remembers size and place between launches
-        web.load(URLRequest(url: home))
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.readyAnywaySeconds) { [weak self] in self?.announce() }
-    }
-
-    /// Says, once, that the window can be shown: the page has drawn itself, or will not.
-    private func announce() {
-        guard !announced else { return }
-        announced = true
-        ready()
-    }
-
-    /// Puts the window on screen. Called when `ready` has been answered, so it never appears as an empty white sheet.
-    func show() {
-        guard !shown else { return }                           // once: a later reload must not pull a minimised window back up
-        shown = true
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        waitingWarnings.forEach { warn($0.0, $0.1) }
-        waitingWarnings = []
+    }
+
+    /// Names the step of starting that is under way, on the splash.
+    func say(_ step: String) {
+        splash?.say(step)
+    }
+
+    /// Loads the editor from its server. `fragment` skips the first screen (for checking a build).
+    func load(port: Int, fragment: String? = nil) {
+        var address = URLComponents(string: "http://127.0.0.1:\(port)/")!
+        address.fragment = fragment
+        home = address.url
+        if let home { web.load(URLRequest(url: home)) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.readyAnywaySeconds) { [weak self] in self?.reveal() }
+    }
+
+    /// The page is drawn (or will not be): the splash gives way to it.
+    private func reveal() {
+        guard let splash else { return }
+        self.splash = nil
+        splash.finish { [weak self] in self?.window.makeFirstResponder(self?.web) }
+    }
+
+    /// The editor's address is known, so a file handed over can wait for the page instead of for the server.
+    var loading: Bool { home != nil }
+
+    func splashPicture() -> Data? {
+        splash?.picture()
     }
 
     private func tellRecent() {
@@ -220,7 +234,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         }
         if !state.ready {                                       // the page has spoken: its commands exist
             state.ready = true
-            announce()
+            reveal()
             tellRecent()
             waitingToOpen.forEach(open(file:))
             waitingToOpen = []
@@ -273,8 +287,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     // MARK: Navigation
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        reveal()
         warn(Text.cannotShow, error.localizedDescription)
-        announce()
     }
 
     /// The page's own process died: start it again, but not for ever if it keeps dying.
@@ -282,12 +296,12 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         reloads += 1
         state = PageState()
         if reloads > Self.reloadsAllowed { return warn(Text.cannotShow, Text.reopen) }
-        webView.load(URLRequest(url: home))
+        if let home { webView.load(URLRequest(url: home)) }
     }
 
     /// The window shows the editor and nothing else: any other address goes to the user's browser.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url else { return decisionHandler(.cancel) }
+        guard let url = action.request.url, let home else { return decisionHandler(.cancel) }
         let ours = url.scheme == "blob" || (url.scheme == home.scheme && url.host == home.host && url.port == home.port)
         if ours { return decisionHandler(action.shouldPerformDownload ? .download : .allow) }
         if url.scheme == "http" || url.scheme == "https" { NSWorkspace.shared.open(url) }
@@ -443,7 +457,6 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     }
 
     private func warn(_ title: String, _ detail: String) {
-        guard shown else { return waitingWarnings.append((title, detail)) }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title

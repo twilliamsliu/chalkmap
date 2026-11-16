@@ -13,12 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let recent = RecentFiles()
     private lazy var recentMenu = RecentMenu(recent)
     private let texts = TextWindows()
-    private var splash: Splash?
     private var editor: EditorWindow?
     private var launch: Launch?
     private var filesToOpen: [URL] = []                         // handed over by the system before the window exists
 
-    /// Starting has three steps, each named on the splash while it runs: clearing the "downloaded" mark
+    /// The window comes up at once with the splash in it. Starting has three steps, each named there while it runs: clearing the "downloaded" mark
     /// from the application's own files (installed copies only), starting the server, loading the page.
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false           // one window: no "Show Tab Bar" in the menus
@@ -31,19 +30,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .success(let launch):
             self.launch = launch
             if launch.installed && Launch.runsFromTemporaryCopy(Bundle.main.bundleURL) { return giveUp(Text.moveFirst, Text.moveFirstDetail) }
-            let splash = Splash(name: Text.appName, icon: NSApp.applicationIconImage)
-            self.splash = splash
+            let editor = EditorWindow(inspectable: !launch.installed, recent: recent)
+            self.editor = editor
             guard launch.installed else {
-                splash.show(Text.startingEngine)
+                editor.say(Text.startingEngine)
                 return startServer(launch)
             }
-            splash.show(Text.checkingFiles)
+            editor.say(Text.checkingFiles)
             // Off the main thread: it touches every file in the application, and the splash must keep moving meanwhile.
             let bundle = Bundle.main.bundleURL
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 Launch.trustOwnFiles(bundle: bundle)
                 DispatchQueue.main.async { [weak self] in
-                    self?.splash?.say(Text.startingEngine)
+                    self?.editor?.say(Text.startingEngine)
                     self?.startServer(launch)
                 }
             }
@@ -61,32 +60,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .failure(let failure):
             giveUp(Text.cannotStart, reason(failure))
         case .success(let port):
-            splash?.say(Text.preparingWindow)
+            guard let editor else { return }
+            editor.say(Text.preparingWindow)
             let checking = launch.snapshot != nil
-            let straightIn = checking && launch.recipe == nil && !launch.startCard
-            let editor = EditorWindow(port: port, inspectable: !launch.installed, fragment: straightIn ? "taiwan" : nil, recent: recent,
-                                      ready: { [weak self] in self?.windowReady() })
-            self.editor = editor
+            editor.load(port: port, fragment: checking && launch.recipe == nil && !launch.startCard ? "taiwan" : nil)
             (filesToOpen + [launch.recipe].compactMap { $0 }).forEach(editor.open(file:))
             filesToOpen = []
             if let file = launch.snapshot { check(editor, into: file, startCard: launch.startCard) }
         }
     }
 
-    /// The page is drawn: the splash gives way to the window.
-    private func windowReady() {
-        guard let editor else { return }
-        guard let splash else { return editor.show() }
-        splash.finish { [weak self] in
-            editor.show()
-            self?.splash = nil
-        }
-    }
-
     // MARK: Files from the system (a recipe double-clicked in the Finder, or dropped on the icon)
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        if let editor { urls.forEach(editor.open(file:)) } else { filesToOpen += urls }
+        if let editor, editor.loading { urls.forEach(editor.open(file:)) } else { filesToOpen += urls }
     }
 
     // MARK: Menu commands for the page
@@ -175,8 +162,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func giveUp(_ title: String, _ detail: String) {
-        splash?.close()
-        splash = nil
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = title
@@ -206,7 +191,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let document = { "title: \(editor.window.title) edited: \(editor.window.isDocumentEdited)" }
         editor.heard = { say("page: \($0.prefix(400))") }
         let beside = file.deletingPathExtension().appendingPathExtension("splash.png")
-        if let picture = splash?.picture() { try? picture.write(to: beside) }
+        if let picture = editor.splashPicture() { try? picture.write(to: beside) }
         if startCard {
             return after(4) {
                 say(document())

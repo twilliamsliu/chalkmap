@@ -1,112 +1,93 @@
 import AppKit
 
-/// What is on screen from the moment the program starts until its window is ready: the icon, the
-/// name, and a line saying which step of starting is under way.
+/// What fills the window from the moment the program starts until the editor is ready: the icon, the
+/// name, a progress bar and a line saying which step of starting is under way. Then it fades away and
+/// the editor is there beneath it.
 ///
 /// The steps are the real ones. They usually take well under a second, so the splash also stays up
-/// for a shortest time: otherwise it would be a flicker, and the window would seem to pop out of nowhere.
-final class Splash {
-    static let size = NSSize(width: 360, height: 248)
-    static let shortestSeconds = 0.9
-    static let fadeSeconds = 0.22
-    static let cornerRadius: CGFloat = 18
+/// for a shortest time: an opening that is seen, not a flicker.
+final class Splash: NSView {
+    static let shortestSeconds = 1.1
+    static let fadeSeconds = 0.35
+    static let background = NSColor(srgbRed: 0.955, green: 0.97, blue: 0.96, alpha: 1)       // a pale tint of the icon's green
+    static let tint = NSColor(srgbRed: 0.12, green: 0.48, blue: 0.35, alpha: 1)
 
-    private let window: NSWindow
-    private let card = NSVisualEffectView()
     private let status = NSTextField(labelWithString: "")
     private let bar = NSProgressIndicator()
-    private var shownAt = Date()
+    private let shownAt = Date()
     private var leaving = false
 
     private var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    init(name: String, icon: NSImage?) {
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = true
-        window.isReleasedWhenClosed = false
-        window.isMovableByWindowBackground = true
-
-        card.frame = NSRect(origin: .zero, size: Self.size)
-        card.material = .windowBackground
-        card.state = .active
-        card.wantsLayer = true
-        card.layer?.cornerRadius = Self.cornerRadius
-        card.layer?.masksToBounds = true
+    init(name: String, tagline: String, icon: NSImage?) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = Self.background.cgColor
+        autoresizingMask = [.width, .height]
 
         let picture = NSImageView(image: icon ?? NSImage())
         picture.imageScaling = .scaleProportionallyUpOrDown
         let title = NSTextField(labelWithString: name)
-        title.font = .systemFont(ofSize: 22, weight: .semibold)
+        title.font = .systemFont(ofSize: 34, weight: .semibold)
+        title.textColor = NSColor(white: 0.12, alpha: 1)
+        let line = NSTextField(labelWithString: tagline)
+        line.font = .systemFont(ofSize: 14)
+        line.textColor = NSColor(white: 0.42, alpha: 1)
         status.font = .systemFont(ofSize: 12)
-        status.textColor = .secondaryLabelColor
+        status.textColor = NSColor(white: 0.45, alpha: 1)
         bar.style = .bar
         bar.isIndeterminate = true
         bar.controlSize = .small
+        bar.startAnimation(nil)
 
-        let column = NSStackView(views: [picture, title, bar, status])
+        let column = NSStackView(views: [picture, title, line, bar, status])
         column.orientation = .vertical
         column.alignment = .centerX
-        column.spacing = 10
-        column.setCustomSpacing(16, after: title)
+        column.spacing = 8
+        column.setCustomSpacing(18, after: picture)
+        column.setCustomSpacing(30, after: line)
         column.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(column)
+        addSubview(column)
         NSLayoutConstraint.activate([
-            picture.widthAnchor.constraint(equalToConstant: 96), picture.heightAnchor.constraint(equalToConstant: 96),
-            bar.widthAnchor.constraint(equalToConstant: 180),
-            column.centerXAnchor.constraint(equalTo: card.centerXAnchor), column.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            picture.widthAnchor.constraint(equalToConstant: 132), picture.heightAnchor.constraint(equalToConstant: 132),
+            bar.widthAnchor.constraint(equalToConstant: 220),
+            column.centerXAnchor.constraint(equalTo: centerXAnchor), column.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -10),
         ])
-        window.contentView = card
     }
 
-    func show(_ step: String) {
-        say(step)
-        shownAt = Date()
-        window.center()
-        bar.startAnimation(nil)
-        window.alphaValue = still ? 1 : 0
-        window.orderFrontRegardless()
-        window.invalidateShadow()
-        if !still { fade(to: 1, then: nil) }
-    }
+    required init?(coder: NSCoder) { nil }
+
+    /// Clicks stop here: what lies beneath is not ready to be used.
+    override func mouseDown(with event: NSEvent) {}
 
     func say(_ step: String) {
         status.stringValue = step
     }
 
-    /// Calls `then` (which shows the program's window) once the splash has been up for its shortest
-    /// time, and takes the splash away.
+    /// Fades away once the splash has been up for its shortest time, then calls `then`.
     func finish(then: @escaping () -> Void) {
-        guard !leaving else { return then() }
+        guard !leaving else { return }
         leaving = true
         let wait = max(0, Self.shortestSeconds - Date().timeIntervalSince(shownAt))
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [self] in
-            then()
-            if still { return close() }
-            fade(to: 0) { [weak self] in self?.close() }
+            let gone = { [self] in
+                bar.stopAnimation(nil)
+                removeFromSuperview()
+                then()
+            }
+            if still { return gone() }
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = Self.fadeSeconds
+                animator().alphaValue = 0
+            }, completionHandler: gone)
         }
-    }
-
-    /// Takes the splash away at once: something went wrong and an alert is about to say so.
-    func close() {
-        leaving = true
-        bar.stopAnimation(nil)
-        window.orderOut(nil)
     }
 
     /// The splash as a PNG, for checking a build without a person looking at the screen.
     func picture() -> Data? {
-        card.layoutSubtreeIfNeeded()
-        guard let image = card.bitmapImageRepForCachingDisplay(in: card.bounds) else { return nil }
-        card.cacheDisplay(in: card.bounds, to: image)
+        layoutSubtreeIfNeeded()
+        guard let image = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        cacheDisplay(in: bounds, to: image)
         return image.representation(using: .png, properties: [:])
-    }
-
-    private func fade(to alpha: CGFloat, then done: (() -> Void)?) {
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = Self.fadeSeconds
-            window.animator().alphaValue = alpha
-        }, completionHandler: done)
     }
 }

@@ -1,0 +1,61 @@
+// The first screen: a wall of ready-made maps. Picking one and pressing Start draws it; everything
+// about it can then be changed in the inspector. The last card leads to the same choices one by one.
+import { el } from "./controls.js";
+
+const TURNS = [["portrait", "直式"], ["landscape", "橫式"]];
+const RETRY_MS = 8000;
+
+function picture(template) {
+  const image = el("img", { src: `/api/thumbnail/${encodeURIComponent(template.id)}`, alt: "", loading: "lazy", draggable: "false" });
+  // The first launch draws each picture as it is asked for: until then the card shows a blank sheet.
+  image.addEventListener("load", () => { image.dataset.loaded = "true"; });
+  // A picture that could not be drawn now (the engine was busy) is asked for once more, then given up.
+  image.addEventListener("error", () => {
+    if (image.dataset.again) { image.hidden = true; return; }
+    image.dataset.again = "true";
+    setTimeout(() => { image.src = `${image.src.split("?")[0]}?again`; }, RETRY_MS);
+  });
+  const wide = template.recipe.page.width > template.recipe.page.height;
+  return el("span", { class: "template-picture", "data-wide": wide }, [image]);
+}
+
+function card(key, name, note, inside, actions) {
+  return el("button", { type: "button", class: "template", "data-template": key, "aria-pressed": "false",
+    onclick: () => actions.choose(key), ondblclick: () => actions.start(key) },
+  [inside, el("span", { class: "template-name", text: name }), el("span", { class: "template-note", text: note })]);
+}
+
+// A row of buttons of which one is pressed. Built once and then only re-marked, so the button in use keeps the focus.
+function segments(holder, choices, value, onPick) {
+  if (!holder.childElementCount) {
+    holder.replaceChildren(...choices.map(([key, label]) =>
+      el("button", { type: "button", class: "segment", text: label, "data-choice": key, onclick: () => onPick(key) })));
+  }
+  for (const button of holder.children) button.setAttribute("aria-pressed", String(button.dataset.choice === value));
+}
+
+// Fills the wall. `state` is {chosen, recipe}; `actions` is {choose(id), start(id), custom(), set(changes)}.
+// The cards are built once, so their pictures are not fetched again each time a choice changes.
+export function buildGallery(dom, state, options, actions) {
+  if (!dom.grid.childElementCount) {
+    dom.grid.replaceChildren(
+      ...options.templates.map((t) => card(t.id, t.name, t.note, picture(t), actions)),
+      el("button", { type: "button", class: "template", onclick: actions.custom },
+        [el("span", { class: "template-picture" }, [el("span", { class: "template-plus", text: "＋", "aria-hidden": "true" })]),
+          el("span", { class: "template-name", text: "從頭自己設定" }), el("span", { class: "template-note", text: "一步一步選範圍與內容" })]));
+  }
+  for (const button of dom.grid.querySelectorAll("[data-template]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.template === state.chosen));
+  }
+  const page = state.recipe.page;
+  segments(dom.paperSize, Object.keys(options.pages).map((key) => [key, key.toUpperCase()]), page.size, (v) => actions.set({ "page.size": v }));
+  segments(dom.paperTurn, TURNS, page.orientation, (v) => actions.set({ "page.orientation": v }));
+}
+
+// The files opened or saved lately, in the side bar. `open(index)` asks the shell for one.
+export function buildRecent(holder, list, names, open) {
+  holder.hidden = !names.length;
+  list.replaceChildren(...names.map((name, index) =>
+    el("button", { type: "button", class: "side-item", title: name, onclick: () => open(index) },
+      [el("span", { text: name.replace(/\.geomap$/, "") })])));
+}

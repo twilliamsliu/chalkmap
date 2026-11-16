@@ -6,7 +6,8 @@
 `--python` is an unpacked relocatable CPython (python-build-standalone, `install_only_stripped`),
 whose `bin/python3` runs wherever the folder is put. The engine, fonts and data come from the
 workspace this repo sits in. The program the user opens is the shell in `shell/mac/`, compiled here
-with `swiftc` (Apple's Command Line Tools). Nothing is downloaded and nothing built here is run.
+with `swiftc` (Apple's Command Line Tools). Nothing is downloaded and nothing built here is run; the
+templates' small pictures are drawn by this checkout's own code with the workspace's engine.
 
 The application carries no developer's signature, only the local ("ad hoc") one that seals its
 contents. The first time it is opened macOS asks the user to allow it.
@@ -141,6 +142,19 @@ def add_fonts(resources: Path) -> None:
                 copy(file, resources / "licenses/fonts" / folder / file.name)
 
 
+def add_thumbnails(target: Path, version: str) -> None:
+    """Draws each template's small picture, so the first screen of a new installation shows them at once.
+
+    They are named as geomaps.templates names them, from the recipe and the version, so the installed
+    program finds them only while both still match.
+    """
+    sys.path.insert(0, str(REPO))
+    from geomaps import catalog, templates
+    world = catalog.load_world().codes if catalog.WORLD_FILE.exists() else []
+    for template in templates.offered(catalog.load(), world):
+        templates.thumbnail(template["id"], catalog.load(), world, target, version)
+
+
 def info_plist(version: str) -> dict:
     """What the system reads about the application: how to start it, which files are its own, its language."""
     return {
@@ -218,6 +232,7 @@ def build(runtime: Path, out: Path) -> Path:
     add_fonts(resources)
     for source, folder in DATA.items():
         copy(WORK / source, resources / "data" / folder / Path(source).name)
+    add_thumbnails(resources / "data/thumbnails", version)
     (resources / "licenses/NOTICE.md").write_text(NOTICE.format(version=version, python=python_version), encoding="utf-8")
 
     compile_shell(contents / "MacOS" / EXECUTABLE)

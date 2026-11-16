@@ -24,13 +24,24 @@ export function el(tag, props = {}, children = []) {
   return node;
 }
 
-// A group of settings. It starts closed, with a word after its title saying what is set inside, so
-// the whole rail can be read at a glance and one group opened at a time.
+// A group of settings under a heading, with a word after the heading saying what is set inside.
 function group(title, hint, children) {
-  return el("details", { class: "group" }, [
-    el("summary", {}, [el("span", { text: title }), el("span", { class: "group-hint", text: hint })]),
+  return el("section", { class: "group" }, [
+    el("h3", { class: "group-title" }, [el("span", { text: title }), el("span", { class: "group-hint", text: hint })]),
     el("div", { class: "group-body" }, children),
   ]);
+}
+
+// The inspector's tabs, and the one showing. Which tab is open is how the user is working, not part of the map.
+const TABS = [["area", "範圍"], ["layers", "圖層"], ["text", "文字"], ["page", "紙張"]];
+let shownTab = "layers";
+
+// Brings one tab of the inspector forward.
+export function showTab(form, key) {
+  if (!TABS.some(([name]) => name === key)) return;
+  shownTab = key;
+  for (const tab of form.querySelectorAll(".tab")) tab.setAttribute("aria-selected", String(tab.dataset.tab === key));
+  for (const panel of form.querySelectorAll(".tab-panel")) panel.hidden = panel.dataset.tab !== key;
 }
 
 // Marks the control that edits one element of the sheet (title, legend, north arrow...), so a click on
@@ -86,7 +97,7 @@ function areaGroup(recipe, options, set) {
   const quick = [el("button", { type: "button", class: "chip chip-quiet", text: "全部", onclick: () => pick(all) }),
     ...Object.entries(PRESETS).map(([name, list]) =>
       el("button", { type: "button", class: "chip chip-quiet", text: name, onclick: () => pick(list) }))];
-  return group("範圍", `${drawn.length} 個縣市`, [
+  return group("縣市與區域", `${drawn.length} 個縣市`, [
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "快速選取" }), el("div", { class: "chips" }, quick)]),
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "要畫的縣市（點一下切換）" }),
       el("div", { class: "chips" }, chips(all, drawn, (names) => names.length && pick(names)))]),
@@ -176,19 +187,16 @@ export function baseChanges(base, options) {
 
 function baseGroup(recipe, options, set) {
   const bases = [["taiwan", "臺灣"], ...(options.worldAvailable ? [["world", "世界"]] : [])];
-  return group("畫哪裡", recipe.base === "world" ? "世界" : "臺灣", [
+  return group("地圖", recipe.base === "world" ? "世界" : "臺灣", [
     field("地圖的範圍", select(bases, recipe.base, (v) => set(baseChanges(v, options)))),
   ]);
 }
 
-function worldGroup(recipe, options, set) {
+function worldAreaGroup(recipe, options, set) {
   const layer = recipe.world;
   const all = options.continents;
   const pick = (names) => set({ "world.continents": names.length ? all.filter((n) => names.includes(n)) : all, view: null });
   const whole = layer.continents.length >= all.length - 1;
-  const inView = options.countries.filter((c) => layer.continents.includes(c.continent));
-  const byName = new Map(inView.map((c) => [c.zh, c.iso]));
-  const marked = inView.filter((c) => layer.highlight.includes(c.iso)).map((c) => c.zh);
   const body = [
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "要畫的洲（點一下切換）" }),
       el("div", { class: "chips" }, [el("button", { type: "button", class: "chip chip-quiet", text: "全世界", onclick: () => pick(all) }),
@@ -196,17 +204,26 @@ function worldGroup(recipe, options, set) {
     field("投影", select(Object.entries(options.projections), layer.projection, (v) => set({ "world.projection": v, view: null }))),
   ];
   if (whole) body.push(field("世界地圖的中心", select(Object.entries(options.centres), layer.centre, (v) => set({ "world.centre": v, view: null }))));
-  body.push(editorOf("legend", field("底色", select([["continent", "依洲別上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "world.fill": v })))));
-  body.push(field("國名", select([["zh", "中文"], ["en", "英文"], ["none", "不顯示"]], layer.labels, (v) => set({ "world.labels": v }))));
-  body.push(check("顯示國界", layer.borders, (v) => set({ "world.borders": v })));
-  body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: `塗深的國家（考題用，${inView.length} 個可選）` }),
-    el("div", { class: "chips chips-scroll" }, chips(inView.map((c) => c.zh).filter(Boolean), marked,
-      (names) => set({ "world.highlight": names.map((n) => byName.get(n)) }), "chip-mark"))]));
   return group("世界", whole ? "全世界" : layer.continents.join("、"), body);
 }
 
+function worldLayerGroup(recipe, options, set) {
+  const layer = recipe.world;
+  const inView = options.countries.filter((c) => layer.continents.includes(c.continent));
+  const byName = new Map(inView.map((c) => [c.zh, c.iso]));
+  const marked = inView.filter((c) => layer.highlight.includes(c.iso)).map((c) => c.zh);
+  return group("國家", { continent: "依洲別上色", plain: "單一底色", none: "空白填充圖" }[layer.fill], [
+    editorOf("legend", field("底色", select([["continent", "依洲別上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "world.fill": v })))),
+    field("國名", select([["zh", "中文"], ["en", "英文"], ["none", "不顯示"]], layer.labels, (v) => set({ "world.labels": v }))),
+    check("顯示國界", layer.borders, (v) => set({ "world.borders": v })),
+    el("div", { class: "field" }, [el("span", { class: "field-label", text: `塗深的國家（考題用，${inView.length} 個可選）` }),
+      el("div", { class: "chips chips-scroll" }, chips(inView.map((c) => c.zh).filter(Boolean), marked,
+        (names) => set({ "world.highlight": names.map((n) => byName.get(n)) }), "chip-mark"))]),
+  ]);
+}
+
 function styleGroup(recipe, options, set) {
-  return group("樣式與文字", recipe.colour === "grey" ? "黑白" : "彩色", [
+  return group("文字與樣式", recipe.colour === "grey" ? "黑白" : "彩色", [
     field("色彩", select([["colour", "彩色"], ["grey", "黑白（影印用）"]], recipe.colour, (v) => set({ colour: v }))),
     field("字型", select(Object.entries(options.fonts), recipe.font, (v) => set({ font: v }))),
     editorOf("title", field("標題", text(recipe.title, (v) => set({ title: v })))),
@@ -235,27 +252,28 @@ function pageGroup(recipe, options, set) {
   } else {
     body.push(field("方向", select([["portrait", "直式"], ["landscape", "橫式"]], page.orientation, (v) => set({ "page.orientation": v, view: null }))));
   }
-  return group("畫布", `${page.width} × ${page.height} 公釐`, body);
+  return group("紙張", `${page.width} × ${page.height} 公釐`, body);
 }
 
-// Rebuilds the rail, keeping which groups are open. `set` takes {path: value, ...}.
+// Rebuilds the inspector, keeping which tab is showing. `set` takes {path: value, ...}.
 export function buildControls(form, recipe, options, meta, set) {
-  const open = new Map([...form.querySelectorAll("details")].map((d) => [d.dataset.key, d.open]));
-  // The rebuild replaces every control, so the one in use is found again by its place in the rail.
-  const focusable = "input, select, textarea, button, summary";
+  // The rebuild replaces every control, so the one in use is found again by its place in the inspector.
+  const focusable = "input, select, textarea, button";
   const held = [...form.querySelectorAll(focusable)].indexOf(document.activeElement);
   const heldTag = document.activeElement?.tagName;
-  const layers = recipe.base === "world" ? [["world", worldGroup(recipe, options, set)]]
-    : [["area", areaGroup(recipe, options, set)], ["counties", countiesGroup(recipe, options, set)],
-      ["contours", contoursGroup(recipe, options, meta, set)], ["rivers", riversGroup(recipe, meta, set)]];
-  const keyed = [["base", baseGroup(recipe, options, set)], ...layers,
-    ["style", styleGroup(recipe, options, set)], ["page", pageGroup(recipe, options, set)]];
-  const groups = keyed.map(([key, node]) => {
-    node.dataset.key = key;
-    if (open.has(key)) node.open = open.get(key);
-    return node;
-  });
-  form.replaceChildren(...groups);
+  const world = recipe.base === "world";
+  const panels = {
+    area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
+    layers: world ? [worldLayerGroup(recipe, options, set)]
+      : [countiesGroup(recipe, options, set), contoursGroup(recipe, options, meta, set), riversGroup(recipe, meta, set)],
+    text: [styleGroup(recipe, options, set)],
+    page: [pageGroup(recipe, options, set)],
+  };
+  form.replaceChildren(
+    el("div", { class: "tabs", role: "tablist" }, TABS.map(([key, label]) =>
+      el("button", { type: "button", class: "tab", role: "tab", text: label, "data-tab": key, onclick: () => showTab(form, key) }))),
+    ...TABS.map(([key]) => el("div", { class: "tab-panel", role: "tabpanel", "data-tab": key }, panels[key])));
+  showTab(form, shownTab);
   const again = held >= 0 ? form.querySelectorAll(focusable)[held] : null;
   if (again && again.tagName === heldTag) again.focus({ preventScroll: true });
 }
