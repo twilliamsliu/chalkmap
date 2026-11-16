@@ -18,6 +18,22 @@ class FrameTest(unittest.TestCase):
             self.assertLessEqual(f.y + f.h, h - sheet.MARGIN)
 
 
+class WrapTest(unittest.TestCase):
+    def test_a_cjk_glyph_is_wider_than_a_latin_letter(self):
+        self.assertAlmostEqual(sheet.text_width("地圖", 10), 2 * 10 * sheet.POINT_MM)
+        self.assertLess(sheet.text_width("ab", 10), sheet.text_width("地圖", 10))
+
+    def test_items_fill_a_line_before_starting_the_next(self):
+        lines = sheet.wrap(["甲甲甲", "乙乙乙", "丙丙丙"], "來源", sheet.text_width("來源甲甲甲　乙乙乙", 7), 7)
+        self.assertEqual(lines, ["來源甲甲甲　乙乙乙", "丙丙丙"])
+
+    def test_an_item_wider_than_the_sheet_is_kept_whole(self):
+        self.assertEqual(sheet.wrap(["甲" * 50, "乙"], "", 10, 7), ["甲" * 50, "乙"])
+
+    def test_no_items_no_lines(self):
+        self.assertEqual(sheet.wrap([], "來源", 100, 7), [])
+
+
 class FitTest(unittest.TestCase):
     FRAME = sheet.Rect(12, 30, 186, 240)
 

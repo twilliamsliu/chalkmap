@@ -49,34 +49,62 @@ PYTHON_UNUSED = ["include", "share", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "b
 # the system kills an unsigned program on Apple silicon, and the application's seal does not sign them.
 HELPERS = ["python/bin/python3", "engine/rustgis-cli"]
 FONT_SUFFIXES, LICENCE_NAMES = {".otf", ".ttf"}, {"LICENSE", "OFL.txt"}
+OWN_NOTICES = ["LICENSE", "DATA-SOURCES.md"]  # this project's own licence and its list of data sources
 
 NOTICE = """# 地理出圖 {version}
 
-這個應用程式包含下列元件與圖資。授權全文在同一個資料夾裡。
+地理出圖（geo-teacher-maps）Copyright 2026 Williams Liu (twilliamsliu)，以 Apache License 2.0 釋出，全文在本資料夾的 `LICENSE`。
+這個應用程式另外包含下列元件與圖資，各有自己的授權；授權全文都在本資料夾裡。
+每份圖資的資料集編號、下載網址、檢查碼與加工方式列在 `DATA-SOURCES.md`。
 
 ## 程式
 
-| 元件 | 授權 | 來源 |
-|---|---|---|
-| RustGIS 命令列工具 0.6.0（出圖引擎） | Apache-2.0 | https://github.com/opengeos/RustGIS |
-| CPython {python}（執行環境） | PSF-2.0 | https://github.com/astral-sh/python-build-standalone |
+| 元件 | 授權 | 來源 | 授權全文 |
+|---|---|---|---|
+| RustGIS 命令列工具 0.6.0（出圖引擎，未修改） | Apache-2.0 | https://github.com/opengeos/RustGIS | `rustgis/` |
+| CPython {python}（執行環境，未修改） | PSF-2.0 | https://github.com/astral-sh/python-build-standalone | `python/LICENSE.cpython.txt` |
+| CPython 執行環境內含的函式庫：bzip2、Expat、libedit、libffi、liblzma（XZ Utils）、libuuid、mpdecimal、ncurses、OpenSSL 3、SQLite、zlib、Zstandard | 各自的授權 | 同上 | `python/` |
+| 色票：ColorBrewer 2.0，Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University | Apache-2.0 | https://colorbrewer2.org | `LICENSE` |
+| 色票：viridis | CC0 | https://github.com/BIDS/colormap | |
 
-## 字型（皆為 SIL Open Font License 1.1）
+## 字型（皆為 SIL Open Font License 1.1，未修改，授權全文在 `fonts/`）
 
 思源黑體（Noto Sans TC）、思源宋體（Noto Serif TC）、霞鶩文楷（LXGW WenKai TC）、粉圓（jf open 粉圓）、芫荽（Iansui）。
 
 ## 圖資
 
-| 圖資 | 提供機關／來源 | 授權 |
-|---|---|---|
-| 直轄市、縣市界線（2025 年 3 月版） | 內政部國土測繪中心 | 政府資料開放授權條款－第 1 版 |
-| 土地面積、人口數、人口密度（2024 年底） | 內政部、國家發展委員會 | 政府資料開放授權條款－第 1 版 |
-| 2026 年版全臺灣 20 公尺網格數值地形模型 DTM 資料（本程式已將高度取為整數公尺） | 內政部地政司 | 政府資料開放授權條款－第 1 版 |
-| 河川河道、河川支流 | 經濟部水利署 | 政府資料開放授權條款－第 1 版 |
-| 地區與國家中英文名稱對照表 | 外交部 | 政府資料開放授權條款－第 1 版 |
-| 世界各國國界（1:50m，5.1.2 版） | Natural Earth | 公有領域 |
+### 依「政府資料開放授權條款－第 1 版」提供的資料
+
+顯名聲明（提供機關 [年份] [資料名稱與版本]）：
+
+- 內政部國土測繪中心 [2025] [直轄市、縣市界線(TWD97經緯度)，1140318 版]
+- 國家發展委員會 [2024] [1-1 土地面積、戶數、人口數、人口密度、年齡結構及扶養比例，2024 年底資料]（原始統計：內政部）
+- 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]
+- 經濟部水利署 [2020] [河川河道，2020 年 10 月檔]
+- 經濟部水利署 [2020] [河川支流，2020 年 10 月檔]
+- 外交部 [2026] [外交部全球資訊網地區與國家中英文名稱對照表，2026 年 11 月下載]
+
+此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。
 
 政府資料開放授權條款：https://data.gov.tw/license
+
+### 其他
+
+- 世界各國國界：Natural Earth 1:50m Admin 0 – Countries，5.1.2 版，公有領域（https://www.naturalearthdata.com）。
+
+### 本程式做過的加工
+
+- 縣市界線：依地區（臺灣本島、澎湖、金門、馬祖等）拆開，並加上人口數與人口密度欄位。
+- 數值地形模型：高度四捨五入為整數公尺，格網與範圍不變。
+- 河川河道、河川支流：檔案未修改；出圖時才裁切，並把同名的河道合併。
+- 世界各國：加上中文國名與所屬洲別。國名依外交部對照表，表中沒有的沿用 Natural Earth 的中文名，少數改成臺灣課堂的慣用稱呼。
+
+## 聲明
+
+- 上列機關與來源並未認可、推薦或背書本程式，也不對本程式或其產出的地圖負責。
+- 圖資經過上述加工，內容若與原始資料不同，以各機關公布的原始資料為準。
+- 本程式產出的地圖供教學參考，不能當作行政界線、地籍、河川區域或其他法定範圍的依據。中央管河川的範圍以經濟部公告為準。
+- 本程式依 Apache License 2.0 以「現狀」提供，不附任何明示或默示的擔保。
 """
 
 
@@ -183,6 +211,10 @@ def build(runtime: Path, out: Path) -> Path:
     copy(ENGINE / "rustgis-cli", resources / "engine/rustgis-cli")
     copy(ENGINE / "LICENSE", resources / "licenses/rustgis/LICENSE")
     copy(ENGINE / "THIRD-PARTY-LICENSES.txt", resources / "licenses/rustgis/THIRD-PARTY-LICENSES.txt")
+    copy(REPO / "packaging/licenses/python", resources / "licenses/python")      # libraries compiled into the runtime
+    copy(resources / f"python/lib/python{python_version}/LICENSE.txt", resources / "licenses/python/LICENSE.cpython.txt")
+    for name in OWN_NOTICES:
+        copy(REPO / name, resources / "licenses" / name)
     add_fonts(resources)
     for source, folder in DATA.items():
         copy(WORK / source, resources / "data" / folder / Path(source).name)

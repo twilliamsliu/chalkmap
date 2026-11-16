@@ -1,0 +1,71 @@
+# Data sources
+
+The repository carries no map data. The packaged application bundles the files below, taken from
+the workspace's `data/work/`. Every government data set here is released under Taiwan's
+**Open Government Data License, version 1.0**（政府資料開放授權條款－第 1 版,
+<https://data.gov.tw/license>）, which is compatible with CC BY 4.0 and requires attribution, also on
+anything derived from the data. Data set pages are at `https://data.gov.tw/dataset/<number>`.
+
+The licence readings are the author's, made from the data set pages and the licence text. They are
+not legal advice.
+
+## What the application bundles
+
+| Bundled file | Agency | Data set (data.gov.tw number) | Edition | Licence |
+|---|---|---|---|---|
+| `territory/county_regions.geojson` | 內政部國土測繪中心 | 直轄市、縣市界線(TWD97經緯度) (7442) | 1140318 (18 March 2025) | OGDL 1.0 |
+| the same file, population fields | 國家發展委員會, from 內政部 statistics | 1-1 土地面積、戶數、人口數、人口密度、年齡結構及扶養比例 (6326) | figures for the end of 2024 | OGDL 1.0 |
+| `dem/dem_20m.tif`, `.tfw` | 內政部地政司 | 2026年版全臺灣20公尺網格數值地形模型DTM資料 (178729) | 2026 | OGDL 1.0 |
+| `rivers/riverpoly.*` | 經濟部水利署 | 河川河道 (25781) | files dated October 2020 | OGDL 1.0, see the note below |
+| `rivers/riverlin.*` | 經濟部水利署 | 河川支流 (25780) | files dated October 2020 | OGDL 1.0, see the note below |
+| `world/countries.geojson` | Natural Earth | 1:50m Admin 0 – Countries | 5.1.2 | public domain |
+| the same file, Chinese names | 外交部 | 外交部全球資訊網地區與國家中英文名稱對照表 (106680) | downloaded 14 November 2026 | OGDL 1.0 |
+
+**Rivers.** Both river data sets are listed under the open licence, but their descriptions also say
+the data is "for government agencies and for private bodies, groups and academic units commissioned
+by them". The author wrote to the Water Resources Agency on 16 November 2026 to ask whether bundling
+the files is covered. If no clear yes arrives before a public release, the rivers will be replaced.
+
+## Downloads and checksums
+
+| Download | From | SHA-256 |
+|---|---|---|
+| `county_moi_1140318.zip` | data set 7442, served by tgos.tw | `9ff4d337e03a711d7e17caaf4d0c46a0fe2c6bd3660b321a2e35123030d8491c` |
+| `ndc_1-1.csv` | data set 6326, served by ws.ndc.gov.tw | `4363864d57e19be583bc29d1784d0908848d388929075a457ad5739d9d4adbcf` |
+| `taiwan_20m_2026.zip` (不分幅_全台20MDEM(2026)) | data set 178729, served by tgos.tw | `16c2836f600eed2d017c39b75bd4a0e65635e753d821b179074d3c08ffb97935` |
+| `riverpoly.zip` | data set 25781, served by gic.wra.gov.tw | `ce5edd43f48e90fdab2f39abc5a192fb62bb19f242f6c4a541ac1b3c236e2aa2` |
+| `rivertrib.zip` | data set 25780, served by gic.wra.gov.tw | `473f7ec6414c9a7c856433b98b89f8a058daafe9926da195039b1315da650675` |
+| `ne_50m_admin_0_countries.geojson` | nvkelso/natural-earth-vector v5.1.2 | `3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb` |
+| `mofa_country_names.csv` | data set 106680, served by mofa.gov.tw | `d8f51cc0d718b6350eb937cc4c709b2d82aa8e30ea1f3c1fe439ed1c4795b8d5` |
+
+## What was done to each
+
+| Bundled file | Made by | Change | SHA-256 of the bundled file |
+|---|---|---|---|
+| `county_regions.geojson` | `spikes/prep_territory.py` | Counties split by region (main island, Penghu, Kinmen, Matsu and the outlying islands); population and density joined on by county name | `c56c1fdf05ed7df07a967edea8ed82e0f1fddbf0971d09b34744bdfa43632ecb` |
+| `dem_20m.tif` | `prep/dem.py` | Heights rounded to whole metres and stored as 16-bit integers; grid and extent unchanged | `3e15eda00d3fdf45b0604d39a261520754119bd5cedd1b57eca5387018948ae2` |
+| `riverpoly.shp`, `riverlin.shp` | unpacked only | None. Rivers are cut to the map's area, and channels of the same name merged, when a map is drawn | `15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d`, `67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743` |
+| `countries.geojson` | `prep/world.py` | Traditional Chinese names and a continent added. Names come from the ministry's table, from Natural Earth where the table has none, and a few are set by hand to what a Taiwan classroom uses | `231838a441d1b1e98fb77a3b9cd62e2351ddddfb7ad2283af9198fab84ddc819` |
+
+## Attribution
+
+A map carries a source line for each data set drawn on it (`SOURCE_*` in `geomaps/catalog.py`). The
+application's `licenses/NOTICE.md` carries the full attribution in the form the licence asks for:
+
+```
+提供機關 [年份] [資料名稱與版本]
+此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。
+政府資料開放授權條款：https://data.gov.tw/license
+```
+
+The agencies and Natural Earth do not endorse this program or the maps it draws. Where a bundled file
+differs from an agency's original, the original is the authority. The maps are for teaching: they are
+not a legal record of boundaries, land or river areas.
+
+## Fonts and programs
+
+Five typefaces (Noto Sans TC, Noto Serif TC, LXGW WenKai TC, jf open 粉圓, Iansui), all under the
+SIL Open Font License 1.1 and unmodified; the engine, RustGIS `rustgis-cli` 0.6.0 (Apache-2.0); and a
+CPython runtime from astral-sh/python-build-standalone (PSF-2.0, with the licences of the libraries
+compiled into it in `packaging/licenses/python/`). Their licence texts go into the application's
+`licenses/` folder.

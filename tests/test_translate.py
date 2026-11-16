@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from geomaps import sheet, translate
+from geomaps import catalog, sheet, translate
 from geomaps.recipe import RecipeError
 
 
@@ -51,11 +51,12 @@ class SheetElementsTest(unittest.TestCase):
     def _elements(self, legend_rows=(("swatch", "#ffffff", "未滿 200"),), insets=(), **changes) -> dict:
         show = {"title": True, "subtitle": True, "northArrow": True, "scaleBar": True, "legend": True,
                 "sources": True, "graticule": False, **changes.pop("show", {})}
-        recipe = {"page": {"width": 210, "height": 297}, "show": show, "title": "標題", "subtitle": "副標題",
-                  "font": "Noto Sans TC", "view": None, **changes}
+        recipe = {"base": "taiwan", "page": {"width": 210, "height": 297}, "show": show, "title": "標題", "subtitle": "副標題",
+                  "font": "Noto Sans TC", "view": None, "counties": {"fill": "plain"}, "contours": {"show": False},
+                  "rivers": {"show": False}, **changes}
         job = translate.Job()
         translate.compose(recipe, job, translate.COLOURS["colour"], self.FRAME, sheet.View([121.0, 23.7], 2000000),
-                          translate.Legend("圖例", list(legend_rows)), ["來源"], Path("out.png"), 80, list(insets))
+                          translate.Legend("圖例", list(legend_rows)), Path("out.png"), 80, list(insets))
         found = {}
         for element in job.meta["elements"]:
             found.setdefault(element["key"], []).append(element)
@@ -94,3 +95,40 @@ class SheetElementsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SourcesTest(unittest.TestCase):
+    """Every data set drawn is credited, and the credits stay on the sheet."""
+
+    def _recipe(self, width: float = 210, **layers) -> dict:
+        return {"base": "taiwan", "page": {"width": width, "height": 297}, "title": "", "subtitle": "",
+                "show": {"title": False, "subtitle": False, "sources": True},
+                "counties": {"fill": layers.get("fill", "plain")}, "contours": {"show": layers.get("contours", False)},
+                "rivers": {"show": layers.get("rivers", False)}}
+
+    def test_only_what_is_drawn_is_credited(self) -> None:
+        self.assertEqual(translate.sources_of(self._recipe()), [catalog.SOURCE_BOUNDARY])
+        self.assertEqual(translate.sources_of(self._recipe(fill="density", contours=True, rivers=True)),
+                         [catalog.SOURCE_BOUNDARY, catalog.SOURCE_POPULATION, catalog.SOURCE_ELEVATION, catalog.SOURCE_RIVERS])
+        self.assertEqual(translate.sources_of({"base": "world"}), [catalog.SOURCE_WORLD_BORDERS, catalog.SOURCE_WORLD_NAMES])
+
+    def test_every_line_fits_between_the_margins(self) -> None:
+        for width in (210, 148, 297):
+            recipe = self._recipe(width, fill="density", contours=True, rivers=True)
+            lines = translate.source_lines(recipe)
+            self.assertEqual("".join(lines).count("："), 4)
+            for line in lines:
+                self.assertLessEqual(sheet.text_width(line, sheet.SOURCE_SIZE), width - 2 * sheet.MARGIN)
+
+    def test_more_lines_take_room_from_the_map(self) -> None:
+        one, many = self._recipe(), self._recipe(fill="density", contours=True, rivers=True)
+        extra = len(translate.source_lines(many)) - len(translate.source_lines(one))
+        self.assertGreater(extra, 0)
+        self.assertAlmostEqual(translate.frame_of(one).h - translate.frame_of(many).h, extra * sheet.SOURCE_LINE_H)
+
+    def test_hidden_sources_take_no_room(self) -> None:
+        recipe = self._recipe()
+        recipe["show"]["sources"] = False
+        self.assertEqual(translate.source_lines(recipe), [])
+        self.assertAlmostEqual(translate.frame_of(recipe).h, 297 - 2 * sheet.MARGIN)
+

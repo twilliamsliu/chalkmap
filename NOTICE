@@ -1,0 +1,17 @@
+geo-teacher-maps
+Copyright 2026 Williams Liu (twilliamsliu)
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This repository holds source code only: no map data, no fonts and no third-party programs.
+The packaged application bundles them. DATA-SOURCES.md lists every data set (agency, data set
+number, edition, licence, checksum and what was done to it), and the application's own
+licenses/NOTICE.md, written by packaging/build_mac.py, carries the attributions and licence texts.
+
+The colour palettes in geomaps/catalog.py are taken from:
+- ColorBrewer 2.0 (https://colorbrewer2.org), Copyright (c) 2002 Cynthia Brewer, Mark Harrower,
+  and The Pennsylvania State University, licensed under the Apache License, Version 2.0.
+- viridis (https://github.com/BIDS/colormap), released under CC0.
+
+packaging/licenses/python/ holds the licence texts of the libraries compiled into the bundled
+Python runtime, copied unchanged from astral-sh/python-build-standalone (release 20261110).

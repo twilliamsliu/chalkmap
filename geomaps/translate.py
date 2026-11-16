@@ -26,6 +26,7 @@ CONTOUR_KINDS = [(contours.SUPPLEMENTARY, "supplementary", "助曲線"), (contou
 EXTRA_LEVELS = {20: [10], 50: [10, 20], 100: [20, 50]}      # for basins and plains below the first contour
 LAND, COUNTIES, HIGHLIGHT, CHANNELS, TRIBUTARIES, NAMED = "land", "counties", "highlight", "channels", "tributaries", "named"
 NAMES, RIVER_NAMES, HEIGHTS = "names", "river_names", "heights"
+SOURCES_LEAD = "資料來源\u3000"                  # what the first line of sources starts with
 HEIGHT_GAP = 0.09                             # contour heights closer than this share of the view's diagonal are thinned
 POINT_PLACEMENT = {"position": "center", "showAll": True}
 WHITE = "#ffffff"
@@ -177,14 +178,31 @@ class Legend:
     rows: list
 
 
+def sources_of(recipe: dict) -> list:
+    """The source to credit for each data set the recipe draws."""
+    if recipe["base"] == "world":
+        return [catalog.SOURCE_WORLD_BORDERS, catalog.SOURCE_WORLD_NAMES]
+    return [catalog.SOURCE_BOUNDARY,
+            *([catalog.SOURCE_POPULATION] if recipe["counties"]["fill"] == "density" else []),
+            *([catalog.SOURCE_ELEVATION] if recipe["contours"]["show"] else []),
+            *([catalog.SOURCE_RIVERS] if recipe["rivers"]["show"] else [])]
+
+
+def source_lines(recipe: dict) -> list:
+    """The sources as the lines printed under the map; none when the recipe hides them."""
+    if not recipe["show"]["sources"]:
+        return []
+    return sheet.wrap(sources_of(recipe), SOURCES_LEAD, recipe["page"]["width"] - 2 * sheet.MARGIN, sheet.SOURCE_SIZE)
+
+
 def frame_of(recipe: dict) -> sheet.Rect:
     """The map frame on the recipe's page, given which elements are shown."""
     page, show = recipe["page"], recipe["show"]
     return sheet.frame_rect(page["width"], page["height"], show["title"] and bool(recipe["title"]),
-                            show["subtitle"] and bool(recipe["subtitle"]), show["sources"])
+                            show["subtitle"] and bool(recipe["subtitle"]), len(source_lines(recipe)))
 
 
-def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend, sources: list,
+def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
             out: Path, dpi: int, insets: list, engine_graticule: bool = True) -> None:
     """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.
 
@@ -220,10 +238,12 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
         box = paper.legend(frame, legend.title, legend.rows, colours["ink"])
         if box:
             place("legend", box)
-    if show["sources"]:
-        paper.text("資料來源　" + "　".join(sources),
-                   place("sources", sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.FOOTER_H - 2)),
-                   size=7, color=colours["text"])
+    lines = source_lines(recipe)
+    if lines:
+        block = place("sources", sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.footer_height(len(lines)) - 2))
+        for row, line in enumerate(lines):
+            paper.text(line, sheet.Rect(block.x, block.y + row * sheet.SOURCE_LINE_H, block.w, sheet.FOOTER_H - 2),
+                       size=sheet.SOURCE_SIZE, color=colours["text"])
     job.commands += paper.commands + cmd("layout.export", {"path": str(out), "dpi": dpi})
     job.meta.update({"page": {"width": page["width"], "height": page["height"]},
                      "frame": {"x": frame.x, "y": frame.y, "w": frame.w, "h": frame.h},
@@ -250,11 +270,11 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     drawn = cat.select(area["counties"], [*area["regions"], *area["insets"]])
     classes = density_class_count([f["properties"].get("density") for f in drawn])
     job = Job(data=[area_file], commands=county_commands(recipe, area_file.stem, colours, ramp[:classes]))
-    order, rows, sources = [LAND, COUNTIES], [], [catalog.SOURCE_BOUNDARY]
+    order, rows = [LAND, COUNTIES], []
     legend_title = ""
     if recipe["counties"]["fill"] == "density":
         rows += [("swatch", colour, label) for colour, label in zip(ramp, catalog.DENSITY_LABELS)]
-        legend_title, sources = "人口密度（人／平方公里）", [*sources, catalog.SOURCE_POPULATION]
+        legend_title = "人口密度（人／平方公里）"
     if recipe["counties"]["highlight"]:
         order.append(HIGHLIGHT)
     if recipe["contours"]["show"]:
@@ -266,14 +286,14 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         labels = {"index": f"計曲線（每 {contours.INDEX_EVERY[interval]:,} 公尺）", "contour": f"首曲線（每 {interval} 公尺）",
                   "supplementary": f"助曲線（{'、'.join(str(e) for e in extra)} 公尺）"}
         rows += [(*row[:3], labels[kind]) for row, kind in zip(contour_rows, reversed(layers))]
-        order, sources = [*order, *layers], [*sources, catalog.SOURCE_ELEVATION]
+        order = [*order, *layers]
         job.meta["contourInterval"] = interval
     if recipe["rivers"]["show"]:
         channels, tributaries = prepare.clipped_rivers(area_file)
         commands, river_rows, layers = river_commands(recipe, channels.stem, tributaries.stem, colours)
         job.data += [channels, tributaries]
         job.commands += commands
-        rows, order, sources = [*rows, *river_rows], [*order, *layers], [*sources, catalog.SOURCE_RIVERS]
+        rows, order = [*rows, *river_rows], [*order, *layers]
         job.meta["riverNames"] = prepare.river_names(channels)
     # County borders and names go over the lines unless the counties are filled; a higher priority draws on top.
     stack = [LAND, *[name for name in order if name not in (LAND, COUNTIES)], COUNTIES] if recipe["counties"]["fill"] != "density" \
@@ -303,6 +323,6 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
             points = prepare.name_points(channels, rivers, ("RIVER_NAME",), visible, sorted(wanted))
             job.data.append(points)
             job.commands += name_point_commands(points.stem, RIVER_NAMES, river_label_commands(recipe, RIVER_NAMES, colours, POINT_PLACEMENT), len(stack) + 1)
-    compose(recipe, job, colours, frame, view, Legend(legend_title, rows), sources, out, dpi, insets)
+    compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets)
     job.meta["metresPerDegree"] = list(contours.tm.metres_per_degree(view.center[1]))
     return job

@@ -13,6 +13,9 @@ from .engine import cmd
 
 MARGIN = 12.0
 TITLE_H, SUBTITLE_H, GAP, FOOTER_H = 11.0, 7.0, 3.0, 8.0
+SOURCE_SIZE, SOURCE_LINE_H = 7, 3.6            # the sources' type size in points; millimetres from one line to the next
+POINT_MM, NARROW, FIRST_WIDE = 0.3528, 0.5, 0x2E80   # a point in mm; a Latin letter's width against a CJK glyph's; the first CJK code point
+SEPARATOR = "\u3000"                           # an ideographic space between two sources
 LEGEND_ROW, LEGEND_PAD, LEGEND_W, SWATCH_W = 5.5, 2.5, 52.0, 8.0
 INSET_GAP = 4.0
 FIT_MARGIN = 1.08                             # the area fills this much less than the whole frame
@@ -33,10 +36,34 @@ class View:
     scale: int
 
 
-def frame_rect(page_w: float, page_h: float, title: bool, subtitle: bool, footer: bool) -> Rect:
-    """The map frame, taking the room that hidden elements leave."""
+def text_width(text: str, size: float) -> float:
+    """Roughly how many millimetres `text` takes at `size` points: a CJK glyph is a square, anything else narrower."""
+    return sum(1.0 if ord(char) >= FIRST_WIDE else NARROW for char in text) * size * POINT_MM
+
+
+def wrap(items: list, lead: str, width: float, size: float) -> list:
+    """`items` set out in lines no wider than `width` millimetres, the first line starting with `lead`.
+
+    The engine does not wrap text: a line too long runs off the sheet. An item is never split, so one
+    wider than the sheet still gets a line to itself.
+    """
+    lines = []
+    for item in items:
+        if lines and text_width(lines[-1] + SEPARATOR + item, size) <= width:
+            lines[-1] += SEPARATOR + item
+        else:
+            lines.append(item if lines else lead + item)
+    return lines
+
+
+def footer_height(lines: int) -> float:
+    return FOOTER_H + (lines - 1) * SOURCE_LINE_H if lines else 0.0
+
+
+def frame_rect(page_w: float, page_h: float, title: bool, subtitle: bool, footer_lines: int) -> Rect:
+    """The map frame, taking the room that hidden elements leave. `footer_lines` is how many lines of sources there are."""
     top = MARGIN + (TITLE_H if title else 0) + (SUBTITLE_H if subtitle else 0) + (GAP if title or subtitle else 0)
-    bottom = MARGIN + (FOOTER_H if footer else 0)
+    bottom = MARGIN + footer_height(int(footer_lines))
     return Rect(MARGIN, top, page_w - 2 * MARGIN, page_h - top - bottom)
 
 

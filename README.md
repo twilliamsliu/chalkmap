@@ -73,6 +73,9 @@ looking at the output.
 | `packaging/` | `build_mac.py` builds the Mac application; `make_icon.swift` drew `AppIcon.icns`; the install notes |
 | `prep/world.py` | One-off data preparation: Natural Earth countries with Traditional Chinese names |
 | `prep/dem.py` | One-off data preparation: the ministry's 20 m elevation model with heights rounded to whole metres |
+| `LICENSE`, `NOTICE` | Apache-2.0, and the copyright and palette credits |
+| `DATA-SOURCES.md` | Every bundled data set: agency, edition, licence, checksum, what was done to it |
+| `packaging/licenses/python/` | Licence texts of the libraries compiled into the bundled Python |
 | `spikes/` | Scripts from the feasibility check. Superseded by `geomaps/`; kept for the record |
 
 ## The recipe
@@ -100,6 +103,11 @@ looking at the output.
 - `contours.interval` 0 picks an interval for the area's size.
 - `base` is `"taiwan"` or `"world"`; a world map reads its own `world` section (continents, projection, centre, fill, labels).
 - A recipe never contains engine commands, file paths or layer names.
+
+## Licence and data
+
+The code is under the Apache License 2.0 (`LICENSE`, `NOTICE`). The repository holds no map data;
+`DATA-SOURCES.md` lists what the packaged application bundles and under which terms.
 
 ## Known gaps
 

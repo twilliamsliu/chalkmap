@@ -167,6 +167,6 @@ def build(recipe: dict, out: Path, dpi: int) -> Job:
         job.commands += name_point_commands(points.stem, NAMES, country_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), len(stack))
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": projection})
     # The engine's own graticule does not appear in these projections; the lines above are ours.
-    compose(recipe, job, colours, frame, view, Legend("", rows), [catalog.SOURCE_WORLD], out, dpi, [], engine_graticule=False)
+    compose(recipe, job, colours, frame, view, Legend("", rows), out, dpi, [], engine_graticule=False)
     job.meta["metresPerDegree"] = metres_per_degree(layer["projection"], view.center[1])
     return job
