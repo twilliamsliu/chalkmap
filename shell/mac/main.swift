@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .success(let launch):
             self.launch = launch
             if launch.installed && Launch.runsFromTemporaryCopy(Bundle.main.bundleURL) { return giveUp(Text.moveFirst, Text.moveFirstDetail) }
-            let editor = EditorWindow(inspectable: !launch.installed, recent: recent)
+            let editor = EditorWindow(inspectable: !launch.installed, recent: recent, testing: launch.pageTest != nil)
             self.editor = editor
             // The "downloaded" mark is cleared from the application's own files first, when it has one.
             let bundle = Bundle.main.bundleURL
@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             (filesToOpen + [launch.recipe].compactMap { $0 }).forEach(editor.open(file:))
             filesToOpen = []
             if let file = launch.snapshot { check(editor, into: file, startCard: launch.startCard) }
+            if let script = launch.pageTest { pageTest(editor, script) }
         }
     }
 
@@ -236,6 +237,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
     }
+
+    /// Runs a test script in the page once it has had a moment to load, prints what the script returns after
+    /// "page-test: ", and quits: with 0 when the script ran to its end, whatever it found. The script waits
+    /// for what it needs itself; one that never ends is stopped.
+    private func pageTest(_ editor: EditorWindow, _ file: URL) {
+        let say: (String) -> Void = { FileHandle.standardOutput.write(($0 + "\n").data(using: .utf8)!) }
+        guard let script = try? String(contentsOf: file, encoding: .utf8) else { say("page-test: cannot read \(file.path)"); exit(2) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pageTestPatience) { say("page-test: timed out"); exit(3) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            editor.runTest(script) { result in
+                switch result {
+                case .success(let text): say("page-test: \(text)"); exit(0)
+                case .failure(let error): say("page-test: script failed: \(error.localizedDescription) \((error as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? "")"); exit(2)
+                }
+            }
+        }
+    }
+
+    private static let pageTestPatience = 180.0
 
     private func menuStates() -> String {
         (NSApp.mainMenu?.items ?? []).flatMap { $0.submenu?.items ?? [] }.filter { AppMenu.command(of: $0) != nil }

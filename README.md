@@ -48,11 +48,17 @@ Recipes are saved as `.geomap` files (JSON inside). Older `.json` recipes still 
 ```sh
 python3 -m unittest discover -s tests -t .
 node --test tests/js/*.test.mjs
+python3 tests/page/run.py         # the page's flows, in the real web view: needs the workspace and the Swift compiler
 ```
 
-The tests cover the parts that need no engine and no data files: recipe checking, the coordinate
+The first two cover the parts that need no engine and no data files: recipe checking, the coordinate
 conversion, contour tracing, sheet layout and the translation helpers. Drawing itself is checked by
 looking at the output.
+
+`tests/page/` holds the page's flows (starting a map, templates, undo, waiting and calling off, files,
+focus mode, preferences). Each file is run by the Mac shell (`--page-test`) in the editor page itself,
+against this checkout's server; the shell stands aside and the test plays its part. A window comes up
+for each file. `helpers.js` is put in front of every test file.
 
 ## Layout
 

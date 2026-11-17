@@ -90,6 +90,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     let window: NSWindow
     private(set) var state = PageState()
     var heard: ((String) -> Void)?                              // development: every message from the page, as sent
+    private var unheard: [String] = []                          // `--page-test`: what the page said before the script was there to hear
+    private let muted: Bool                                     // `--page-test`: hears the page, tells it nothing, does nothing
     private let web: EditorView
     private let holder = NSView()                               // the page, and the splash over it while the program starts
     private var splash: Splash?
@@ -110,9 +112,14 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     private var reloads = 0
 
     /// The window comes up at once, showing the splash; `load` then brings the editor in beneath it.
-    init(inspectable: Bool, recent: RecentFiles) {
+    /// `testing` is for `--page-test`: the page starts with nothing remembered and keeps nothing, and the
+    /// shell stands aside (see `muted`), so a test script can play the shell's part itself.
+    init(inspectable: Bool, recent: RecentFiles, testing: Bool = false) {
         self.recent = recent
-        web = EditorView(frame: NSRect(origin: .zero, size: Self.size), configuration: WKWebViewConfiguration())
+        muted = testing
+        let configuration = WKWebViewConfiguration()
+        if testing { configuration.websiteDataStore = .nonPersistent() }
+        web = EditorView(frame: NSRect(origin: .zero, size: Self.size), configuration: configuration)
         window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         super.init()
         web.configuration.userContentController.add(self, name: Self.messageName)
@@ -139,7 +146,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
-        window.setFrameAutosaveName(Self.frameName)            // remembers size and place between launches
+        if !testing { window.setFrameAutosaveName(Self.frameName) }   // remembers size and place between launches
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -189,12 +196,21 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     /// Calls one of the functions the page offers a shell (`window.geomapsEditor` in editor/static/app.js).
     private func ask(_ function: String, _ arguments: Any...) {
+        if muted { return }
         web.callAsyncJavaScript("if (window.geomapsEditor) window.geomapsEditor[name](...values)", arguments: ["name": function, "values": arguments],
                                 in: nil, in: .page, completionHandler: nil)
     }
 
     func run(_ command: EditorCommand) {
         ask("run", command.rawValue)
+    }
+
+    /// Runs a test script in the page as the body of an async function and gives what it returns, as text.
+    /// The script finds what the page has told the shell so far in `backlog`, as JSON texts.
+    func runTest(_ script: String, then done: @escaping (Result<String, Error>) -> Void) {
+        web.callAsyncJavaScript(script, arguments: ["backlog": unheard], in: nil, in: .page) { result in
+            done(result.map { $0 as? String ?? String(describing: $0) })
+        }
     }
 
     /// Clicks a control of the page by its id. For `--check`, which has no mouse.
@@ -210,6 +226,11 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         guard let text = message.body as? String, let data = text.data(using: .utf8),
               let news = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         heard?(text)
+        if muted {                                              // a test script hears the page and answers it; the shell does nothing
+            unheard.append(text)
+            web.callAsyncJavaScript("window.pageTestHeard?.(JSON.parse(text))", arguments: ["text": text], in: nil, in: .page, completionHandler: nil)
+            return
+        }
         switch news["kind"] as? String {
         case "actions":
             state.can = news["can"] as? [String: Bool] ?? [:]
@@ -325,6 +346,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url, let home else { return decisionHandler(.cancel) }
         let ours = url.scheme == "blob" || (url.scheme == home.scheme && url.host == home.host && url.port == home.port)
+        if ours && muted && action.shouldPerformDownload { return decisionHandler(.cancel) }     // a test saves nothing
         if ours { return decisionHandler(action.shouldPerformDownload ? .download : .allow) }
         if url.scheme == "http" || url.scheme == "https" { NSWorkspace.shared.open(url) }
         decisionHandler(.cancel)

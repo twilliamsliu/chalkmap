@@ -1,0 +1,145 @@
+// Focus mode: only the sheet, the pointer's ring, the county under it, and the bar that sets them.
+
+const over = (fx, fy) => {
+  const page = $("page").getBoundingClientRect();
+  $("desk").dispatchEvent(new PointerEvent("pointermove", { clientX: page.left + page.width * fx, clientY: page.top + page.height * fy, bubbles: true }));
+};
+const overSpot = (name) => {
+  const box = spot(name).getBoundingClientRect();
+  $("desk").dispatchEvent(new PointerEvent("pointermove", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true }));
+};
+const outlines = () => document.querySelectorAll(".outlines g path").length;
+const lit = () => document.querySelectorAll(".outlines path.on").length;
+const name = () => (document.querySelector(".pointer-name").hidden ? null : document.querySelector(".pointer-name").textContent);
+const shown = (selector) => getComputedStyle(document.querySelector(selector)).display !== "none";
+
+test("focus mode leaves only the sheet, and Escape brings everything back", async () => {
+  await start("density");
+  $("focus-mode").click();
+  check(!shown(".toolbar") && !shown("#inspector") && !shown(".statusbar"), "toolbar, inspector and status bar are put away");
+  check(!$("leave-focus").hidden && !$("focus-bar").hidden, "the way out and the bar show");
+  await canBe({ panel: false, focus: true, view: true });
+  press("Escape");
+  check(shown(".toolbar") && shown("#inspector") && $("leave-focus").hidden && $("focus-bar").hidden, "everything is back");
+});
+
+test("the county under the pointer lights up with its name, and the ring follows", async () => {
+  $("focus-mode").click();
+  await until(() => outlines() > 15, "the counties' outlines");
+  over(0.55, 0.5);
+  equal([lit(), name(), $("pointer").hidden], [1, "南投縣", false], "over the middle of the island");
+  over(0.12, 0.2);
+  equal([lit(), name(), $("pointer").hidden], [0, null, false], "over the sea");
+  $("desk").dispatchEvent(new PointerEvent("pointerleave", {}));
+  equal([lit(), $("pointer").hidden], [0, true], "off the desk");
+});
+
+test("nothing lights up under the legend, the north arrow or the scale bar", async () => {
+  for (const furniture of ["圖例", "指北針", "比例尺"]) {
+    overSpot(furniture);
+    equal(lit(), 0, `over ${furniture}`);
+  }
+});
+
+test("the outlines go while the map is moved and come back with the new drawing", async () => {
+  $("frame").focus();
+  press("+", $("frame"));
+  equal(outlines(), 0, "while the view is moving");
+  await drawn("the zoomed drawing");
+  await until(() => outlines() > 5, "the outlines to come back");
+  over(0.5, 0.5);
+  equal(lit(), 1, "a county lights at the new view");
+  window.geomapsEditor.run("undo");
+  await drawn();
+  await until(() => outlines() > 15, "the outlines after Undo");
+});
+
+test("a drawing called off or failed leaves the outlines of the picture still on screen", async () => {
+  const server = slowServer();
+  press("-", $("frame"));
+  await until(() => !$("busy").hidden, "the card");
+  $("busy").querySelector(".wait-cancel").click();
+  await until(() => status().startsWith("已取消"), "called off");
+  server.stop();
+  await until(() => outlines() > 15, "the outlines of the earlier picture");
+  over(0.55, 0.5);
+  equal(lit(), 1, "its counties still light");
+});
+
+test("the bar sets what follows the pointer, and how it looks, and remembers it", async () => {
+  segment($("focus-pointer"), "光圈").click();
+  await until(() => outlines() === 0, "the outlines to go");
+  over(0.55, 0.5);
+  equal([lit(), $("pointer").hidden], [0, false], "ring only");
+  segment($("focus-pointer"), "縣市").click();
+  await until(() => outlines() > 15, "the outlines again");
+  over(0.55, 0.5);
+  equal([lit(), $("pointer").hidden, $("focus-size").disabled], [1, true, true], "county only: no ring, and no size to set");
+  segment($("focus-pointer"), "關閉").click();
+  over(0.55, 0.5);
+  equal([lit(), $("pointer").hidden, $("focus-colour").disabled], [0, true, true], "nothing at all");
+  segment($("focus-pointer"), "光圈＋縣市").click();
+  equal(pressed($("pref-pointer")), "光圈＋縣市", "the settings dialog shows the same choice");
+  choose($("focus-colour"), "#0066ff", "input");
+  choose($("focus-size"), "120", "input");
+  choose($("focus-strength"), "50", "input");
+  const ring = getComputedStyle($("pointer"));
+  equal([ring.width, ring.opacity, ring.borderTopColor], ["120px", "0.5", "rgb(0, 102, 255)"], "the ring's look");
+  equal(["colour", "size", "strength"].map((key) => localStorage.getItem(`pointer.${key}`)), ["#0066ff", "120", "50"], "what is remembered");
+  check(!$("focus-reset").hidden, "there is something to put back");
+  $("focus-reset").click();
+  equal([getComputedStyle($("pointer")).width, $("focus-reset").hidden], ["56px", true], "put back");
+  over(0.9, 0.97);
+});
+
+test("Escape closes what is in front first: a title being typed, then focus mode", async () => {
+  await until(() => outlines() > 15, "the outlines");
+  spot("標題").click();
+  const box = await until(() => document.querySelector(".inline-edit"), "the box over the title");
+  press("Escape", box);
+  check(!document.querySelector(".inline-edit") && !$("leave-focus").hidden, "the box closes, focus mode stays");
+  overSpot("圖例");
+  spot("圖例").click();
+  await sleep(100);
+  check(!$("display-menu").open && localStorage.getItem("pref.panelOpen") === null, "a click on the legend does nothing in focus mode");
+  press("Escape");
+  check($("leave-focus").hidden, "then focus mode ends");
+  equal(outlines(), 0, "and the outlines go with it");
+});
+
+test("a fill-in map lights its counties but never names them", async () => {
+  choose(fieldOf(group("縣市"), "縣市名稱"), "number");
+  await drawn();
+  $("focus-mode").click();
+  await until(() => outlines() > 15, "the outlines");
+  over(0.55, 0.5);
+  equal([lit(), name()], [1, null], "lit, with no name");
+  press("Escape");
+});
+
+test("a map that shows neither borders nor fill gives no county away", async () => {
+  choose(fieldOf(group("縣市"), "底色"), "none");
+  await drawn();
+  labelled("顯示縣市界線").click();
+  await drawn();
+  $("focus-mode").click();
+  await sleep(1200);
+  over(0.55, 0.5);
+  equal([outlines(), lit(), $("pointer").hidden], [0, 0, false], "no outlines, only the ring");
+  press("Escape");
+});
+
+test("a world map has the ring and no counties", async () => {
+  $("new-recipe").click();
+  document.querySelector('[data-template="world"]').click();
+  $("start-template").click();
+  await until(() => heard.some((news) => news.kind === "unsaved"), "the question about the changed map");
+  window.geomapsEditor.proceed();
+  await drawn("the world map");
+  $("focus-mode").click();
+  await sleep(1000);
+  over(0.5, 0.5);
+  equal([outlines(), lit(), $("pointer").hidden], [0, 0, false], "ring only");
+  check(!requests.some((request) => request.path === "/api/outlines" && request.body.recipe.base === "world"), "the server is not even asked");
+  press("Escape");
+});

@@ -44,7 +44,7 @@ enum LaunchError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]]"
+        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]] [--page-test SCRIPT.js]"
         case .missing(let path): return "找不到必要的檔案：\(path)"
         }
     }
@@ -63,6 +63,7 @@ struct Launch {
     let snapshot: URL?                                          // for checking a build: save a picture of the page and quit
     let recipe: URL?                                            // with `snapshot`: a recipe to open first
     let startCard: Bool                                         // with `snapshot`: picture the start card, and draw nothing
+    var pageTest: URL? = nil                                    // development: run this script in the page, print what it returns, quit
 
     /// The help text, which lies beside the server so that every shell shows the same one.
     var help: URL { server.deletingLastPathComponent().appendingPathComponent("help.md") }
@@ -87,8 +88,10 @@ struct Launch {
         guard let server = value(after: "--server", in: arguments) else { return .failure(.usage) }
         let python = value(after: "--python", in: arguments) ?? developmentPython
         for path in [server, python] where !exists(path) { return .failure(.missing(path)) }
-        return .success(Launch(python: URL(fileURLWithPath: python), server: URL(fileURLWithPath: server),
-                               pythonOptions: isolated, environment: environment, installed: false, snapshot: snapshot, recipe: recipe, startCard: startCard))
+        var launch = Launch(python: URL(fileURLWithPath: python), server: URL(fileURLWithPath: server),
+                            pythonOptions: isolated, environment: environment, installed: false, snapshot: snapshot, recipe: recipe, startCard: startCard)
+        launch.pageTest = value(after: "--page-test", in: arguments).map { URL(fileURLWithPath: $0) }
+        return .success(launch)
     }
 
     /// macOS runs a downloaded application that was opened where it was unpacked from a read-only copy at

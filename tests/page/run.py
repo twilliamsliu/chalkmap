@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Runs the page tests: each file in this folder, in the real editor page, in the real web view.
+
+    python3 tests/page/run.py [NAME ...]        (names of test files, without ".test.js"; default all)
+
+A test file is the body of an async function, after helpers.js. The Mac shell runs it (`--page-test`)
+against this checkout's server and prints what it returns. Needs what drawing needs: the workspace
+around this repo (engine, fonts, data) and the Swift compiler. A window comes up for each file.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+SHELL_SOURCES = sorted((REPO / "shell" / "mac").glob("*.swift"))
+MARK = "page-test: "
+FILE_PATIENCE_SECONDS = 240
+
+
+def shell(folder: Path) -> Path:
+    """The development shell, compiled from this checkout."""
+    program = folder / "GeoMapsShell-test"
+    subprocess.run(["swiftc", "-swift-version", "5", "-O", "-target", "arm64-apple-macos13.0",
+                    *(str(source) for source in SHELL_SOURCES), "-o", str(program)], check=True)
+    return program
+
+
+def run_file(program: Path, file: Path, folder: Path) -> list:
+    """The results of one test file: [{"name", "ok", "why"?}]. A file that could not be run is one failed result."""
+    script = folder / f"{file.stem}.js"
+    script.write_text((HERE / "helpers.js").read_text(encoding="utf-8") + "\n" + file.read_text(encoding="utf-8")
+                      + "\nreturn await runTests();\n", encoding="utf-8")
+    try:
+        done = subprocess.run([str(program), "--server", str(REPO / "editor" / "server.py"), "--page-test", str(script)],
+                              capture_output=True, text=True, timeout=FILE_PATIENCE_SECONDS)
+    except subprocess.TimeoutExpired:
+        return [{"name": "(the whole file)", "ok": False, "why": f"not finished after {FILE_PATIENCE_SECONDS} seconds"}]
+    said = next((line[len(MARK):] for line in done.stdout.splitlines() if line.startswith(MARK)), None)
+    try:
+        results = json.loads(said) if said else None
+    except json.JSONDecodeError:
+        results = None
+    if not isinstance(results, list):
+        return [{"name": "(the whole file)", "ok": False, "why": said or (done.stdout + done.stderr)[-800:] or "the shell said nothing"}]
+    return results
+
+
+def main() -> int:
+    wanted = sys.argv[1:]
+    files = sorted(file for file in HERE.glob("*.test.js") if not wanted or file.name.removesuffix(".test.js") in wanted)
+    if not files:
+        print("no such test file")
+        return 2
+    failed = total = 0
+    with tempfile.TemporaryDirectory(prefix="geomaps-page-test-") as temporary:
+        folder = Path(temporary)
+        program = shell(folder)
+        for file in files:
+            print(file.name)
+            for result in run_file(program, file, folder):
+                total += 1
+                failed += not result["ok"]
+                print(f"  {'ok  ' if result['ok'] else 'FAIL'} {result['name']}")
+                if not result["ok"]:
+                    print("       " + str(result.get("why", "")).replace("\n", "\n       "))
+    print(f"\n{total - failed} passed, {failed} failed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
