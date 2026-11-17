@@ -113,8 +113,17 @@ struct Launch {
     ///
     /// Done here and not by running `xattr`: started from an application opened in the Finder, that
     /// program was seen to stall for minutes, with the window waiting behind it.
+    private static let mark = "com.apple.quarantine"
+    /// How long starting waits for `trustOwnFiles`. The system has been seen to hold one of these calls for
+    /// minutes (an application just moved into place, still being scanned): the program starts without it then.
+    static let trustPatience = 6.0
+
+    /// Whether the application carries the "downloaded" mark: only then is there anything for `trustOwnFiles` to do.
+    static func isMarkedDownloaded(_ bundle: URL) -> Bool {
+        getxattr(bundle.path, mark, nil, 0, 0, XATTR_NOFOLLOW) >= 0
+    }
+
     static func trustOwnFiles(bundle: URL) {
-        let mark = "com.apple.quarantine"
         removexattr(bundle.path, mark, XATTR_NOFOLLOW)
         guard let inside = FileManager.default.enumerator(at: bundle, includingPropertiesForKeys: nil) else { return }
         for case let file as URL in inside { removexattr(file.path, mark, XATTR_NOFOLLOW) }

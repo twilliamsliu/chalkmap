@@ -32,20 +32,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if launch.installed && Launch.runsFromTemporaryCopy(Bundle.main.bundleURL) { return giveUp(Text.moveFirst, Text.moveFirstDetail) }
             let editor = EditorWindow(inspectable: !launch.installed, recent: recent)
             self.editor = editor
-            guard launch.installed else {
+            // The "downloaded" mark is cleared from the application's own files first, when it has one.
+            let bundle = Bundle.main.bundleURL
+            guard launch.installed, Launch.isMarkedDownloaded(bundle) else {
                 editor.say(Text.startingEngine)
                 return startServer(launch)
             }
             editor.say(Text.checkingFiles)
-            // Off the main thread: it touches every file in the application, and the splash must keep moving meanwhile.
-            let bundle = Bundle.main.bundleURL
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                Launch.trustOwnFiles(bundle: bundle)
-                DispatchQueue.main.async { [weak self] in
-                    self?.editor?.say(Text.startingEngine)
-                    self?.startServer(launch)
-                }
+            var begun = false                                   // touched on the main thread only
+            let begin = { [weak self] in
+                guard !begun else { return }
+                begun = true
+                self?.editor?.say(Text.startingEngine)
+                self?.startServer(launch)
             }
+            // Off the main thread: it touches every file in the application, and the splash must keep moving meanwhile.
+            DispatchQueue.global(qos: .userInitiated).async {
+                Launch.trustOwnFiles(bundle: bundle)
+                DispatchQueue.main.async(execute: begin)
+            }
+            // Not waited for without end: the worst of starting unfinished is the system asking once more about a file.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Launch.trustPatience, execute: begin)
         }
     }
 
