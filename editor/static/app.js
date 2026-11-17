@@ -890,7 +890,7 @@ async function start() {
     showStatus(`連不上出圖伺服器，無法啟動：${error.message}`);
     return;
   }
-  $("version").textContent = `．版本 ${options.version}`;
+  $("version").textContent = `Version ${options.version}`;
   bindHost();
   bindView();
   bindFiles();
