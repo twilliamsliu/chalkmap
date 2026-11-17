@@ -94,6 +94,21 @@ export function select(options, value, onChange) {
   return node;
 }
 
+// A colour to pick, with a word beside it and a way back to the usual one.
+function colourField(label, value, usual, onChange) {
+  const picker = el("input", { type: "color", value, "aria-label": label, onchange: () => onChange(picker.value) });
+  const back = el("button", { type: "button", class: "small", text: "回到黑色", onclick: () => onChange(usual) });
+  back.hidden = value === usual;
+  return el("div", { class: "field" }, [el("span", { class: "field-label", text: label }), el("div", { class: "colour-row colour-pick" }, [picker, back])]);
+}
+
+// A line's width in points, from a few named ones. A width from a file that is none of them is listed as it is, so it is not lost.
+function widthField(label, value, widths, onChange) {
+  const known = widths.some(([width]) => width === value);
+  const choices = known ? widths : [...widths, [value, `${value} 點（檔案裡的設定）`]];
+  return field(label, select(choices.map(([width, name]) => [String(width), name]), value, (v) => onChange(Number(v))));
+}
+
 function text(value, onChange, props = {}) {
   const node = el("input", { type: "text", maxlength: 200, ...props, onchange: () => onChange(node.value) });
   node.value = value;
@@ -193,14 +208,21 @@ function countiesGroup(recipe, options, set) {
   const palettes = Object.entries(options.palettes).map(([name, colours]) => el("button", {
     type: "button", class: "palette", "aria-pressed": String(!grey && layer.palette === name), onclick: () => set({ "counties.palette": name }),
   }, [el("span", { text: name }), ramp(colours)]));
-  // Picked for the first time on a map, "自訂" starts from the colours used last, or else from the palette in use.
-  palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom),
-    onclick: () => { if (!custom) applyCustom(lastPalette(browserStore(), options.densityLabels.length) ?? options.palettes[layer.palette] ?? layer.custom); } },
+  // A map that has colours of its own goes back to them. One that never had any starts from the colours
+  // used last on this computer, or else from the palette in use.
+  const untouched = layer.custom.join() === options.default.counties.custom.join();
+  const pickCustom = () => {
+    if (custom) return;
+    if (!untouched) return set({ "counties.palette": options.customPalette });
+    applyCustom(lastPalette(browserStore(), options.densityLabels.length) ?? options.palettes[layer.palette] ?? layer.custom);
+  };
+  palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom), onclick: pickCustom },
   [el("span", { text: options.customPalette }), ramp(layer.custom)]));
   const body = [
     editorOf("legend", field("底色", select([["density", "人口密度分級"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
     field("縣市名稱", select([["name", "顯示名稱"], ["number", "顯示編號"], ["none", "不顯示"]], layer.labels, (v) => set({ "counties.labels": v }))),
     check("顯示縣市界線", layer.borders, (v) => set({ "counties.borders": v })),
+    ...(layer.borders ? [widthField("界線粗細", layer.borderWidth, COUNTY_WIDTHS, (v) => set({ "counties.borderWidth": v }))] : []),
   ];
   // Grey is a palette like the others, except its two ends are the user's: light to dark, as percent black.
   const greys = grey || layer.palette === options.greyPalette;
@@ -290,6 +312,7 @@ function worldLayerGroup(recipe, options, set) {
     editorOf("legend", field("底色", select([["continent", "依洲別上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "world.fill": v })))),
     field("國名", select([["zh", "中文"], ["en", "英文"], ["none", "不顯示"]], layer.labels, (v) => set({ "world.labels": v }))),
     check("顯示國界", layer.borders, (v) => set({ "world.borders": v })),
+    ...(layer.borders ? [widthField("國界粗細", layer.borderWidth, WORLD_WIDTHS, (v) => set({ "world.borderWidth": v }))] : []),
     el("div", { class: "field" }, [el("span", { class: "field-label", text: `塗深的國家（考題用，${inView.length} 個可選）` }),
       el("div", { class: "chips chips-scroll" }, chips(inView.map((c) => c.zh).filter(Boolean), marked,
         (names) => set({ "world.highlight": names.map((n) => byName.get(n)) }), "chip-mark"))]),
@@ -306,8 +329,51 @@ function styleGroup(recipe, options, set) {
   ]);
 }
 
+const COUNTY_WIDTHS = [[0.3, "細"], [0.6, "標準"], [1, "粗"], [1.5, "特粗"]];
+const WORLD_WIDTHS = [[0.2, "細"], [0.4, "標準"], [0.8, "粗"], [1.2, "特粗"]];
+const SIZES = [["small", "小"], ["medium", "中"], ["large", "大"]];
+const ARROW_STYLES = [["classic", "經典"], ["compass", "羅盤"], ["triangle", "三角"], ["star", "星形"]];
+const BAR_STYLES = [["alternating", "黑白交替"], ["stepped", "階梯"], ["line", "單線"]];
+const BAR_UNITS = [["auto", "自動"], ["kilometers", "公里"], ["meters", "公尺"], ["miles", "英里"]];
+const BAR_DIVISIONS = [["0", "自動"], ["2", "2 段"], ["3", "3 段"], ["4", "4 段"], ["5", "5 段"]];
+const USUAL_COLOUR = "#222222";
 const LEGEND_POSITIONS = [["bottom-left", "左下"], ["bottom-right", "右下"], ["top-left", "左上"], ["top-right", "右上"]];
 const LEGEND_LAYOUTS = [["vertical", "直排"], ["horizontal", "橫排"]];
+
+// What a group about something on the sheet says when that thing is switched off, or the map is black and white.
+function furnitureNotes(recipe, key, name) {
+  const notes = [];
+  if (!recipe.show[key]) notes.push(`目前沒有顯示${name}。要顯示，到工具列的「顯示」打開。`);
+  if (recipe.colour === "grey") notes.push("黑白模式下一律用黑色，換回彩色後才會用這裡選的顏色。");
+  return notes.map((note) => el("p", { class: "group-note", text: note }));
+}
+
+function northArrowGroup(recipe, set) {
+  const arrow = recipe.northArrow;
+  const corner = Object.fromEntries(LEGEND_POSITIONS)[arrow.position];
+  return editorOf("northArrow", group("指北針", recipe.show.northArrow ? `${corner}．${Object.fromEntries(ARROW_STYLES)[arrow.style]}` : "不顯示", [
+    field("位置", select(LEGEND_POSITIONS, arrow.position, (v) => set({ "northArrow.position": v }))),
+    field("樣式", select(ARROW_STYLES, arrow.style, (v) => set({ "northArrow.style": v }))),
+    field("大小", select(SIZES, arrow.size, (v) => set({ "northArrow.size": v }))),
+    colourField("顏色", arrow.colour, USUAL_COLOUR, (v) => set({ "northArrow.colour": v })),
+    ...furnitureNotes(recipe, "northArrow", "指北針"),
+  ]));
+}
+
+function scaleBarGroup(recipe, set) {
+  const bar = recipe.scaleBar;
+  const corner = Object.fromEntries(LEGEND_POSITIONS)[bar.position];
+  return editorOf("scaleBar", group("比例尺", recipe.show.scaleBar ? `${corner}．${Object.fromEntries(BAR_STYLES)[bar.style]}` : "不顯示", [
+    field("位置", select(LEGEND_POSITIONS, bar.position, (v) => set({ "scaleBar.position": v }))),
+    field("樣式", select(BAR_STYLES, bar.style, (v) => set({ "scaleBar.style": v }))),
+    field("長度", select(SIZES, bar.size, (v) => set({ "scaleBar.size": v }))),
+    field("單位", select(BAR_UNITS, bar.units, (v) => set({ "scaleBar.units": v }))),
+    field("分段", select(BAR_DIVISIONS, bar.divisions, (v) => set({ "scaleBar.divisions": Number(v) }))),
+    colourField("顏色", bar.colour, USUAL_COLOUR, (v) => set({ "scaleBar.colour": v })),
+    el("p", { class: "group-note", text: "位置和圖例、插圖框撞在一起時，會自動排到旁邊或換到有空位的角落。" }),
+    ...furnitureNotes(recipe, "scaleBar", "比例尺"),
+  ]));
+}
 
 function legendGroup(recipe, set) {
   const place = Object.fromEntries(LEGEND_POSITIONS)[recipe.legend.position];
@@ -347,7 +413,7 @@ export function buildControls(form, recipe, options, meta, set) {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
     layers: world ? [worldLayerGroup(recipe, options, set)]
       : [countiesGroup(recipe, options, set), contoursGroup(recipe, options, meta, set), riversGroup(recipe, meta, set)],
-    text: [styleGroup(recipe, options, set), legendGroup(recipe, set)],
+    text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
     page: [pageGroup(recipe, options, set)],
   };
   form.replaceChildren(...TABS.map(([key, label]) =>

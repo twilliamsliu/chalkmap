@@ -6,6 +6,7 @@ export const OFFERED = {
   theme: ["system", "light", "dark"],
   panelSide: ["right", "left"],
   panelOpen: [true, false],
+  pointer: ["both", "ring", "county", "none"],
   textSize: ["normal", "small", "large", "xlarge", "xxlarge", "huge"],
 };
 export const DEFAULTS = Object.freeze(Object.fromEntries(Object.entries(OFFERED).map(([key, values]) => [key, values[0]])));

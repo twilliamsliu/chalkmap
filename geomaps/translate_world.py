@@ -131,7 +131,7 @@ def build(recipe: dict, out: Path, dpi: int) -> Job:
         job.commands += cmd("layer.color", {"layer": COUNTRIES, "color": WHITE + "ff"})
     else:
         job.commands += cmd("layer.color", {"layer": COUNTRIES, "color": PLAIN[recipe["colour"]] + "ff"})
-    job.commands += cmd("layer.outline", {"layer": COUNTRIES, "color": colours["ink"] + ("ff" if layer["borders"] else "00"), "width": 0.4})
+    job.commands += cmd("layer.outline", {"layer": COUNTRIES, "color": colours["ink"] + ("ff" if layer["borders"] else "00"), "width": layer["borderWidth"]})
     if layer["highlight"]:
         job.commands += gp("exportFeatures", input=COUNTRIES, where=f"ISO IN ({sql_list(layer['highlight'])})", output=HIGHLIGHT)
         job.commands += cmd("layer.color", {"layer": HIGHLIGHT, "color": colours["highlight"] + "ff"})

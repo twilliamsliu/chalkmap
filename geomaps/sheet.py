@@ -20,6 +20,16 @@ LEGEND_ROW, LEGEND_PAD, LEGEND_W, SWATCH_W = 5.5, 2.5, 52.0, 8.0
 LEGEND_INSET, LEGEND_MARK_GAP, LEGEND_ITEM_GAP = 4.0, 3.0, 5.0     # from the frame's edge; mark to label; one entry to the next
 LEGEND_SIZE, LEGEND_TITLE_SIZE = 8, 8.5       # points
 LEGEND_POSITIONS = ("bottom-left", "bottom-right", "top-left", "top-right")
+CORNERS = LEGEND_POSITIONS                    # where the north arrow and the scale bar can go, too
+CORNER_INSET, STACK_GAP = 4.0, 3.0            # from the frame's edge; between two things in one corner
+SIZES = ("small", "medium", "large")
+ARROW_SIZES = {"small": (7.0, 10.0), "medium": (9.0, 13.0), "large": (12.0, 17.0)}       # width and height, millimetres
+ARROW_STYLES = ("classic", "compass", "triangle", "star")
+BAR_SIZES = {"small": (40.0, 10.0), "medium": (56.0, 10.0), "large": (76.0, 10.0)}
+BAR_STYLES = ("alternating", "stepped", "line")
+BAR_UNITS = ("auto", "kilometers", "meters", "miles")
+BAR_DIVISIONS = (0, 2, 3, 4, 5)               # 0 leaves it to the engine
+FURNITURE_COLOUR = "#222222"                  # the engine's own: a recipe with this colour asks for nothing special
 LEGEND_LAYOUTS = ("vertical", "horizontal")
 INSET_GAP = 4.0
 FIT_MARGIN = 1.08                             # the area fills this much less than the whole frame
@@ -112,6 +122,43 @@ def fit_beside_insets(bounds: list, frame: Rect, has_insets: bool) -> View:
     return View([round(view.center[0] + shift, 6), view.center[1]], view.scale)
 
 
+def overlap(a: Rect, b: Rect) -> bool:
+    return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+
+
+def inside(rect: Rect, frame: Rect) -> bool:
+    return rect.x >= frame.x and rect.y >= frame.y and rect.x + rect.w <= frame.x + frame.w and rect.y + rect.h <= frame.y + frame.h
+
+
+def in_corner(frame: Rect, corner: str, width: float, height: float, taken: list) -> Rect | None:
+    """A box of that size in a corner of the frame, moved along the frame's side past whatever of `taken`
+    is already there (down from a top corner, up from a bottom one). None when it cannot be kept inside the frame."""
+    x = frame.x + frame.w - CORNER_INSET - width if corner.endswith("right") else frame.x + CORNER_INSET
+    top = corner.startswith("top")
+    y = frame.y + CORNER_INSET if top else frame.y + frame.h - CORNER_INSET - height
+    for _ in range(len(taken) + 1):
+        rect = Rect(x, y, width, height)
+        hit = next((other for other in taken if overlap(rect, other)), None)
+        if hit is None:
+            return rect if inside(rect, frame) else None
+        y = hit.y + hit.h + STACK_GAP if top else hit.y - STACK_GAP - height
+    return None
+
+
+def place(frame: Rect, corner: str, width: float, height: float, taken: list) -> Rect:
+    """Where a box of that size goes: the corner asked for, else the nearest corner with room (the other
+    one on the same side of the map first), clear of `taken`. With no room anywhere it goes to the corner
+    asked for all the same: over something is better than not drawn. Never wider or taller than the frame allows."""
+    width, height = min(width, frame.w - 2 * CORNER_INSET), min(height, frame.h - 2 * CORNER_INSET)
+    side, other = corner.split("-")[1], {"left": "right", "right": "left"}
+    level, turned = corner.split("-")[0], {"top": "bottom", "bottom": "top"}
+    for choice in (corner, f"{level}-{other[side]}", f"{turned[level]}-{side}", f"{turned[level]}-{other[side]}"):
+        rect = in_corner(frame, choice, width, height, taken)
+        if rect:
+            return rect
+    return in_corner(frame, corner, width, height, []) or Rect(frame.x, frame.y, width, height)
+
+
 def legend_item_width(row: tuple) -> float:
     """The millimetres one legend entry takes when entries sit side by side: its mark, a gap, its label."""
     return SWATCH_W + LEGEND_MARK_GAP + text_width(row[-1], LEGEND_SIZE) + 1.0       # a little air: the width is an estimate
@@ -167,10 +214,10 @@ class Sheet:
                                                "center": view.center, "scale": view.scale})
         return element
 
-    def furniture(self, kind: str, frame: int, rect: Rect) -> int:
-        """A north arrow or scale bar tied to a map frame."""
+    def furniture(self, kind: str, frame: int, rect: Rect, **look) -> int:
+        """A north arrow or scale bar tied to a map frame. `look` is what the engine takes for that kind (style, colours...)."""
         return self._add("layout.addElement", {"kind": kind, "frame": frame,
-                                               "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
+                                               "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h, **look})
 
     def legend(self, frame: Rect, title: str, rows: list, ink: str, position: str = "bottom-left",
                layout: str = "vertical", keep_right: float = 0.0) -> Rect | None:

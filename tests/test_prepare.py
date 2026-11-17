@@ -60,6 +60,23 @@ class CachePathTest(unittest.TestCase):
         with mock.patch.object(catalog, "VERSION", "9.9.9"):
             self.assertNotEqual(before, prepare._path("k", [self.source], "a"))
 
+    def test_two_threads_writing_the_same_file_do_not_take_each_others_draft(self):
+        import threading
+        target = prepare._path("k", [self.source], "a")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        drafts, together = [], threading.Barrier(2)       # both alive at once: a finished thread's number can be given out again
+
+        def work() -> None:
+            drafts.append(prepare._draft(target))
+            together.wait(timeout=5)
+
+        workers = [threading.Thread(target=work) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join()
+        self.assertEqual(len(set(drafts)), 2)
+
     def test_writing_leaves_no_draft_behind(self):
         target = prepare._path("k", [self.source], "a")
         prepare._write(target, {"type": "FeatureCollection", "features": []})

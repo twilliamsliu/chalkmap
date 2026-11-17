@@ -306,6 +306,17 @@ select {
   box-shadow: 0 0 0 6px oklch(72% 0.19 45 / 0.14); will-change: transform;
 }
 .pointer[hidden] { display: none; }
+.outlines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.outlines path { fill: none; stroke: none; vector-effect: non-scaling-stroke; }
+.outlines path.on { fill: oklch(72% 0.19 45 / 0.2); stroke: oklch(62% 0.22 35); stroke-width: 3px; stroke-linejoin: round; }
+.pointer-name {
+  position: absolute; left: 0; top: 0; z-index: 3; padding: 0.2em 0.7em; pointer-events: none; white-space: nowrap;
+  font-size: 1.05rem; font-weight: 650; color: #fff; background: oklch(30% 0.02 250 / 0.92); border-radius: 6px;
+}
+.pointer-name[hidden] { display: none; }
+.colour-row { gap: var(--space-2); }
+.colour-row .small { cursor: pointer; padding: 0.2em 0.6em; font-size: var(--text-xs); color: var(--soft-text); background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-small); }
+.colour-row .small[hidden] { display: none; }
 .tool.focus-mode { display: inline-flex; align-items: center; gap: 0.4em; margin-left: var(--space-2); padding: 0.38em 0.95em; font-size: var(--text-sm); font-weight: 600; color: var(--accent-text); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; }
 .tool.focus-mode:hover:not(:disabled) { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .tool.focus-mode svg { width: 0.95em; height: 0.95em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

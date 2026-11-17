@@ -55,7 +55,10 @@ class SheetElementsTest(unittest.TestCase):
                 "sources": True, "graticule": False, **changes.pop("show", {})}
         recipe = {"base": "taiwan", "page": {"width": 210, "height": 297}, "show": show, "title": "標題", "subtitle": "副標題",
                   "font": "Noto Sans TC", "view": None, "counties": {"fill": "plain"}, "contours": {"show": False},
-                  "rivers": {"show": False}, "legend": {"position": "bottom-left", "layout": "vertical"}, **changes}
+                  "rivers": {"show": False}, "legend": {"position": "bottom-left", "layout": "vertical"}, "colour": "colour",
+                  "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": sheet.FURNITURE_COLOUR},
+                  "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0,
+                               "colour": sheet.FURNITURE_COLOUR}, **changes}
         job = translate.Job()
         translate.compose(recipe, job, translate.COLOURS["colour"], self.FRAME, sheet.View([121.0, 23.7], 2000000),
                           translate.Legend("圖例", list(legend_rows)), Path("out.png"), 80, list(insets))
@@ -113,21 +116,67 @@ class SheetElementsTest(unittest.TestCase):
                 box = sheet.Rect(*(found["legend"][k] for k in "xywh"))
                 for key in ("northArrow", "scaleBar"):
                     other = sheet.Rect(*(found[key][k] for k in "xywh"))
-                    self.assertFalse(translate.overlap(box, other), (position, layout, key))
+                    self.assertFalse(sheet.overlap(box, other), (position, layout, key))
 
     def test_furniture_stays_on_the_map_however_large_the_legend(self):
         rows = [("swatch", "#ffffff", f"第 {n} 級") for n in range(60)]      # taller than the frame
         for position in sheet.LEGEND_POSITIONS:
             found = {key: places[0] for key, places in self._elements(legend_rows=rows, legend={"position": position, "layout": "vertical"}).items()}
             for key in ("northArrow", "scaleBar"):
-                self.assertTrue(translate.inside(sheet.Rect(*(found[key][k] for k in "xywh")), self.FRAME), (position, key))
+                self.assertTrue(sheet.inside(sheet.Rect(*(found[key][k] for k in "xywh")), self.FRAME), (position, key))
             self.assertGreaterEqual(found["legend"]["y"], self.FRAME.y)
+
+    def test_wherever_the_three_are_put_nothing_overlaps_and_all_stay_on_the_map(self):
+        rows = [("swatch", "#ffffff", f"第 {n} 級") for n in range(5)]
+        insets = [("金門", [118.3, 24.4], 500000), ("馬祖", [119.9, 26.2], 500000)]
+        base = {"style": "classic", "colour": sheet.FURNITURE_COLOUR}
+        bar = {"style": "alternating", "units": "auto", "divisions": 0, "colour": sheet.FURNITURE_COLOUR}
+        for with_insets in ([], insets):
+            for legend_at in sheet.CORNERS:
+                for arrow_at in sheet.CORNERS:
+                    for bar_at in sheet.CORNERS:
+                        for size in sheet.SIZES:
+                            found = self._elements(legend_rows=rows, insets=with_insets,
+                                                   legend={"position": legend_at, "layout": "vertical"},
+                                                   northArrow={**base, "position": arrow_at, "size": size},
+                                                   scaleBar={**bar, "position": bar_at, "size": size})
+                            boxes = [(key, sheet.Rect(*(e[k] for k in "xywh"))) for key, places in found.items()
+                                     if key in ("legend", "northArrow", "scaleBar", "insets") for e in places]
+                            case = (bool(with_insets), legend_at, arrow_at, bar_at, size)
+                            for at, (key, rect) in enumerate(boxes):
+                                self.assertTrue(sheet.inside(rect, self.FRAME), (case, key))
+                                for other_key, other in boxes[at + 1:]:
+                                    self.assertFalse(sheet.overlap(rect, other), (case, key, other_key))
+
+    def test_on_a_small_sheet_the_scale_bar_is_never_wider_than_the_map(self):
+        frame = sheet.Rect(12, 12, 50, 60)
+        spot = sheet.place(frame, "bottom-right", *sheet.BAR_SIZES["large"], [])
+        self.assertTrue(sheet.inside(spot, frame))
+
+    def test_with_no_room_left_it_is_still_drawn_in_its_corner(self):
+        frame = sheet.Rect(0, 0, 100, 100)
+        spot = sheet.place(frame, "top-left", 20, 20, [sheet.Rect(0, 0, 100, 100)])
+        self.assertEqual((spot.x, spot.y), (sheet.CORNER_INSET, sheet.CORNER_INSET))
+
+    def test_only_what_differs_from_the_engines_own_look_is_said(self):
+        recipe = {"colour": "colour",
+                  "northArrow": {"position": "top-right", "style": "star", "size": "large", "colour": "#aa0000"},
+                  "scaleBar": {"position": "bottom-left", "style": "line", "size": "small", "units": "kilometers", "divisions": 4,
+                               "colour": sheet.FURNITURE_COLOUR}}
+        self.assertEqual(translate.furniture_look(recipe, "northArrow"), {"style": "star", "fill": "#aa0000ff", "outline": "#aa0000"})
+        self.assertEqual(translate.furniture_look(recipe, "scaleBar"), {"style": "line", "units": "kilometers", "divisions": 4})
+
+    def test_a_black_and_white_map_keeps_its_furniture_black(self):
+        recipe = {"colour": "grey", "northArrow": {"style": "classic", "colour": "#ffee00"},
+                  "scaleBar": {"style": "alternating", "units": "auto", "divisions": 0, "colour": "#ffee00"}}
+        self.assertEqual(translate.furniture_look(recipe, "northArrow"), {"style": "classic"})
+        self.assertEqual(translate.furniture_look(recipe, "scaleBar"), {"style": "alternating"})
 
     def test_a_legend_on_the_right_stays_clear_of_the_inset_maps(self):
         found = self._elements(legend={"position": "top-right", "layout": "vertical"}, insets=[("金門", [118.3, 24.4], 500000)])
         box = sheet.Rect(*(found["legend"][0][k] for k in "xywh"))
         for inset in found["insets"]:
-            self.assertFalse(translate.overlap(box, sheet.Rect(*(inset[k] for k in "xywh"))))
+            self.assertFalse(sheet.overlap(box, sheet.Rect(*(inset[k] for k in "xywh"))))
 
 
 class SourcesTest(unittest.TestCase):

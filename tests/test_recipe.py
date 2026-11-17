@@ -153,12 +153,42 @@ class CustomPaletteTest(unittest.TestCase):
         self.assertEqual(r["counties"]["palette"], catalog.CUSTOM_PALETTE)
         self.assertEqual(r["counties"]["custom"], [c.lower() for c in self.COLOURS])
 
+    def test_bad_colours_do_not_stop_a_map_that_uses_another_palette(self):
+        r = recipe.normalize({"counties": {"palette": "藍", "custom": ["#ffffff"]}}, CAT)
+        self.assertEqual(r["counties"]["custom"], catalog.PALETTES["橘紅"])
+
     def test_anything_but_five_plain_colours_is_refused(self):
         bad = [self.COLOURS[:4], [*self.COLOURS, "#123456"], [*self.COLOURS[:4], "red"], [*self.COLOURS[:4], "#12345"],
                [*self.COLOURS[:4], "#123456ff"], [*self.COLOURS[:4], '#12345"'], [*self.COLOURS[:4], 5], "#ffffff", None]
         for custom in bad:
             with self.assertRaises(recipe.RecipeError, msg=repr(custom)):
-                recipe.normalize({"counties": {"custom": custom}}, CAT)
+                recipe.normalize({"counties": {"palette": catalog.CUSTOM_PALETTE, "custom": custom}}, CAT)
+
+
+class FurnitureTest(unittest.TestCase):
+    def test_an_older_recipe_gets_the_arrow_bar_and_borders_as_they_were(self):
+        r = recipe.normalize({}, CAT)
+        self.assertEqual((r["northArrow"]["position"], r["northArrow"]["style"], r["northArrow"]["size"]), ("top-right", "classic", "medium"))
+        self.assertEqual((r["scaleBar"]["position"], r["scaleBar"]["units"], r["scaleBar"]["divisions"]), ("bottom-right", "auto", 0))
+        self.assertEqual((r["counties"]["borderWidth"], r["world"]["borderWidth"]), (0.6, 0.4))
+
+    def test_choices_are_kept(self):
+        given = {"northArrow": {"position": "bottom-left", "style": "star", "size": "large", "colour": "#AA0000"},
+                 "scaleBar": {"position": "top-left", "style": "line", "size": "small", "units": "miles", "divisions": 5, "colour": "#004488"},
+                 "counties": {"borderWidth": 1.5}}
+        r = recipe.normalize(given, CAT)
+        self.assertEqual(r["northArrow"], {**given["northArrow"], "colour": "#aa0000"})
+        self.assertEqual(r["scaleBar"], given["scaleBar"])
+        self.assertEqual(r["counties"]["borderWidth"], 1.5)
+
+    def test_what_is_not_offered_is_refused(self):
+        bad = [{"northArrow": {"style": "rocket"}}, {"northArrow": {"size": "huge"}}, {"northArrow": {"colour": "red"}},
+               {"northArrow": {"position": "middle"}}, {"scaleBar": {"units": "furlongs"}}, {"scaleBar": {"divisions": 99}},
+               {"scaleBar": {"divisions": True}}, {"scaleBar": {"colour": ["#000000"]}}, {"counties": {"borderWidth": 0}},
+               {"counties": {"borderWidth": 50}}, {"counties": {"borderWidth": "thick"}}, {"world": {"borderWidth": -1}}]
+        for given in bad:
+            with self.assertRaises(recipe.RecipeError, msg=repr(given)):
+                recipe.normalize(given, CAT)
 
 
 if __name__ == "__main__":

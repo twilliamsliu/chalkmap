@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from geomaps import catalog, contours, recipe, render, templates          # noqa: E402
+from geomaps import catalog, contours, outlines, prepare, recipe, render, templates, translate          # noqa: E402
 from geomaps import engine                                     # noqa: E402
 from geomaps.engine import Cancelled, EngineError              # noqa: E402
 
@@ -49,6 +49,7 @@ THUMBNAILS = "/api/thumbnail/"
 EXPORTS = {"png": "image/png", "pdf": "application/pdf"}
 MAX_BODY = 256 * 1024                          # a recipe is a few kilobytes
 ENGINE = threading.Lock()                      # one drawing at a time: the cache files are shared
+OUTLINES = threading.Lock()                    # one request at a time prepares an area's outlines
 ENGINE_POLL_SECONDS = 0.2                      # how often a drawing waiting its turn checks whether it was called off
 STAGE_WAITING, STAGE_STARTING = "等前一張圖畫完", "準備中"
 MAX_JOB_NAME = 64
@@ -194,6 +195,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/cancel":
             return self._cancel()
+        if path == "/api/outlines":
+            return self._outlines()
         if path not in ("/api/render", "/api/export"):
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         watch = None
@@ -241,6 +244,27 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             engine.WATCH.reset(token)
             ENGINE.release()
+
+    def _outlines(self) -> None:
+        """Where each county of a map of Taiwan lies on its sheet, for the page's pointer. A world map has none."""
+        try:
+            cat = catalog.load()
+            given = recipe.normalize(self._body().get("recipe"), cat, world_codes())
+            if given["base"] != "taiwan":
+                return self._json(HTTPStatus.OK, {"counties": []})
+            area = given["area"]
+            with OUTLINES:                     # the thinned-out rings are made once for an area, and kept
+                file = prepare.county_outlines(prepare.area(cat, area["counties"], [*area["regions"], *area["insets"]]))
+            frame, view = translate.taiwan_view(given, cat)
+            rings = json.loads(file.read_text(encoding="utf-8"))["counties"]
+            return self._json(HTTPStatus.OK, {"counties": outlines.on_page(rings, view, frame)})
+        except recipe.RecipeError as error:
+            return self._json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(error)})
+        except (ValueError, json.JSONDecodeError) as error:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
+        except Exception:
+            log.exception("outlines failed")
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "找不到縣市的範圍"})
 
     def _cancel(self) -> None:
         """Calls a drawing off, by the name the page gave it. One already answered is not an error."""

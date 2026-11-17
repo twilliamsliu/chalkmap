@@ -8,9 +8,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 from pathlib import Path
 
-from . import catalog, contours, graticule, labels
+from . import catalog, contours, graticule, labels, outlines
 from .engine import cmd, gp, run, stage
 
 CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
@@ -49,7 +50,8 @@ def _own(path: Path) -> Path:
 
 def _draft(path: Path) -> Path:
     """Where a file is written before it takes its real name, so a half-written one is never reused."""
-    draft = path.with_name(f"draft_{path.name}")
+    # Named for this thread too: two requests preparing the same file must not take each other's draft away.
+    draft = path.with_name(f"draft_{os.getpid()}_{threading.get_ident()}_{path.name}")
     draft.unlink(missing_ok=True)             # the engine refuses to export over a file
     return draft
 
@@ -95,6 +97,14 @@ def name_points(source: Path, features: list, fields: tuple, visible: tuple, *se
     if not path.exists():
         placed = features if centre is None else labels.recentre(features, centre)   # a world map centred off Greenwich
         _write(path, labels.label_points(placed, tuple(rect), fields, gap))
+    return path
+
+
+def county_outlines(area_file: Path) -> Path:
+    """The area's counties as thinned-out rings, for the page to tell which one the pointer is over (see `outlines`)."""
+    path = _path("outlines", [catalog.COUNTIES_FILE], area_file.name, outlines.TOLERANCE, outlines.VERSION)
+    if not path.exists():
+        _write(path, {"counties": outlines.simplified(features_of(area_file))})
     return path
 
 

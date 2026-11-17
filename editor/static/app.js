@@ -8,6 +8,7 @@ import { emptyHistory, remember, stepBack, stepForward } from "./history.js";
 import { newJob, cancelJob, waiting } from "./wait.js";
 import { editInPlace, placeInPlace } from "./inline.js";
 import { keepPicture, pictureOf, forgetOthers } from "./thumbs.js";
+import { createPointer } from "./pointer.js";
 
 const RENDER_DELAY_MS = 250;
 const VIEW_SETTLE_MS = 450;
@@ -35,11 +36,14 @@ const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame
   openFromGallery: $("open-from-gallery"), openFromWork: $("open-from-work"), scale: $("scale"), exportMenu: $("export-menu"),
   exportNote: $("export-note"), displayMenu: $("display-menu"), display: $("display-list"), rail: $("rail"),
   settings: $("settings"), prefTheme: $("pref-theme"), prefSide: $("pref-side"), togglePanel: $("toggle-panel"),
-  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
+  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), prefPointer: $("pref-pointer"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map") };
 const waitHolders = { card: $("busy"), dialog: $("wait") };
+const pointer = createPointer({ page: dom.page, desk: dom.desk, ring: dom.pointer });
+const OUTLINES_PATIENCE_MS = 15000;
+let outlinesAsked = 0;         // counts the requests for county outlines, so only the answer to the latest is used
 
 let options = null;
 let recipe = null;
@@ -76,6 +80,7 @@ let visiting = false;                      // preferences came with the link, fo
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 const THEMES = [["system", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]];
 const SIDES = [["left", "靠左"], ["right", "靠右"]];
+const POINTERS = [["both", "光圈＋縣市"], ["ring", "光圈"], ["county", "縣市"], ["none", "關閉"]];
 const TEXT_SIZES = [["small", "小"], ["normal", "標準"], ["large", "大"], ["xlarge", "特大"], ["xxlarge", "超大"], ["huge", "最大"]];
 // The sheet's texts that can be typed where they stand: their sizes in points, as translate.py sets them (wide page, narrow page).
 const TYPED_IN_PLACE = { title: { points: [20, 15], bold: true }, subtitle: { points: [10.5, 9], bold: false } };
@@ -134,6 +139,7 @@ function prefer(key, value) {
   const leaving = key === "panelOpen" && !value && dom.form.contains(document.activeElement);
   prefs = withPref(storage, prefs, key, value);
   applyPrefs();
+  if (key === "pointer") syncOutlines();
   if (leaving) dom.togglePanel.focus();
 }
 
@@ -150,6 +156,7 @@ function applyPrefs() {
   root.dataset.theme = shownTheme(prefs.theme, systemDark.matches);
   root.dataset.text = prefs.textSize;
   segments(dom.prefText, TEXT_SIZES, prefs.textSize, (value) => prefer("textSize", value));
+  segments(dom.prefPointer, POINTERS, prefs.pointer, (value) => prefer("pointer", value));
   dom.work.dataset.side = prefs.panelSide;
   dom.work.dataset.panel = prefs.panelOpen ? "open" : "closed";
   dom.togglePanelLabel.textContent = prefs.panelOpen ? "收起" : "展開";
@@ -303,7 +310,7 @@ function showStage() {
   dom.work.hidden = browsing;
   dom.work.dataset.focus = focused ? "on" : "off";
   dom.leaveFocus.hidden = !focused;
-  if (!focused) dom.pointer.hidden = true;
+  if (!focused) pointer.leave();
   dom.print.hidden = !options.hosted;      // printing is the shell's: a browser has its own
   dom.exportMenu.open = false;
   dom.displayMenu.open = false;
@@ -476,6 +483,7 @@ async function draw() {
     drawing = null;
     if (queued) { queued = false; draw(); }
     syncActions();
+    syncOutlines();            // the picture on screen, new or the one before, has its counties to light again
   }
 }
 
@@ -536,12 +544,42 @@ function typeInPlace(e) {
   () => { if (started && !typing()) showSettings(); });     // a drawing that ended meanwhile left the inspector as it was
 }
 
+// Whether the county under the pointer is to be lit: asked for, in focus mode, on a map of Taiwan that
+// shows its counties somehow. One with neither borders nor fill would have its boundaries given away.
+const lightsCounties = () => focused && ["both", "county"].includes(prefs.pointer) && lastGood?.base === "taiwan"
+  && (lastGood.counties.borders || lastGood.counties.fill !== "none");
+// Whether the picture on screen is standing still: nothing on its way to replace it, and it is not being moved.
+const settled = () => !running && !queued && timer === null && !gesture;
+
+// Takes the county outlines away, and drops any answer still on its way: the picture is changing.
+function dropOutlines() {
+  outlinesAsked += 1;
+  pointer.clear();
+}
+
+// Fetches where the counties of the drawing on screen lie, when they are to be lit; else takes them away.
+// Failing only means no county lights up: the ring still follows the pointer.
+async function syncOutlines() {
+  dropOutlines();
+  const asked = outlinesAsked;
+  if (!lightsCounties() || !settled()) return;       // when a drawing ends, it asks again
+  const drawn = lastGood;
+  try {
+    const response = await fetch("/api/outlines", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ recipe: drawn }), signal: AbortSignal.timeout(OUTLINES_PATIENCE_MS) });
+    if (!response.ok) return;
+    const { counties } = await response.json();
+    if (asked === outlinesAsked && lightsCounties() && settled() && lastGood === drawn && Array.isArray(counties)) pointer.outline(counties, meta.page, meta.frame);
+  } catch { /* no outlines this time */ }
+}
+
 // Focus mode on or off: with it on, only the sheet shows.
 function focus(on) {
   if (on === focused || (on && !allowed().focus)) return;
   focused = on;
   showStage();
   placePage();
+  syncOutlines();
   (on ? dom.leaveFocus : dom.focusMode).focus();
 }
 
@@ -630,6 +668,7 @@ function nudge(change) {
     dom.hint.hidden = true;
     try { localStorage.setItem(HINT_SEEN, "1"); } catch { /* not remembered */ }
   }
+  if (!gesture) dropOutlines();        // the picture is about to slide from under the outlines
   gesture = gesture || { dx: 0, dy: 0, zoom: 1 };
   gesture = { dx: gesture.dx + (change.dx || 0), dy: gesture.dy + (change.dy || 0), zoom: gesture.zoom * (change.zoom || 1) };
   showGesture();
@@ -831,13 +870,14 @@ function bindFiles() {
     else if (focused) focus(false);
   });
   // In focus mode a ring follows the pointer over the desk: what the teacher points at shows from the back of the room.
+  // The county under it lights up too, with its name only on a map that prints the names: a fill-in map keeps its answers.
   dom.desk.addEventListener("pointermove", (event) => {
     if (!focused) return;
-    const desk = dom.desk.getBoundingClientRect();
-    dom.pointer.style.transform = `translate(${event.clientX - desk.left + dom.desk.scrollLeft}px, ${event.clientY - desk.top + dom.desk.scrollTop}px)`;
-    dom.pointer.hidden = false;
+    const want = { ring: ["both", "ring"].includes(prefs.pointer), county: lightsCounties(), names: lastGood?.counties.labels === "name" };
+    const insets = (meta.elements || []).filter((element) => element.key === "insets");
+    pointer.move(event, want, Number(dom.page.dataset.perMm), meta.frame, insets);
   });
-  dom.desk.addEventListener("pointerleave", () => { dom.pointer.hidden = true; });
+  dom.desk.addEventListener("pointerleave", () => pointer.leave());
   dom.focusMode.addEventListener("click", () => focus(true));
   dom.leaveFocus.addEventListener("click", () => focus(false));
   for (const button of [dom.openFromGallery, dom.openFromWork]) button.addEventListener("click", () => dom.open.click());

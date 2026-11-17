@@ -103,7 +103,7 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, ramp: list) -> 
             out += cmd("layer.classStyle", {"layer": COUNTIES, "index": index, "color": colour + "ff"})
     else:
         out += cmd("layer.noFill", {"layer": COUNTIES})
-    out += cmd("layer.outline", {"layer": COUNTIES, "color": colours["ink"] + ("ff" if layer["borders"] else "00"), "width": 0.6})
+    out += cmd("layer.outline", {"layer": COUNTIES, "color": colours["ink"] + ("ff" if layer["borders"] else "00"), "width": layer["borderWidth"]})
     if layer["highlight"]:
         out += gp("exportFeatures", input=COUNTIES, where=f"COUNTYNAME IN ({sql_list(layer['highlight'])})", output=HIGHLIGHT)
         out += cmd("layer.color", {"layer": HIGHLIGHT, "color": colours["highlight"] + "ff"})
@@ -208,18 +208,22 @@ def frame_of(recipe: dict) -> sheet.Rect:
                             show["subtitle"] and bool(recipe["subtitle"]), len(source_lines(recipe)))
 
 
-def overlap(a: sheet.Rect, b: sheet.Rect) -> bool:
-    return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+def furniture_look(recipe: dict, kind: str) -> dict:
+    """What the engine is told about a north arrow's or a scale bar's look, beyond where it goes.
 
-
-def inside(rect: sheet.Rect, frame: sheet.Rect) -> bool:
-    return rect.x >= frame.x and rect.y >= frame.y and rect.x + rect.w <= frame.x + frame.w and rect.y + rect.h <= frame.y + frame.h
-
-
-def clear_of(box: sheet.Rect | None, choices: list, frame: sheet.Rect) -> sheet.Rect:
-    """The first of `choices` inside the frame that does not lie over `box` (the legend, if there is one).
-    When none is clear, the first: over a legend that leaves no room is better than off the map."""
-    return next((rect for rect in choices if inside(rect, frame) and (box is None or not overlap(rect, box))), choices[0])
+    Only what differs from the engine's own look is said. A black-and-white map keeps its furniture
+    black whatever colour the recipe has: a pale colour would not survive a photocopier.
+    """
+    chosen = recipe[kind]
+    coloured = recipe["colour"] != "grey" and chosen["colour"] != sheet.FURNITURE_COLOUR
+    look = {"style": chosen["style"]}
+    if kind == "northArrow":
+        return {**look, **({"fill": chosen["colour"] + "ff", "outline": chosen["colour"]} if coloured else {})}
+    if chosen["units"] != "auto":
+        look["units"] = chosen["units"]
+    if chosen["divisions"]:
+        look["divisions"] = chosen["divisions"]
+    return {**look, **({"color": chosen["colour"]} if coloured else {})}
 
 
 def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
@@ -247,26 +251,24 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
         paper.text(recipe["subtitle"], place("subtitle", sheet.Rect(sheet.MARGIN, top, inner, sheet.SUBTITLE_H)),
                    size=10.5 if big else 9, align="center", color=colours["text"])
     element = paper.frame(frame, view, show["graticule"] and engine_graticule)
-    if insets:
-        for box in paper.insets(frame, insets, colours["ink"]):
-            place("insets", box)
+    inset_boxes = paper.insets(frame, insets, colours["ink"]) if insets else []
+    for inset in inset_boxes:
+        place("insets", inset)
     box = None
     if show["legend"]:
         keep_right = sheet.inset_side(frame, max(len(insets), 4)) + sheet.INSET_GAP if insets else 0.0
         box = paper.legend(frame, legend.title, legend.rows, colours["ink"], recipe["legend"]["position"], recipe["legend"]["layout"], keep_right)
         if box:
             place("legend", box)
-    # The north arrow and the scale bar keep to the right unless the legend is there: then the left, or beside the legend.
-    if show["northArrow"]:
-        top = frame.y + 4
-        spot = clear_of(box, [sheet.Rect(frame.x + frame.w - 14, top, 9, 13), sheet.Rect(frame.x + 5, top, 9, 13),
-                              sheet.Rect(frame.x + frame.w - 14, (box.y + box.h + 3) if box else top, 9, 13)], frame)
-        paper.furniture("northArrow", element, place("northArrow", spot))
-    if show["scaleBar"]:
-        bottom = frame.y + frame.h - 13
-        spot = clear_of(box, [sheet.Rect(frame.x + frame.w - 62, bottom, 56, 10), sheet.Rect(frame.x + 6, bottom, 56, 10),
-                              sheet.Rect(frame.x + frame.w - 62, (box.y - 13) if box else bottom, 56, 10)], frame)
-        paper.furniture("scaleBar", element, place("scaleBar", spot))
+    # The north arrow and the scale bar go to the corners the recipe names, each clear of what is already
+    # there: the legend, the inset maps, and the one placed before it.
+    taken = [rect for rect in [box, *inset_boxes] if rect]
+    for kind, sizes in (("northArrow", sheet.ARROW_SIZES), ("scaleBar", sheet.BAR_SIZES)):
+        if not show[kind]:
+            continue
+        spot = sheet.place(frame, recipe[kind]["position"], *sizes[recipe[kind]["size"]], taken)
+        paper.furniture(kind, element, place(kind, spot), **furniture_look(recipe, kind))
+        taken.append(spot)
     lines = source_lines(recipe)
     if lines:
         block = place("sources", sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.footer_height(len(lines)) - 2))
@@ -286,6 +288,14 @@ def build(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
         from . import translate_world          # imported here: it builds on this module
         return translate_world.build(recipe, out, dpi)
     return build_taiwan(recipe, cat, out, dpi)
+
+
+def taiwan_view(recipe: dict, cat: catalog.Catalog) -> tuple:
+    """(the map frame, the view in it) of a map of Taiwan: the recipe's own view, or the one that fits its area."""
+    area, frame = recipe["area"], frame_of(recipe)
+    if recipe["view"]:
+        return frame, sheet.View(**recipe["view"])
+    return frame, sheet.fit_beside_insets(cat.extent(area["counties"], area["regions"]), frame, bool(area["insets"]))
 
 
 def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
@@ -332,9 +342,8 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": PROJECTION})
 
-    frame = frame_of(recipe)
+    frame, view = taiwan_view(recipe, cat)
     insets = [catalog.INSETS[name] for name in area["insets"]]
-    view = sheet.View(**recipe["view"]) if recipe["view"] else sheet.fit_beside_insets(bounds, frame, bool(insets))
     if recipe["view"]:
         # A zoomed map: the engine would put each name at a point of the whole feature, often off the sheet.
         visible = sheet.visible_rect(view, frame)

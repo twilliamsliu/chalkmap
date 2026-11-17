@@ -1,0 +1,76 @@
+// What follows the pointer in focus mode, so a class can see where the teacher points: a ring around it,
+// and the county under it lit up. The preview is one picture; the counties' outlines come from the server,
+// in millimetres of the sheet, and lie over it unseen until the pointer is on one.
+import { el } from "./controls.js";
+
+const SVG = "http://www.w3.org/2000/svg";
+const NAME_GAP_PX = 22;        // the county's name sits this far below and right of the pointer
+
+const shape = (name, attributes = {}) => {
+  const node = document.createElementNS(SVG, name);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+};
+
+const pathOf = (rings) => rings.map((ring) => `M${ring.map(([x, y]) => `${x} ${y}`).join("L")}Z`).join("");
+
+/** @param {{page: HTMLElement, desk: HTMLElement, ring: HTMLElement}} dom the sheet, the desk it lies on, the ring
+ * @returns {{outline: Function, clear: Function, move: Function, leave: Function}} */
+export function createPointer({ page, desk, ring }) {
+  const layer = shape("svg", { class: "outlines", "aria-hidden": "true" });
+  const name = el("span", { class: "pointer-name", "aria-hidden": "true", hidden: true });
+  page.append(layer);
+  desk.append(name);
+  let paths = [];              // [{name, path}] of the drawing on screen
+  let lit = null;
+
+  const light = (found) => {
+    if (found === lit) return;
+    lit?.path.classList.remove("on");
+    found?.path.classList.add("on");
+    lit = found;
+  };
+
+  return {
+    /** Lays the counties of the drawing on screen over it. `sheet` is {width, height} of the page, `frame` the map's rectangle, all in mm. */
+    outline(counties, sheet, frame) {
+      const inner = shape("svg", { x: frame.x, y: frame.y, width: frame.w, height: frame.h, viewBox: `${frame.x} ${frame.y} ${frame.w} ${frame.h}` });
+      paths = counties.map((county) => ({ name: county.name, path: shape("path", { d: pathOf(county.rings), "fill-rule": "evenodd" }) }));
+      inner.append(...paths.map((entry) => entry.path));
+      layer.setAttribute("viewBox", `0 0 ${sheet.width} ${sheet.height}`);
+      layer.replaceChildren(inner);
+      lit = null;
+    },
+    /** Takes the outlines away: the drawing they belong to is no longer the one on screen. */
+    clear() {
+      paths = [];
+      lit = null;
+      layer.replaceChildren();
+      name.hidden = true;
+    },
+    /** The pointer moved over the desk. `want` is {ring, county, names}; `skip` are rectangles in mm where no county is lit (the inset maps). */
+    move(event, want, perMm, frame, skip = []) {
+      const deskBox = desk.getBoundingClientRect();
+      const [left, top] = [event.clientX - deskBox.left + desk.scrollLeft, event.clientY - deskBox.top + desk.scrollTop];
+      ring.hidden = !want.ring;
+      if (want.ring) ring.style.transform = `translate(${left}px, ${top}px)`;
+      const pageBox = page.getBoundingClientRect();
+      const [x, y] = [(event.clientX - pageBox.left) / perMm, (event.clientY - pageBox.top) / perMm];
+      const within = (r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+      const onMap = want.county && frame && within(frame) && !skip.some(within);
+      const found = onMap ? paths.find((entry) => entry.path.isPointInFill(new DOMPoint(x, y))) ?? null : null;
+      light(found);
+      name.hidden = !(found && want.names);
+      if (!name.hidden) {
+        name.textContent = found.name;
+        name.style.transform = `translate(${left + NAME_GAP_PX}px, ${top + NAME_GAP_PX}px)`;
+      }
+    },
+    /** The pointer left the desk, or focus mode ended. */
+    leave() {
+      ring.hidden = true;
+      name.hidden = true;
+      light(null);
+    },
+  };
+}

@@ -17,6 +17,7 @@ FRAME_MIN = 30                                # millimetres left for the map onc
 SCALE = (1_000, 400_000_000)                  # a street map to the whole world on a postcard
 TEXT_MAX = 200
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+BORDER_WIDTH = (0.1, 3.0)                     # points
 
 DEFAULT = {
     "version": VERSION,
@@ -31,13 +32,17 @@ DEFAULT = {
     "show": {"title": True, "subtitle": True, "northArrow": True, "scaleBar": True, "legend": True, "sources": True,
              "graticule": False},
     "legend": {"position": "bottom-left", "layout": "vertical"},      # which corner of the map; rows stacked or side by side
+    "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": sheet.FURNITURE_COLOUR},
+    "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0,
+                 "colour": sheet.FURNITURE_COLOUR},
     "counties": {"fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
-                 "highlight": [], "custom": list(catalog.PALETTES["橘紅"])},      # custom: the colours of the palette "自訂"
+                 "highlight": [], "custom": list(catalog.PALETTES["橘紅"]),       # custom: the colours of the palette "自訂"
+                 "borderWidth": 0.6},                                              # points
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
     # Used when base is "world". No continents means all of them.
     "world": {"continents": [], "centre": "pacific", "projection": "robinson", "fill": "continent",
-              "labels": "zh", "borders": True, "highlight": []},
+              "labels": "zh", "borders": True, "highlight": [], "borderWidth": 0.4},
 }
 
 
@@ -56,6 +61,18 @@ def _colours(value, count: int, what: str) -> list:
     if not isinstance(value, list) or len(value) != count or any(not isinstance(v, str) or not COLOUR.fullmatch(v) for v in value):
         raise RecipeError(f"{what}：要是 {count} 個顏色，寫成 #rrggbb")
     return [v.lower() for v in value]
+
+
+def _custom(layer: dict) -> list:
+    """The colours of the palette "自訂". Where another palette is in use, colours that are not right are
+    replaced by the usual ones and do not stop the map from opening: they are not what it is drawn with."""
+    count = len(catalog.DENSITY_LABELS)
+    try:
+        return _colours(layer["custom"], count, "自訂色票")
+    except RecipeError:
+        if layer["palette"] == catalog.CUSTOM_PALETTE:
+            raise
+        return list(DEFAULT["counties"]["custom"])
 
 
 def _names(value, allowed, what: str) -> list:
@@ -145,6 +162,7 @@ def _world(world: dict, codes: list) -> dict:
         "labels": _choice(world["labels"], ["zh", "en", "none"], "國名"),
         "borders": bool(world["borders"]),
         "highlight": _names(world["highlight"], codes, "塗深的國家"),
+        "borderWidth": _number(world["borderWidth"], BORDER_WIDTH[0], BORDER_WIDTH[1], "國界粗細"),
     }
 
 
@@ -184,10 +202,21 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "show": {key: bool(show[key]) for key in DEFAULT["show"]},
         "legend": {"position": _choice(r["legend"]["position"], list(sheet.LEGEND_POSITIONS), "圖例位置"),
                    "layout": _choice(r["legend"]["layout"], list(sheet.LEGEND_LAYOUTS), "圖例排法")},
+        "northArrow": {"position": _choice(r["northArrow"]["position"], list(sheet.CORNERS), "指北針位置"),
+                       "style": _choice(r["northArrow"]["style"], list(sheet.ARROW_STYLES), "指北針樣式"),
+                       "size": _choice(r["northArrow"]["size"], list(sheet.SIZES), "指北針大小"),
+                       "colour": _colours([r["northArrow"]["colour"]], 1, "指北針顏色")[0]},
+        "scaleBar": {"position": _choice(r["scaleBar"]["position"], list(sheet.CORNERS), "比例尺位置"),
+                     "style": _choice(r["scaleBar"]["style"], list(sheet.BAR_STYLES), "比例尺樣式"),
+                     "size": _choice(r["scaleBar"]["size"], list(sheet.SIZES), "比例尺大小"),
+                     "units": _choice(r["scaleBar"]["units"], list(sheet.BAR_UNITS), "比例尺單位"),
+                     "divisions": _choice(r["scaleBar"]["divisions"], list(sheet.BAR_DIVISIONS), "比例尺分段"),
+                     "colour": _colours([r["scaleBar"]["colour"]], 1, "比例尺顏色")[0]},
         "counties": {
             "fill": _choice(layer_c["fill"], ["none", "plain", "density"], "縣市底色"),
             "palette": _choice(layer_c["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE, catalog.CUSTOM_PALETTE], "色票"),
-            "custom": _colours(layer_c["custom"], len(catalog.DENSITY_LABELS), "自訂色票"),
+            "custom": _custom(layer_c),
+            "borderWidth": _number(layer_c["borderWidth"], BORDER_WIDTH[0], BORDER_WIDTH[1], "縣市界線粗細"),
             "grey": grey,
             "borders": bool(layer_c["borders"]),
             "labels": _choice(layer_c["labels"], ["none", "name", "number"], "縣市名稱"),

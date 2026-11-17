@@ -64,16 +64,18 @@ looking at the output.
 | `geomaps/sheet.py` | The printed sheet: title, map frame, legend, insets, built from a blank layout |
 | `geomaps/prepare.py` | Layers cut to the map's area ahead of drawing, cached in `data/cache/`; the packaged application carries the templates' own |
 | `geomaps/labels.py` | Where a feature's name goes so it stays inside a zoomed or cropped view |
+| `geomaps/outlines.py` | County outlines in millimetres of the sheet, so the page can tell which county the pointer is over |
 | `geomaps/graticule.py` | Latitude and longitude lines as data, for world projections the engine draws none in |
 | `geomaps/contours.py` | Contour lines traced from the 20 m elevation GeoTIFF (marching squares) |
 | `geomaps/tm.py` | TWD97 TM2 to and from longitude and latitude |
 | `geomaps/catalog.py` | Data files, fonts, palettes, counties and regions |
-| `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing under way |
+| `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing under way, `/api/outlines` |
 | `editor/static/` | The page: `app.js` (state, preview, pan and zoom), `controls.js` (the tabbed inspector) |
 | `geomaps/templates.py` | Ready-made maps to start from, and the small picture of each |
 | `editor/static/gallery.js` | The first screen: the wall of templates and the recent files |
 | `editor/static/start.js` | Setting a map up from scratch: a few coarse choices before anything is drawn |
 | `editor/static/wait.js` | A drawing that takes a while: its step, the seconds so far, and Cancel |
+| `editor/static/pointer.js` | Focus mode's pointer: a ring, and the county under it lit up |
 | `editor/static/palettes.js` | The user's own palettes: the one used last and those saved on this computer |
 | `editor/static/inline.js` | Typing the title or subtitle where it stands on the map |
 | `editor/static/thumbs.js` | Small pictures of the recent files, kept in the browser's storage |
@@ -104,6 +106,8 @@ looking at the output.
   "title": "臺北盆地", "subtitle": "",
   "show": {"title": true, "subtitle": true, "northArrow": true, "scaleBar": true, "legend": true, "sources": true},
   "legend": {"position": "bottom-left", "layout": "vertical"},
+  "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": "#222222"},
+  "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0, "colour": "#222222"},
   "counties": {"fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "highlight": []},
   "contours": {"show": true, "interval": 0, "labels": true},
   "rivers": {"show": true, "tributaries": true, "names": ["淡水河", "基隆河"]}
