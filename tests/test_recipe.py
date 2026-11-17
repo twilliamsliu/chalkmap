@@ -129,5 +129,37 @@ class NormalizeTest(unittest.TestCase):
         self.assertEqual(len(recipe.normalize({"title": "字" * 999}, CAT)["title"]), recipe.TEXT_MAX)
 
 
+class LegendTest(unittest.TestCase):
+    def test_an_older_recipe_gets_the_legend_where_it_always_was(self):
+        self.assertEqual(recipe.normalize({}, CAT)["legend"], {"position": "bottom-left", "layout": "vertical"})
+
+    def test_a_corner_and_a_layout_are_kept(self):
+        given = {"legend": {"position": "top-right", "layout": "horizontal"}}
+        self.assertEqual(recipe.normalize(given, CAT)["legend"], given["legend"])
+
+    def test_an_unknown_corner_is_refused(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"legend": {"position": "middle"}}, CAT)
+
+
+class CustomPaletteTest(unittest.TestCase):
+    COLOURS = ["#FFFFFF", "#ccddee", "#8899aa", "#445566", "#000000"]
+
+    def test_an_older_recipe_gets_a_custom_palette_to_start_from(self):
+        self.assertEqual(recipe.normalize({}, CAT)["counties"]["custom"], catalog.PALETTES["橘紅"])
+
+    def test_own_colours_are_kept_in_lower_case(self):
+        r = recipe.normalize({"counties": {"palette": catalog.CUSTOM_PALETTE, "custom": self.COLOURS}}, CAT)
+        self.assertEqual(r["counties"]["palette"], catalog.CUSTOM_PALETTE)
+        self.assertEqual(r["counties"]["custom"], [c.lower() for c in self.COLOURS])
+
+    def test_anything_but_five_plain_colours_is_refused(self):
+        bad = [self.COLOURS[:4], [*self.COLOURS, "#123456"], [*self.COLOURS[:4], "red"], [*self.COLOURS[:4], "#12345"],
+               [*self.COLOURS[:4], "#123456ff"], [*self.COLOURS[:4], '#12345"'], [*self.COLOURS[:4], 5], "#ffffff", None]
+        for custom in bad:
+            with self.assertRaises(recipe.RecipeError, msg=repr(custom)):
+                recipe.normalize({"counties": {"custom": custom}}, CAT)
+
+
 if __name__ == "__main__":
     unittest.main()

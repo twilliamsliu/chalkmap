@@ -74,6 +74,9 @@ looking at the output.
 | `editor/static/gallery.js` | The first screen: the wall of templates and the recent files |
 | `editor/static/start.js` | Setting a map up from scratch: a few coarse choices before anything is drawn |
 | `editor/static/wait.js` | A drawing that takes a while: its step, the seconds so far, and Cancel |
+| `editor/static/palettes.js` | The user's own palettes: the one used last and those saved on this computer |
+| `editor/static/inline.js` | Typing the title or subtitle where it stands on the map |
+| `editor/static/thumbs.js` | Small pictures of the recent files, kept in the browser's storage |
 | `editor/static/history.js` | Undo and Redo: the recipes before each change |
 | `editor/help.md` | The help a shell shows from its Help menu |
 | `shell/mac/` | The Mac application shell: splash, window, menu bar, open, save and print panels, recent files |
@@ -100,6 +103,7 @@ looking at the output.
   "font": "Noto Sans TC",
   "title": "臺北盆地", "subtitle": "",
   "show": {"title": true, "subtitle": true, "northArrow": true, "scaleBar": true, "legend": true, "sources": true},
+  "legend": {"position": "bottom-left", "layout": "vertical"},
   "counties": {"fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "highlight": []},
   "contours": {"show": true, "interval": 0, "labels": true},
   "rivers": {"show": true, "tributaries": true, "names": ["淡水河", "基隆河"]}

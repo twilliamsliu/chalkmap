@@ -55,7 +55,7 @@ class SheetElementsTest(unittest.TestCase):
                 "sources": True, "graticule": False, **changes.pop("show", {})}
         recipe = {"base": "taiwan", "page": {"width": 210, "height": 297}, "show": show, "title": "標題", "subtitle": "副標題",
                   "font": "Noto Sans TC", "view": None, "counties": {"fill": "plain"}, "contours": {"show": False},
-                  "rivers": {"show": False}, **changes}
+                  "rivers": {"show": False}, "legend": {"position": "bottom-left", "layout": "vertical"}, **changes}
         job = translate.Job()
         translate.compose(recipe, job, translate.COLOURS["colour"], self.FRAME, sheet.View([121.0, 23.7], 2000000),
                           translate.Legend("圖例", list(legend_rows)), Path("out.png"), 80, list(insets))
@@ -95,8 +95,39 @@ class SheetElementsTest(unittest.TestCase):
         self.assertEqual(len(found["insets"]), 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
+    def _legend_at(self, position: str, layout: str = "vertical", **more) -> dict:
+        return {key: places[0] for key, places in self._elements(legend={"position": position, "layout": layout}, **more).items()}
+
+    def test_the_legend_goes_to_the_corner_asked_for(self):
+        frame = self.FRAME
+        for position in sheet.LEGEND_POSITIONS:
+            box = self._legend_at(position)["legend"]
+            self.assertEqual(box["y"] < frame.y + frame.h / 2, position.startswith("top"), position)
+            self.assertEqual(box["x"] > frame.x + frame.w / 2, position.endswith("right"), position)
+
+    def test_nothing_lies_over_the_legend_wherever_it_is(self):
+        rows = [("swatch", "#ffffff", f"第 {n} 級，每平方公里若干人") for n in range(7)]
+        for position in sheet.LEGEND_POSITIONS:
+            for layout in sheet.LEGEND_LAYOUTS:
+                found = {key: places[0] for key, places in self._elements(legend_rows=rows, legend={"position": position, "layout": layout}).items()}
+                box = sheet.Rect(*(found["legend"][k] for k in "xywh"))
+                for key in ("northArrow", "scaleBar"):
+                    other = sheet.Rect(*(found[key][k] for k in "xywh"))
+                    self.assertFalse(translate.overlap(box, other), (position, layout, key))
+
+    def test_furniture_stays_on_the_map_however_large_the_legend(self):
+        rows = [("swatch", "#ffffff", f"第 {n} 級") for n in range(60)]      # taller than the frame
+        for position in sheet.LEGEND_POSITIONS:
+            found = {key: places[0] for key, places in self._elements(legend_rows=rows, legend={"position": position, "layout": "vertical"}).items()}
+            for key in ("northArrow", "scaleBar"):
+                self.assertTrue(translate.inside(sheet.Rect(*(found[key][k] for k in "xywh")), self.FRAME), (position, key))
+            self.assertGreaterEqual(found["legend"]["y"], self.FRAME.y)
+
+    def test_a_legend_on_the_right_stays_clear_of_the_inset_maps(self):
+        found = self._elements(legend={"position": "top-right", "layout": "vertical"}, insets=[("金門", [118.3, 24.4], 500000)])
+        box = sheet.Rect(*(found["legend"][0][k] for k in "xywh"))
+        for inset in found["insets"]:
+            self.assertFalse(translate.overlap(box, sheet.Rect(*(inset[k] for k in "xywh"))))
 
 
 class SourcesTest(unittest.TestCase):
@@ -157,3 +188,7 @@ class NamePointsTest(unittest.TestCase):
         translate.add_name_points(job, file, "names", ["--cmd", "label"], 3)
         self.assertEqual(job.data, [file])
         self.assertIn('layer.rename={"layer": "names_x", "name": "names"}', job.commands)
+
+
+if __name__ == "__main__":
+    unittest.main()

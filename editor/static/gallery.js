@@ -53,9 +53,11 @@ export function buildGallery(dom, state, options, actions) {
 }
 
 // The files opened or saved lately, in the side bar. `open(index)` asks the shell for one.
-export function buildRecent(holder, list, names, open) {
-  holder.hidden = !names.length;
-  list.replaceChildren(...names.map((name, index) =>
-    el("button", { type: "button", class: "side-item", title: name, onclick: () => open(index) },
-      [el("span", { text: name.replace(/\.geomap$/, "") })])));
+// `files` is [{name, picture}]: `picture` the address of a small picture of the map, or null when none was kept.
+export function buildRecent(holder, list, files, open) {
+  holder.hidden = !files.length;
+  list.replaceChildren(...files.map(({ name, picture }, index) =>
+    el("button", { type: "button", class: "side-item recent-item", title: name, onclick: () => open(index) },
+      [picture ? el("img", { class: "recent-picture", src: picture, alt: "", draggable: "false" }) : el("span", { class: "recent-picture recent-blank", "aria-hidden": "true" }),
+        el("span", { class: "recent-name", text: name.replace(/\.geomap$/, "") })])));
 }

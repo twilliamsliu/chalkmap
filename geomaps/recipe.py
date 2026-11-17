@@ -6,6 +6,7 @@ missing and rejects what makes no sense, so everything after it can trust the re
 from __future__ import annotations
 
 import copy
+import re
 
 from . import catalog, contours, sheet
 
@@ -15,6 +16,7 @@ PAGE_AREA_MAX = 420 * 594                     # square millimetres (A2): larger 
 FRAME_MIN = 30                                # millimetres left for the map once the other elements are placed
 SCALE = (1_000, 400_000_000)                  # a street map to the whole world on a postcard
 TEXT_MAX = 200
+COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 
 DEFAULT = {
     "version": VERSION,
@@ -28,8 +30,9 @@ DEFAULT = {
     "subtitle": "2024 年底",
     "show": {"title": True, "subtitle": True, "northArrow": True, "scaleBar": True, "legend": True, "sources": True,
              "graticule": False},
+    "legend": {"position": "bottom-left", "layout": "vertical"},      # which corner of the map; rows stacked or side by side
     "counties": {"fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
-                 "highlight": []},
+                 "highlight": [], "custom": list(catalog.PALETTES["橘紅"])},      # custom: the colours of the palette "自訂"
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
     # Used when base is "world". No continents means all of them.
@@ -46,6 +49,13 @@ def _choice(value, allowed, what: str):
     if value not in allowed:
         raise RecipeError(f"{what}：不認得「{value}」")
     return value
+
+
+def _colours(value, count: int, what: str) -> list:
+    """`count` colours written #rrggbb, in lower case. They go into engine commands, so nothing else is let through."""
+    if not isinstance(value, list) or len(value) != count or any(not isinstance(v, str) or not COLOUR.fullmatch(v) for v in value):
+        raise RecipeError(f"{what}：要是 {count} 個顏色，寫成 #rrggbb")
+    return [v.lower() for v in value]
 
 
 def _names(value, allowed, what: str) -> list:
@@ -172,9 +182,12 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "title": title,
         "subtitle": subtitle,
         "show": {key: bool(show[key]) for key in DEFAULT["show"]},
+        "legend": {"position": _choice(r["legend"]["position"], list(sheet.LEGEND_POSITIONS), "圖例位置"),
+                   "layout": _choice(r["legend"]["layout"], list(sheet.LEGEND_LAYOUTS), "圖例排法")},
         "counties": {
             "fill": _choice(layer_c["fill"], ["none", "plain", "density"], "縣市底色"),
-            "palette": _choice(layer_c["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE], "色票"),
+            "palette": _choice(layer_c["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE, catalog.CUSTOM_PALETTE], "色票"),
+            "custom": _colours(layer_c["custom"], len(catalog.DENSITY_LABELS), "自訂色票"),
             "grey": grey,
             "borders": bool(layer_c["borders"]),
             "labels": _choice(layer_c["labels"], ["none", "name", "number"], "縣市名稱"),

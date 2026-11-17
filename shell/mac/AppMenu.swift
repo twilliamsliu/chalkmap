@@ -3,7 +3,7 @@ import AppKit
 /// What the menus can ask of the editor page. The raw value is the command's name on the page
 /// (`geomapsEditor.run` in editor/static/app.js); `needs` is the page's word for what must be allowed.
 enum EditorCommand: String, CaseIterable {
-    case new, open, save, saveAs, exportPng, exportPdf, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit, settings, togglePanel
+    case new, open, save, saveAs, exportPng, exportPdf, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit, settings, togglePanel, focus
 
     var needs: String {
         switch self {
@@ -17,6 +17,7 @@ enum EditorCommand: String, CaseIterable {
         case .zoomIn, .zoomOut, .zoomFit: return "view"
         case .settings: return "settings"
         case .togglePanel: return "panel"
+        case .focus: return "focus"
         }
     }
 }
@@ -97,6 +98,7 @@ enum AppMenu {
             editor("更新預覽", .refresh, "r"),
             .separator(),
             editor("顯示或隱藏設定面板", .togglePanel, "i", [.command, .option]),
+            editor("專注模式", .focus, "f", [.command, .shift]),
             .separator(),
             item("進入全螢幕", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
         ]))

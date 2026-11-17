@@ -208,6 +208,20 @@ def frame_of(recipe: dict) -> sheet.Rect:
                             show["subtitle"] and bool(recipe["subtitle"]), len(source_lines(recipe)))
 
 
+def overlap(a: sheet.Rect, b: sheet.Rect) -> bool:
+    return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+
+
+def inside(rect: sheet.Rect, frame: sheet.Rect) -> bool:
+    return rect.x >= frame.x and rect.y >= frame.y and rect.x + rect.w <= frame.x + frame.w and rect.y + rect.h <= frame.y + frame.h
+
+
+def clear_of(box: sheet.Rect | None, choices: list, frame: sheet.Rect) -> sheet.Rect:
+    """The first of `choices` inside the frame that does not lie over `box` (the legend, if there is one).
+    When none is clear, the first: over a legend that leaves no room is better than off the map."""
+    return next((rect for rect in choices if inside(rect, frame) and (box is None or not overlap(rect, box))), choices[0])
+
+
 def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
             out: Path, dpi: int, insets: list, engine_graticule: bool = True) -> None:
     """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.
@@ -236,14 +250,23 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
     if insets:
         for box in paper.insets(frame, insets, colours["ink"]):
             place("insets", box)
-    if show["northArrow"]:
-        paper.furniture("northArrow", element, place("northArrow", sheet.Rect(frame.x + frame.w - 14, frame.y + 4, 9, 13)))
-    if show["scaleBar"]:
-        paper.furniture("scaleBar", element, place("scaleBar", sheet.Rect(frame.x + frame.w - 62, frame.y + frame.h - 13, 56, 10)))
+    box = None
     if show["legend"]:
-        box = paper.legend(frame, legend.title, legend.rows, colours["ink"])
+        keep_right = sheet.inset_side(frame, max(len(insets), 4)) + sheet.INSET_GAP if insets else 0.0
+        box = paper.legend(frame, legend.title, legend.rows, colours["ink"], recipe["legend"]["position"], recipe["legend"]["layout"], keep_right)
         if box:
             place("legend", box)
+    # The north arrow and the scale bar keep to the right unless the legend is there: then the left, or beside the legend.
+    if show["northArrow"]:
+        top = frame.y + 4
+        spot = clear_of(box, [sheet.Rect(frame.x + frame.w - 14, top, 9, 13), sheet.Rect(frame.x + 5, top, 9, 13),
+                              sheet.Rect(frame.x + frame.w - 14, (box.y + box.h + 3) if box else top, 9, 13)], frame)
+        paper.furniture("northArrow", element, place("northArrow", spot))
+    if show["scaleBar"]:
+        bottom = frame.y + frame.h - 13
+        spot = clear_of(box, [sheet.Rect(frame.x + frame.w - 62, bottom, 56, 10), sheet.Rect(frame.x + 6, bottom, 56, 10),
+                              sheet.Rect(frame.x + frame.w - 62, (box.y - 13) if box else bottom, 56, 10)], frame)
+        paper.furniture("scaleBar", element, place("scaleBar", spot))
     lines = source_lines(recipe)
     if lines:
         block = place("sources", sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.footer_height(len(lines)) - 2))
@@ -271,8 +294,9 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     bounds = cat.extent(area["counties"], area["regions"])
     area_file = prepare.area(cat, area["counties"], [*area["regions"], *area["insets"]])
     greys = recipe["colour"] == "grey" or recipe["counties"]["palette"] == catalog.GREY_PALETTE
+    custom = recipe["counties"]["palette"] == catalog.CUSTOM_PALETTE
     ramp = (grey_ramp(*recipe["counties"]["grey"], len(catalog.DENSITY_LABELS)) if greys
-            else catalog.PALETTES[recipe["counties"]["palette"]])
+            else recipe["counties"]["custom"] if custom else catalog.PALETTES[recipe["counties"]["palette"]])
     drawn = cat.select(area["counties"], [*area["regions"], *area["insets"]])
     classes = density_class_count([f["properties"].get("density") for f in drawn])
     job = Job(data=[area_file], commands=county_commands(recipe, area_file.stem, colours, ramp[:classes]))

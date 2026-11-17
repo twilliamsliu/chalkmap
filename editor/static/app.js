@@ -6,6 +6,8 @@ import { buildGallery, buildRecent, segments } from "./gallery.js";
 import { OFFERED, readPrefs, withPref, shownTheme } from "./prefs.js";
 import { emptyHistory, remember, stepBack, stepForward } from "./history.js";
 import { newJob, cancelJob, waiting } from "./wait.js";
+import { editInPlace, placeInPlace } from "./inline.js";
+import { keepPicture, pictureOf, forgetOthers } from "./thumbs.js";
 
 const RENDER_DELAY_MS = 250;
 const VIEW_SETTLE_MS = 450;
@@ -33,7 +35,7 @@ const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame
   openFromGallery: $("open-from-gallery"), openFromWork: $("open-from-work"), scale: $("scale"), exportMenu: $("export-menu"),
   exportNote: $("export-note"), displayMenu: $("display-menu"), display: $("display-list"), rail: $("rail"),
   settings: $("settings"), prefTheme: $("pref-theme"), prefSide: $("pref-side"), togglePanel: $("toggle-panel"),
-  togglePanelLabel: $("toggle-panel-label"),
+  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map") };
@@ -61,7 +63,8 @@ let baseline = null;         // the recipe, as text, when it was last opened, sa
 let documentName = null;     // the file this map was opened from or saved to, if any
 let pendingSave = null;      // the recipe text handed to a shell to save, until it says the file is written
 let history = emptyHistory();   // the recipes before each change made since this map was started or opened
-let recent = [];             // in a shell: names of the files opened or saved lately, newest first
+let recent = [];             // in a shell: the files opened or saved lately, newest first, each {name, key}
+let focused = false;         // focus mode: only the sheet shows
 let chosen = null;           // on the first screen: the template picked, by its id
 let customising = false;     // on the first screen: setting a map up from scratch, not picking a template
 let paper = {};              // on the first screen: the paper size and turn the user picked, kept from one template to the next
@@ -73,6 +76,10 @@ let visiting = false;                      // preferences came with the link, fo
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 const THEMES = [["system", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]];
 const SIDES = [["left", "靠左"], ["right", "靠右"]];
+const TEXT_SIZES = [["small", "小"], ["normal", "標準"], ["large", "大"], ["xlarge", "特大"]];
+// The sheet's texts that can be typed where they stand: their sizes in points, as translate.py sets them (wide page, narrow page).
+const TYPED_IN_PLACE = { title: { points: [20, 15], bold: true }, subtitle: { points: [10.5, 9], bold: false } };
+const WIDE_PAGE_MM = 190;
 const DISCARD_QUESTION = "這張圖有還沒儲存的更動。要放棄這些更動嗎？";
 
 // Whether closing this map now would lose work: it differs from what was opened, saved or first drawn.
@@ -93,7 +100,8 @@ function mayLeave(action) {
 }
 
 // True while the user is in a text box of the rail: rebuilding it then would throw away what they typed.
-const typing = () => dom.form.contains(document.activeElement) && document.activeElement.matches("input[type=text], input[type=number], textarea");
+const typing = () => (dom.form.contains(document.activeElement) || document.activeElement?.classList.contains("inline-edit"))
+  && document.activeElement.matches("input[type=text], input[type=number], textarea");
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -140,6 +148,8 @@ function markRail() {
 function applyPrefs() {
   const root = document.documentElement;
   root.dataset.theme = shownTheme(prefs.theme, systemDark.matches);
+  root.dataset.text = prefs.textSize;
+  segments(dom.prefText, TEXT_SIZES, prefs.textSize, (value) => prefer("textSize", value));
   dom.work.dataset.side = prefs.panelSide;
   dom.work.dataset.panel = prefs.panelOpen ? "open" : "closed";
   dom.togglePanelLabel.textContent = prefs.panelOpen ? "收起" : "展開";
@@ -204,7 +214,7 @@ function showStart() {
   dom.backToMap.hidden = !started;         // with a map held, this screen was only come to for a look
   if (customising) buildStart(dom.start, draft, options, set, begin);
   else buildGallery(dom, { chosen, recipe: draft }, options, { choose, start: (id) => { choose(id); begin(); }, custom, set });
-  buildRecent(dom.recentHolder, dom.recentList, options.hosted ? recent : [],
+  buildRecent(dom.recentHolder, dom.recentList, (options.hosted ? recent : []).map(({ name, key }) => ({ name, picture: pictureOf(storage, key) })),
     (index) => tellHost("openRecent", { index, ask: ++asks }, true));
 }
 
@@ -270,7 +280,8 @@ function allowed() {
   const working = running || queued || exporting || opening;
   const steady = started && !browsing && !opening && !exporting;            // the recipe may be changed now
   return { fresh: started && !browsing && !working, open: !working, save: started && !working, export: !exportBlocked(),
-    refresh: steady && !working, view: steady && Boolean(meta.view), settings: true, panel: started && !browsing,
+    refresh: steady && !working, view: steady && Boolean(meta.view), settings: true, panel: started && !browsing && !focused,
+    focus: started && !browsing,
     undo: steady && (typing() || history.past.length > 0), redo: steady && (typing() || history.future.length > 0) };
 }
 
@@ -287,8 +298,11 @@ function tellHost(kind, detail, request = false) {
 
 // Shows the first screen (nothing drawn) or the workbench (toolbar, sheet, inspector).
 function showStage() {
+  if (browsing) focused = false;
   dom.gallery.hidden = !browsing;
   dom.work.hidden = browsing;
+  dom.work.dataset.focus = focused ? "on" : "off";
+  dom.leaveFocus.hidden = !focused;
   dom.print.hidden = !options.hosted;      // printing is the shell's: a browser has its own
   dom.exportMenu.open = false;
   dom.displayMenu.open = false;
@@ -493,6 +507,7 @@ function placePage() {
   const f = meta.frame;
   Object.assign(dom.frame.style, { left: `${f.x * perMm}px`, top: `${f.y * perMm}px`, width: `${f.w * perMm}px`, height: `${f.h * perMm}px` });
   placeSpots(perMm);
+  placeInPlace(dom.page, perMm);
 }
 
 // Lays a button over each element of the sheet (title, legend, north arrow...), where the server says
@@ -503,16 +518,44 @@ function placeSpots(perMm) {
   const spots = (meta.elements || []).filter((e) => Object.hasOwn(SPOT_NAMES, e.key)).map((e) => {
     const name = SPOT_NAMES[e.key];
     const spot = el("button", { type: "button", class: inFrame(e) ? "spot spot-inside" : "spot", "aria-label": `${name}：跳到它的設定`,
-      title: `點一下，跳到「${name}」的設定`, onclick: () => reveal(e.key) });
+      title: Object.hasOwn(TYPED_IN_PLACE, e.key) ? `點一下，直接改${name}` : `點一下，跳到「${name}」的設定`,
+      onclick: () => (Object.hasOwn(TYPED_IN_PLACE, e.key) ? typeInPlace(e) : reveal(e.key)) });
     Object.assign(spot.style, { left: `${e.x * perMm}px`, top: `${e.y * perMm}px`, width: `${e.w * perMm}px`, height: `${e.h * perMm}px` });
     return spot;
   });
   dom.spots.replaceChildren(...spots);
 }
 
+// The title or subtitle, typed where it stands on the sheet. `e` is the element as the server placed it.
+function typeInPlace(e) {
+  if (opening || exporting) return;    // the map is being replaced, or a file made of it
+  const { points, bold } = TYPED_IN_PLACE[e.key];
+  editInPlace(dom.page, e, { value: recipe[e.key], points: points[meta.page.width >= WIDE_PAGE_MM ? 0 : 1], bold,
+    perMm: Number(dom.page.dataset.perMm), label: SPOT_NAMES[e.key], font: recipe.font }, (value) => set({ [e.key]: value }),
+  () => { if (started && !typing()) showSettings(); });     // a drawing that ended meanwhile left the inspector as it was
+}
+
+// Focus mode on or off: with it on, only the sheet shows.
+function focus(on) {
+  if (on === focused || (on && !allowed().focus)) return;
+  focused = on;
+  showStage();
+  placePage();
+  (on ? dom.leaveFocus : dom.focusMode).focus();
+}
+
+// Keeps the picture on screen as the picture of the file a shell names by `key`: the one just opened or
+// saved. Only while the two are the same thing: nothing changed since, and the drawing is of these settings.
+function rememberPicture(key) {
+  if (!started || edited() || stale || failed || !lastGood || running || queued || timer !== null) return;
+  keepPicture(storage, key, dom.preview);
+  if (browsing) showStart();
+}
+
 // Opens the group of settings that edits one element of the sheet, brings its control into view and
 // marks it for a moment, so the eye lands on what was just clicked.
 function reveal(key) {
+  if (focused) return;         // nothing to bring forward: the inspector and the toolbar are put away
   const control = dom.form.querySelector(`[data-target="${key}"]`) || dom.display.querySelector(`[data-target="${key}"]`);
   if (!control) return;
   const panel = control.closest(".tab-panel");
@@ -782,8 +825,12 @@ function bindFiles() {
   dom.fresh.addEventListener("click", () => { if (allowed().fresh) browse(); });      // the map stays behind it: nothing to ask
   dom.backToMap.addEventListener("click", backToMap);
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && browsing && started && !document.querySelector("dialog[open]")) backToMap();
+    if (event.key !== "Escape" || document.querySelector("dialog[open]") || menus.some((menu) => menu.open)) return;
+    if (browsing && started) backToMap();
+    else if (focused) focus(false);
   });
+  dom.focusMode.addEventListener("click", () => focus(true));
+  dom.leaveFocus.addEventListener("click", () => focus(false));
   for (const button of [dom.openFromGallery, dom.openFromWork]) button.addEventListener("click", () => dom.open.click());
   $("start-template").addEventListener("click", begin);
   $("back-to-templates").addEventListener("click", () => choose(chosen ?? options.templates[0]?.id));
@@ -850,7 +897,7 @@ function bindHost() {
     exportPng: [press(dom.exportPng), "export"], exportPdf: [press(dom.exportPdf), "export"], print: [printMap, "export"],
     refresh: [press(dom.refresh), "refresh"], zoomIn: [press($("zoom-in")), "view"], zoomOut: [press($("zoom-out")), "view"],
     zoomFit: [press($("zoom-fit")), "view"], settings: [openSettings, "settings"],
-    togglePanel: [() => prefer("panelOpen", !prefs.panelOpen), "panel"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
+    togglePanel: [() => prefer("panelOpen", !prefs.panelOpen), "panel"], focus: [() => focus(!focused), "focus"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
   window.geomapsEditor = Object.freeze({
     zoomBy: (factor) => { if (allowed().view && Number.isFinite(factor) && factor > 0) nudge({ zoom: factor }); },
     say: (text) => showStatus(String(text)),
@@ -874,10 +921,17 @@ function bindHost() {
     // The window is about to close: take in what is being typed, then say whether there are changes to lose.
     leaving: () => { if (typing()) document.activeElement.blur(); return edited(); },
     saved: (name) => { recipeSaved(String(name)); showStatus(`已儲存 ${name}`); },
+    // The file this map was just opened from or saved to, by the key the list of recent files knows it by.
+    pictured: (key) => rememberPicture(String(key)),
     // A picture or PDF is written: say so, with a way to find it.
     exported: (name) => showStatus(`已存成 ${name}`, false, () => tellHost("reveal", { ask: ++asks }, true)),
     // The files opened or saved lately, newest first, for the start card.
-    recent: (names) => { recent = Array.isArray(names) ? names.map(String) : []; if (browsing) showStart(); },
+    // `keys` name each file by where it is, so two of the same name keep their own pictures.
+    recent: (names, keys) => {
+      recent = Array.isArray(names) ? names.map((name, index) => ({ name: String(name), key: String(keys?.[index] ?? "") })) : [];
+      forgetOthers(storage, recent.map((file) => file.key));
+      if (browsing) showStart();
+    },
   });
 }
 

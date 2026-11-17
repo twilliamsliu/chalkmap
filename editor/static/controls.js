@@ -1,6 +1,8 @@
 // Builds the settings rail from the recipe. Every control reads its value from the recipe and
 // reports a change as (path, value); it never keeps state of its own.
 
+import { blend, browserStore, keepSaved, lastPalette, rememberLast, savedPalettes, withSaved, withoutSaved } from "./palettes.js";
+
 export const PRESETS = {
   "北部": ["臺北市", "新北市", "基隆市", "桃園市", "新竹市", "新竹縣", "宜蘭縣"],
   "中部": ["苗栗縣", "臺中市", "彰化縣", "南投縣", "雲林縣"],
@@ -134,16 +136,67 @@ function areaGroup(recipe, options, set) {
   ]);
 }
 
+// A strip of a palette's colours, light to dark.
+function ramp(colours) {
+  return el("span", { class: "palette-ramp" }, colours.map((colour) => {
+    const swatch = el("span");
+    swatch.style.background = colour;
+    return swatch;
+  }));
+}
+
+// The colours of the palette "自訂": one picker for each class, ways to make a ramp quickly, and the
+// palettes saved on this computer. `apply(colours)` makes them the map's.
+function customPalette(layer, options, apply) {
+  const store = browserStore();
+  const count = options.densityLabels.length;
+  const pickers = options.densityLabels.map((label, at) => {
+    const picker = el("input", { type: "color", value: layer.custom[at], "aria-label": `${label} 的顏色`,
+      onchange: () => apply(layer.custom.map((colour, index) => (index === at ? picker.value : colour))) });
+    return el("label", { class: "colour-pick" }, [picker, el("span", { text: label })]);
+  });
+  const saved = el("div", { class: "palettes" });
+  const showSaved = () => {
+    const kept = savedPalettes(store, count);
+    saved.replaceChildren(...kept.map((colours, index) => el("div", { class: "saved-palette" }, [
+      el("button", { type: "button", class: "palette palette-saved", title: "套用這組顏色", "aria-label": `套用我的色票 ${index + 1}`,
+        onclick: () => apply(colours) }, [ramp(colours)]),
+      el("button", { type: "button", class: "saved-remove", title: "從我的色票移除", "aria-label": `移除我的色票 ${index + 1}`,
+        onclick: () => { keepSaved(store, withoutSaved(savedPalettes(store, count), index)); showSaved(); } }, [el("span", { text: "×", "aria-hidden": "true" })]),
+    ])));
+    savedTitle.hidden = !kept.length;
+  };
+  const savedTitle = el("span", { class: "field-label", text: "我的色票（記在這台電腦）" });
+  showSaved();
+  return [
+    el("div", { class: "field" }, [el("span", { class: "field-label", text: "各級的顏色（點色塊改）" }), el("div", { class: "colour-picks" }, pickers)]),
+    el("div", { class: "palette-actions" }, [
+      el("button", { type: "button", class: "small", text: "用頭尾兩色做漸層", title: "中間三級由最淺與最深的顏色平均補出來",
+        onclick: () => apply(blend(layer.custom[0], layer.custom[count - 1], count)) }),
+      el("button", { type: "button", class: "small", text: "反轉", onclick: () => apply([...layer.custom].reverse()) }),
+      el("button", { type: "button", class: "small", text: "存成我的色票",
+        onclick: () => { keepSaved(store, withSaved(savedPalettes(store, count), layer.custom)); showSaved(); } }),
+    ]),
+    el("div", { class: "field" }, [savedTitle, saved]),
+  ];
+}
+
 function countiesGroup(recipe, options, set) {
   const layer = recipe.counties;
   const grey = recipe.colour === "grey";
+  const custom = !grey && layer.palette === options.customPalette;
+  // The user's colours become the map's, and are remembered here as the ones used last.
+  const applyCustom = (colours) => {
+    rememberLast(browserStore(), colours);
+    set({ "counties.palette": options.customPalette, "counties.custom": colours });
+  };
   const palettes = Object.entries(options.palettes).map(([name, colours]) => el("button", {
     type: "button", class: "palette", "aria-pressed": String(!grey && layer.palette === name), onclick: () => set({ "counties.palette": name }),
-  }, [el("span", { text: name }), el("span", { class: "palette-ramp" }, colours.map((c) => {
-    const swatch = el("span");
-    swatch.style.background = c;
-    return swatch;
-  }))]));
+  }, [el("span", { text: name }), ramp(colours)]));
+  // Picked for the first time on a map, "自訂" starts from the colours used last, or else from the palette in use.
+  palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom),
+    onclick: () => { if (!custom) applyCustom(lastPalette(browserStore(), options.densityLabels.length) ?? options.palettes[layer.palette] ?? layer.custom); } },
+  [el("span", { text: options.customPalette }), ramp(layer.custom)]));
   const body = [
     editorOf("legend", field("底色", select([["density", "人口密度分級"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
     field("縣市名稱", select([["name", "顯示名稱"], ["number", "顯示編號"], ["none", "不顯示"]], layer.labels, (v) => set({ "counties.labels": v }))),
@@ -155,15 +208,12 @@ function countiesGroup(recipe, options, set) {
   const steps = [0, 1, 2, 3, 4].map((i) => shade(layer.grey[0] + (layer.grey[1] - layer.grey[0]) * i / 4));
   palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(greys),
     onclick: () => set({ "counties.palette": options.greyPalette }) },
-  [el("span", { text: options.greyPalette }), el("span", { class: "palette-ramp" }, steps.map((c) => {
-    const swatch = el("span");
-    swatch.style.background = c;
-    return swatch;
-  }))]));
+  [el("span", { text: options.greyPalette }), ramp(steps)]));
   if (layer.fill === "density") {
     const note = grey ? "色票（整張圖設成黑白時固定用灰階）" : "色票";
     body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: note }), el("div", { class: "palettes" }, palettes)]));
   }
+  if (layer.fill === "density" && custom) body.push(...customPalette(layer, options, applyCustom));
   if (layer.fill === "density" && greys) {
     body.push(range("灰階最淺（愈大愈深）", layer.grey[0], 0, 60, (v) => set({ "counties.grey": [v, Math.max(layer.grey[1], v + 10)] })));
     body.push(range("灰階最深", layer.grey[1], 30, 100, (v) => set({ "counties.grey": [Math.min(layer.grey[0], v - 10), v] })));
@@ -252,7 +302,19 @@ function styleGroup(recipe, options, set) {
     field("字型", select(Object.entries(options.fonts), recipe.font, (v) => set({ font: v }))),
     editorOf("title", field("標題", text(recipe.title, (v) => set({ title: v })))),
     editorOf("subtitle", field("副標題", text(recipe.subtitle, (v) => set({ subtitle: v })))),
-    el("p", { class: "group-note", text: "標題、圖例、指北針等要不要顯示，在工具列的「顯示」。" }),
+    el("p", { class: "group-note", text: "標題、圖例、指北針等要不要顯示，在工具列的「顯示」。點圖上的標題、副標題也可以直接改。" }),
+  ]);
+}
+
+const LEGEND_POSITIONS = [["bottom-left", "左下"], ["bottom-right", "右下"], ["top-left", "左上"], ["top-right", "右上"]];
+const LEGEND_LAYOUTS = [["vertical", "直排"], ["horizontal", "橫排"]];
+
+function legendGroup(recipe, set) {
+  const place = Object.fromEntries(LEGEND_POSITIONS)[recipe.legend.position];
+  return group("圖例", recipe.show.legend ? `${place}．${Object.fromEntries(LEGEND_LAYOUTS)[recipe.legend.layout]}` : "不顯示", [
+    field("位置", select(LEGEND_POSITIONS, recipe.legend.position, (v) => set({ "legend.position": v }))),
+    field("排法", select(LEGEND_LAYOUTS, recipe.legend.layout, (v) => set({ "legend.layout": v }))),
+    el("p", { class: "group-note", text: "圖例擋到地圖時換個角落；指北針與比例尺會自動讓開。" }),
   ]);
 }
 
@@ -285,7 +347,7 @@ export function buildControls(form, recipe, options, meta, set) {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
     layers: world ? [worldLayerGroup(recipe, options, set)]
       : [countiesGroup(recipe, options, set), contoursGroup(recipe, options, meta, set), riversGroup(recipe, meta, set)],
-    text: [styleGroup(recipe, options, set)],
+    text: [styleGroup(recipe, options, set), legendGroup(recipe, set)],
     page: [pageGroup(recipe, options, set)],
   };
   form.replaceChildren(...TABS.map(([key, label]) =>

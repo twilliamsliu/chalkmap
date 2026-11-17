@@ -8,4 +8,5 @@
   try { theme = localStorage.getItem("pref.theme") || theme; } catch (error) { /* storage is off */ }
   var dark = theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   root.dataset.theme = dark ? "dark" : "light";
+  try { root.dataset.text = window.localStorage.getItem("pref.textSize") || "normal"; } catch (error) { root.dataset.text = "normal"; }
 }());

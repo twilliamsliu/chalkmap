@@ -17,6 +17,10 @@ SOURCE_SIZE, SOURCE_LINE_H = 7, 3.6            # the sources' type size in point
 POINT_MM, NARROW, FIRST_WIDE = 0.3528, 0.5, 0x2E80   # a point in mm; a Latin letter's width against a CJK glyph's; the first CJK code point
 SEPARATOR = "\u3000"                           # an ideographic space between two sources
 LEGEND_ROW, LEGEND_PAD, LEGEND_W, SWATCH_W = 5.5, 2.5, 52.0, 8.0
+LEGEND_INSET, LEGEND_MARK_GAP, LEGEND_ITEM_GAP = 4.0, 3.0, 5.0     # from the frame's edge; mark to label; one entry to the next
+LEGEND_SIZE, LEGEND_TITLE_SIZE = 8, 8.5       # points
+LEGEND_POSITIONS = ("bottom-left", "bottom-right", "top-left", "top-right")
+LEGEND_LAYOUTS = ("vertical", "horizontal")
 INSET_GAP = 4.0
 FIT_MARGIN = 1.08                             # the area fills this much less than the whole frame
 WIDE_PAGE = 190                               # millimetres; narrower pages get smaller type
@@ -108,6 +112,25 @@ def fit_beside_insets(bounds: list, frame: Rect, has_insets: bool) -> View:
     return View([round(view.center[0] + shift, 6), view.center[1]], view.scale)
 
 
+def legend_item_width(row: tuple) -> float:
+    """The millimetres one legend entry takes when entries sit side by side: its mark, a gap, its label."""
+    return SWATCH_W + LEGEND_MARK_GAP + text_width(row[-1], LEGEND_SIZE) + 1.0       # a little air: the width is an estimate
+
+
+def legend_lines(rows: list, width: float) -> list:
+    """`rows` set side by side in lines no wider than `width` millimetres. A row is never split."""
+    lines, used = [], 0.0
+    for row in rows:
+        need = legend_item_width(row)
+        if lines and used + LEGEND_ITEM_GAP + need <= width:
+            lines[-1].append(row)
+            used += LEGEND_ITEM_GAP + need
+        else:
+            lines.append([row])
+            used = need
+    return lines
+
+
 class Sheet:
     """Collects layout commands and numbers the elements they create, as the engine will."""
 
@@ -149,25 +172,41 @@ class Sheet:
         return self._add("layout.addElement", {"kind": kind, "frame": frame,
                                                "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
 
-    def legend(self, frame: Rect, title: str, rows: list, ink: str) -> Rect | None:
-        """A boxed legend at the frame's lower left; returns its box, or None when there is nothing to
-        list. A row is ("swatch", colour, label) or ("line", colour, width, label)."""
+    def legend(self, frame: Rect, title: str, rows: list, ink: str, position: str = "bottom-left",
+               layout: str = "vertical", keep_right: float = 0.0) -> Rect | None:
+        """A boxed legend in a corner of the frame; returns its box, or None when there is nothing to list.
+
+        A row is ("swatch", colour, label) or ("line", colour, width, label). `layout` sets the rows one
+        under another or side by side. `keep_right` is how many millimetres at the frame's right edge are
+        taken (the inset maps), which a legend on that side stays clear of.
+        """
         if not rows:
             return None
-        height = LEGEND_PAD * 2 + LEGEND_ROW * (len(rows) + (1 if title else 0))
-        box = Rect(frame.x + 4, frame.y + frame.h - 4 - height, LEGEND_W, height)
+        lines = legend_lines(rows, frame.w - 2 * LEGEND_INSET - 2 * LEGEND_PAD - keep_right) if layout == "horizontal" else [[row] for row in rows]
+        widest = max(sum(legend_item_width(row) for row in line) + LEGEND_ITEM_GAP * (len(line) - 1) for line in lines)
+        inner = max(widest, text_width(title, LEGEND_TITLE_SIZE)) if layout == "horizontal" else LEGEND_W - 2 * LEGEND_PAD
+        width = inner + 2 * LEGEND_PAD
+        height = LEGEND_PAD * 2 + LEGEND_ROW * (len(lines) + (1 if title else 0))
+        x = frame.x + frame.w - LEGEND_INSET - keep_right - width if position.endswith("right") else frame.x + LEGEND_INSET
+        y = frame.y + LEGEND_INSET if position.startswith("top") else frame.y + frame.h - LEGEND_INSET - height
+        # One too wide or too tall for the frame starts at the frame's edge: what does not fit runs off the far side.
+        box = Rect(max(x, frame.x + LEGEND_INSET), max(y, frame.y + LEGEND_INSET), width, height)
         self.box(box, "#fffffff0", ink + "88", 0.3)
         y = box.y + LEGEND_PAD
         if title:
-            self.text(title, Rect(box.x + LEGEND_PAD, y, LEGEND_W - 2 * LEGEND_PAD, LEGEND_ROW - 1), size=8.5, bold=True)
+            self.text(title, Rect(box.x + LEGEND_PAD, y, inner, LEGEND_ROW - 1), size=LEGEND_TITLE_SIZE, bold=True)
             y += LEGEND_ROW
-        for row in rows:
-            mark = Rect(box.x + LEGEND_PAD, y + 0.6, SWATCH_W, LEGEND_ROW - 2)
-            if row[0] == "swatch":
-                self.box(mark, row[1] + "ff", ink + "aa", 0.3)
-            else:
-                self.line(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7))
-            self.text(row[-1], Rect(mark.x + SWATCH_W + 3, y, LEGEND_W - SWATCH_W - 3 - 2 * LEGEND_PAD, LEGEND_ROW - 1), size=8)
+        for line in lines:
+            x = box.x + LEGEND_PAD
+            for row in line:
+                mark = Rect(x, y + 0.6, SWATCH_W, LEGEND_ROW - 2)
+                if row[0] == "swatch":
+                    self.box(mark, row[1] + "ff", ink + "aa", 0.3)
+                else:
+                    self.line(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7))
+                room = legend_item_width(row) if layout == "horizontal" else inner
+                self.text(row[-1], Rect(mark.x + SWATCH_W + LEGEND_MARK_GAP, y, room - SWATCH_W - LEGEND_MARK_GAP, LEGEND_ROW - 1), size=LEGEND_SIZE)
+                x += legend_item_width(row) + LEGEND_ITEM_GAP
             y += LEGEND_ROW
         return box
 

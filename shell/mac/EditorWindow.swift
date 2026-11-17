@@ -182,7 +182,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     }
 
     private func tellRecent() {
-        ask("recent", recent.files.map(\.lastPathComponent))
+        ask("recent", recent.files.map(\.lastPathComponent), recent.keys)
     }
 
     // MARK: Talking with the page
@@ -227,7 +227,10 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             documentFile = file.flatMap { $0.lastPathComponent == name ? $0 : nil }
             offers = [:]
             chosen = nil
-            if let documentFile { recent.note(documentFile) }
+            if let documentFile {
+                recent.note(documentFile)
+                ask("pictured", RecentFiles.key(of: documentFile.standardizedFileURL.path))
+            }
             showDocument()
         case "theme":                                           // the user's choice of light, dark or the system's
             let theme = news["theme"] as? String
@@ -453,6 +456,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         documentFile = saving.destination
         recent.note(saving.destination)
         ask("saved", name)                                      // the page now counts its changes as kept
+        ask("pictured", RecentFiles.key(of: saving.destination.standardizedFileURL.path))
         switch saving.then {
         case .close: close()
         case .replace: ask("proceed")

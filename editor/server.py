@@ -108,7 +108,8 @@ def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
         "worldAvailable": catalog.WORLD_FILE.exists(),
         "taiwanCounties": [{"name": name, "regions": cat.regions_of(name)} for name in cat.counties],
         "regions": catalog.REGIONS, "insets": list(catalog.INSETS),
-        "fonts": catalog.FONTS, "palettes": catalog.PALETTES, "greyPalette": catalog.GREY_PALETTE, "pages": catalog.PAGES,
+        "fonts": catalog.FONTS, "palettes": catalog.PALETTES, "greyPalette": catalog.GREY_PALETTE,
+        "customPalette": catalog.CUSTOM_PALETTE, "densityLabels": catalog.DENSITY_LABELS, "pages": catalog.PAGES,
         "intervals": contours.INTERVALS, "mainRivers": catalog.MAIN_RIVERS,
     }
 

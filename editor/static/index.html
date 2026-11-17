@@ -69,6 +69,7 @@
         <button type="button" id="zoom-in" title="放大" aria-label="放大">＋</button>
         <button type="button" id="zoom-fit" title="回到剛好放下整個範圍的大小">完整範圍</button>
       </div>
+      <button type="button" id="focus-mode" class="tool" title="只留下紙張，收起工具列與面板（按 Esc 回來）">專注</button>
       <span class="tool-space"></span>
       <details id="display-menu" class="menu">
         <summary class="tool" title="圖上要顯示哪些項目">
@@ -96,6 +97,7 @@
       </div>
       <p id="hint" class="hint">拖曳平移．滾輪或兩指縮放．點圖上的標題、圖例可直接改</p>
       <p id="message" class="message" role="alert" hidden></p>
+      <button type="button" id="leave-focus" class="leave-focus" hidden>結束專注　Esc</button>
       <div id="busy" class="busy" role="status" hidden>
         <span class="busy-spinner" aria-hidden="true"></span>
         <span class="busy-text"><strong class="wait-title"></strong><span class="wait-stage"></span></span>
@@ -137,6 +139,7 @@
     <h2 id="settings-title" class="settings-title">設定</h2>
     <div class="field"><span class="field-label">外觀</span><div id="pref-theme" class="segments" role="group" aria-label="外觀"></div></div>
     <div class="field"><span class="field-label">設定面板的位置</span><div id="pref-side" class="segments" role="group" aria-label="設定面板的位置"></div></div>
+    <div class="field"><span class="field-label">介面的字體大小</span><div id="pref-text" class="segments" role="group" aria-label="介面的字體大小"></div></div>
     <p class="settings-note">這些只記在這台電腦上，不會存進地圖檔。</p>
     <button type="button" id="close-settings" class="primary settings-done">完成</button>
   </dialog>

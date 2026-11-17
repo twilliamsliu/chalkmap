@@ -104,6 +104,30 @@ class SheetTest(unittest.TestCase):
         paper.legend(sheet.Rect(10, 10, 150, 200), "圖例", [("swatch", "#ff0000", "甲"), ("line", "#0000ff", 0.5, "乙")], "#000000")
         self.assertEqual(paper.count, 1 + 1 + 2 * 2)
 
+    def test_side_by_side_a_legend_is_one_line_when_it_fits(self):
+        rows = [("swatch", "#ff0000", "甲"), ("swatch", "#00ff00", "乙"), ("line", "#0000ff", 0.5, "丙")]
+        self.assertEqual(sheet.legend_lines(rows, 150), [rows])
+        paper = sheet.Sheet("Noto Sans TC", 210, 297)
+        box = paper.legend(sheet.Rect(10, 10, 150, 200), "", rows, "#000000", layout="horizontal")
+        self.assertAlmostEqual(box.h, 2 * sheet.LEGEND_PAD + sheet.LEGEND_ROW)
+
+    def test_side_by_side_a_legend_wraps_and_stays_in_the_frame(self):
+        rows = [("swatch", "#ff0000", f"人口密度第 {n} 級") for n in range(8)]
+        frame = sheet.Rect(10, 10, 120, 200)
+        lines = sheet.legend_lines(rows, frame.w - 2 * sheet.LEGEND_INSET - 2 * sheet.LEGEND_PAD)
+        self.assertGreater(len(lines), 1)
+        self.assertEqual([row for line in lines for row in line], rows)
+        for position in sheet.LEGEND_POSITIONS:
+            box = sheet.Sheet("Noto Sans TC", 210, 297).legend(frame, "圖例", rows, "#000000", position, "horizontal")
+            self.assertGreaterEqual(box.x, frame.x)
+            self.assertLessEqual(box.x + box.w, frame.x + frame.w)
+            self.assertGreaterEqual(box.y, frame.y)
+            self.assertLessEqual(box.y + box.h, frame.y + frame.h)
+
+    def test_an_entry_too_wide_for_the_frame_still_gets_a_line(self):
+        rows = [("swatch", "#ff0000", "很" * 80), ("swatch", "#00ff00", "乙")]
+        self.assertEqual(sheet.legend_lines(rows, 50), [[rows[0]], [rows[1]]])
+
 
 if __name__ == "__main__":
     unittest.main()

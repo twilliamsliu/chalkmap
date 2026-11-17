@@ -33,6 +33,7 @@ PALETTES = {
     "黃綠藍": ["#ffffcc", "#a1dab4", "#41b6c4", "#2c7fb8", "#253494"],
     "色盲友善": ["#fde725", "#5dc863", "#21908d", "#3b528b", "#440154"],
 }
+CUSTOM_PALETTE = "自訂"                        # the user's own colours, carried in the recipe
 GREY_PALETTE = "灰階"                          # not a fixed ramp: its ends are set in the recipe
 DENSITY_BREAKS = [200, 500, 1000, 2000]
 DENSITY_LABELS = ["未滿 200", "200 – 499", "500 – 999", "1,000 – 1,999", "2,000 以上"]
