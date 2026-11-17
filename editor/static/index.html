@@ -14,6 +14,8 @@
   <section id="gallery" class="gallery" aria-label="開始">
     <aside class="side">
       <div class="side-brand"><img src="/static/icon.png" alt="" width="36" height="36"><span>地理出圖</span></div>
+      <button type="button" id="back-to-map" class="side-item side-back" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5" fill="none"/></svg>回到目前的地圖</button>
       <button type="button" id="show-templates" class="side-item" aria-current="true">
         <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>選擇範本</button>
       <button type="button" id="open-from-gallery" class="side-item">
@@ -94,6 +96,12 @@
       </div>
       <p id="hint" class="hint">拖曳平移．滾輪或兩指縮放．點圖上的標題、圖例可直接改</p>
       <p id="message" class="message" role="alert" hidden></p>
+      <div id="busy" class="busy" role="status" hidden>
+        <span class="busy-spinner" aria-hidden="true"></span>
+        <span class="busy-text"><strong class="wait-title"></strong><span class="wait-stage"></span></span>
+        <span class="wait-seconds" aria-hidden="true"></span>
+        <button type="button" class="wait-cancel">取消</button>
+      </div>
     </div>
 
     <aside id="inspector" class="inspector" aria-label="設定">
@@ -131,6 +139,13 @@
     <div class="field"><span class="field-label">設定面板的位置</span><div id="pref-side" class="segments" role="group" aria-label="設定面板的位置"></div></div>
     <p class="settings-note">這些只記在這台電腦上，不會存進地圖檔。</p>
     <button type="button" id="close-settings" class="primary settings-done">完成</button>
+  </dialog>
+
+  <dialog id="wait" class="wait" aria-labelledby="wait-title">
+    <span class="busy-spinner" aria-hidden="true"></span>
+    <h2 id="wait-title" class="wait-title"></h2>
+    <p class="wait-line" role="status"><span class="wait-stage"></span> <span class="wait-seconds" aria-hidden="true"></span></p>
+    <button type="button" class="wait-cancel">取消</button>
   </dialog>
 
   <script type="module" src="/static/app.js"></script>

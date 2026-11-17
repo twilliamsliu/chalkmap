@@ -34,7 +34,8 @@ To build the application a teacher installs (`地理出圖.app` and a zip of it,
 python3 packaging/build_mac.py --python PATH/TO/unpacked-python-build-standalone
 ```
 
-It compiles the shell, puts Python, the engine, the fonts and the data inside, declares `.geomap`
+It compiles the shell, puts Python, the engine, the fonts and the data inside, draws each template once
+(for its small picture, and to carry the layers that drawing prepares), declares `.geomap`
 files as the application's own, and seals the result with an ad hoc signature (no developer
 identity). Add `--check OUT.png` when starting the built program from a terminal
 (`地理出圖.app/Contents/MacOS/GeoTeacherMaps --check OUT.png`) to have it draw a map, save a picture
@@ -61,17 +62,18 @@ looking at the output.
 | `geomaps/translate.py` | Recipe to engine commands. With `engine.py` and `sheet.py`, the only code that knows the engine |
 | `geomaps/translate_world.py` | The world branch of the translation: countries, continents, projections |
 | `geomaps/sheet.py` | The printed sheet: title, map frame, legend, insets, built from a blank layout |
-| `geomaps/prepare.py` | Layers cut to the map's area ahead of drawing, cached in `data/cache/` |
+| `geomaps/prepare.py` | Layers cut to the map's area ahead of drawing, cached in `data/cache/`; the packaged application carries the templates' own |
 | `geomaps/labels.py` | Where a feature's name goes so it stays inside a zoomed or cropped view |
 | `geomaps/graticule.py` | Latitude and longitude lines as data, for world projections the engine draws none in |
 | `geomaps/contours.py` | Contour lines traced from the 20 m elevation GeoTIFF (marching squares) |
 | `geomaps/tm.py` | TWD97 TM2 to and from longitude and latitude |
 | `geomaps/catalog.py` | Data files, fonts, palettes, counties and regions |
-| `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export` |
+| `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing under way |
 | `editor/static/` | The page: `app.js` (state, preview, pan and zoom), `controls.js` (the tabbed inspector) |
 | `geomaps/templates.py` | Ready-made maps to start from, and the small picture of each |
 | `editor/static/gallery.js` | The first screen: the wall of templates and the recent files |
 | `editor/static/start.js` | Setting a map up from scratch: a few coarse choices before anything is drawn |
+| `editor/static/wait.js` | A drawing that takes a while: its step, the seconds so far, and Cancel |
 | `editor/static/history.js` | Undo and Redo: the recipes before each change |
 | `editor/help.md` | The help a shell shows from its Help menu |
 | `shell/mac/` | The Mac application shell: splash, window, menu bar, open, save and print panels, recent files |

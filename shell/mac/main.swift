@@ -175,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // MARK: Checking a build (`--check FILE [--recipe FILE | --stage start]`)
 
     /// Lets the page draw, presses View > Zoom Out through the menu as a user would, undoes and redoes
-    /// that, then asks for a new map over the change. Prints what the page reported, which menu items
+    /// that, then shows the templates and starts one over the change. Prints what the page reported, which menu items
     /// are available, whether Undo took the change back and whether the question about unsaved changes
     /// came up; saves a picture of the page (and one of the splash, beside it), and quits without asking.
     /// With `--stage start` it only pictures the start card. With `--recipe FILE` it also presses File >
@@ -214,10 +214,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         press("編輯", "重做")
                         after(3) {
                             say("after redo: \(document())")
-                            editor.run(.new)                    // over the change just made: must ask, not start over
-                            after(1.5) {
-                                say("asked about unsaved changes: \(editor.window.attachedSheet != nil)")
-                                editor.snapshot(to: file) { exit(0) }
+                            editor.run(.new)                    // the templates, over the map: nothing is lost yet, nothing asked
+                            after(1) {
+                                say("asked on showing the templates: \(editor.window.attachedSheet != nil)")
+                                editor.press("start-template")  // a template in place of the changed map: must ask first
+                                after(1.5) {
+                                    say("asked about unsaved changes: \(editor.window.attachedSheet != nil)")
+                                    editor.snapshot(to: file) { exit(0) }
+                                }
                             }
                         }
                     }

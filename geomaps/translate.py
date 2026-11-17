@@ -119,12 +119,18 @@ def county_label_commands(recipe: dict, layer: str, colours: dict, placement: di
                           bold=numbered, haloWidth=2, placement=placement)
 
 
-def name_point_commands(stem: str, layer: str, labelling: list, priority: int) -> list:
-    """Names on points of our choosing, for a zoomed or cropped map (see `labels`): an unseen marker per name."""
-    out = cmd("layer.rename", {"layer": stem, "name": layer})
-    out += cmd("layer.marker", {"layer": layer, "shape": "circle", "size": 1})
-    out += cmd("layer.color", {"layer": layer, "color": "#00000000"})
-    return out + labelling + cmd("layer.priority", {"layer": layer, "value": priority})
+def add_name_points(job, points: Path, layer: str, labelling: list, priority: int) -> None:
+    """Names on points of our choosing, for a zoomed or cropped map (see `labels`): an unseen marker per name.
+
+    Nothing is added when no name falls in view: the engine makes no layer from a file without features.
+    """
+    if not prepare.features_of(points):
+        return
+    job.data.append(points)
+    job.commands += cmd("layer.rename", {"layer": points.stem, "name": layer})
+    job.commands += cmd("layer.marker", {"layer": layer, "shape": "circle", "size": 1})
+    job.commands += cmd("layer.color", {"layer": layer, "color": "#00000000"})
+    job.commands += labelling + cmd("layer.priority", {"layer": layer, "value": priority})
 
 
 def river_label_commands(recipe: dict, layer: str, colours: dict, placement: dict) -> list:
@@ -310,19 +316,16 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         visible = sheet.visible_rect(view, frame)
         if recipe["counties"]["labels"] != "none":
             points = prepare.name_points(catalog.COUNTIES_FILE, prepare.features_of(area_file), ("LABEL", "NUM"), visible, area_file.name)
-            job.data.append(points)
-            job.commands += name_point_commands(points.stem, NAMES, county_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), len(stack))
+            add_name_points(job, points, NAMES, county_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), len(stack))
         if recipe["contours"]["show"] and recipe["contours"]["labels"]:
             lines = [f for f in prepare.features_of(file) if f["properties"].get("KIND") != contours.REGULAR]
             points = prepare.name_points(file, lines, ("LABEL",), visible, gap=HEIGHT_GAP)
-            job.data.append(points)
-            job.commands += name_point_commands(points.stem, HEIGHTS, height_label_commands(recipe, HEIGHTS, colours, POINT_PLACEMENT), len(stack) + 2)
+            add_name_points(job, points, HEIGHTS, height_label_commands(recipe, HEIGHTS, colours, POINT_PLACEMENT), len(stack) + 2)
         if recipe["rivers"]["show"] and recipe["rivers"]["names"]:
             wanted = set(recipe["rivers"]["names"])
             rivers = [f for f in prepare.features_of(channels) if f["properties"].get("RIVER_NAME") in wanted]
             points = prepare.name_points(channels, rivers, ("RIVER_NAME",), visible, sorted(wanted))
-            job.data.append(points)
-            job.commands += name_point_commands(points.stem, RIVER_NAMES, river_label_commands(recipe, RIVER_NAMES, colours, POINT_PLACEMENT), len(stack) + 1)
+            add_name_points(job, points, RIVER_NAMES, river_label_commands(recipe, RIVER_NAMES, colours, POINT_PLACEMENT), len(stack) + 1)
     compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets)
     job.meta["metresPerDegree"] = list(contours.tm.metres_per_degree(view.center[1]))
     return job

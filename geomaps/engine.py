@@ -1,13 +1,17 @@
 """Runs rustgis-cli. The only module that starts the engine."""
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import subprocess
+import threading
+import time
 
 from . import catalog
 
 TIMEOUT_SECONDS = 120
+POLL_SECONDS = 0.2                            # how often a running engine is checked for being called off
 NOISE = ("the .prj file: the datum", "positions of", "Opened ", "Exported ", "Saved ")   # stderr lines that are routine
 
 
@@ -24,25 +28,80 @@ def gp(tool: str, **params) -> list:
     return cmd("gp.run", {"tool": tool, "params": params})
 
 
+class Cancelled(Exception):
+    """The user called the drawing off."""
+
+
+class Watch:
+    """One drawing as seen from outside it: which step it is at, and a way to call it off.
+
+    Whoever asks for the drawing makes one and puts it in WATCH; another thread may read `stage` or call `cancel`.
+    """
+
+    def __init__(self) -> None:
+        self.stage = ""
+        self._stop = threading.Event()
+
+    def cancel(self) -> None:
+        self._stop.set()
+
+    @property
+    def cancelled(self) -> bool:
+        return self._stop.is_set()
+
+
+WATCH: contextvars.ContextVar = contextvars.ContextVar("watch", default=None)
+
+
+def stage(name: str) -> None:
+    """Says which step the drawing has reached. Raises Cancelled if it was called off meanwhile."""
+    watch = WATCH.get()
+    if watch is None:
+        return
+    if watch.cancelled:
+        raise Cancelled()
+    watch.stage = name
+
+
+def _finish(process: subprocess.Popen) -> tuple:
+    """The engine's (stdout, stderr) once it ends; stopped when the drawing is called off or takes too long."""
+    watch, deadline = WATCH.get(), time.monotonic() + TIMEOUT_SECONDS
+    while True:
+        try:
+            return process.communicate(timeout=POLL_SECONDS)
+        except subprocess.TimeoutExpired:
+            cancelled = watch is not None and watch.cancelled
+            if not cancelled and time.monotonic() < deadline:
+                continue
+            process.kill()
+            process.communicate()
+            if cancelled:
+                raise Cancelled() from None
+            raise EngineError(f"出圖超過 {TIMEOUT_SECONDS} 秒，已中止") from None
+        except BaseException:                  # its output could not be read, or this thread is being stopped
+            process.kill()
+            process.wait()
+            raise
+
+
 def run(data: list, commands: list) -> list:
     """Loads the data files, runs the commands, and returns the engine's notes (stderr lines worth keeping).
 
     HOME points at the project's font folder so the engine finds the Traditional Chinese fonts there
-    and writes nothing to the real home directory.
+    and writes nothing to the real home directory. Raises Cancelled when the drawing's Watch is cancelled.
     """
     args = [str(catalog.CLI), "run", *(a for path in data for a in ("--data", str(path))), *commands]
     try:
-        result = subprocess.run(args, env={**os.environ, "HOME": str(catalog.FONT_HOME)},
-                                capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+        process = subprocess.Popen(args, env={**os.environ, "HOME": str(catalog.FONT_HOME)},
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     except FileNotFoundError as error:
         raise EngineError(f"找不到出圖引擎：{catalog.CLI}") from error
-    except subprocess.TimeoutExpired as error:
-        raise EngineError(f"出圖超過 {TIMEOUT_SECONDS} 秒，已中止") from error
-    notes = [line.removeprefix("rustgis-cli: ") for line in result.stderr.splitlines()
+    stdout, stderr = _finish(process)
+    notes = [line.removeprefix("rustgis-cli: ") for line in stderr.splitlines()
              if line.strip() and not any(n in line for n in NOISE)]
-    warnings = [line.strip() for line in result.stdout.splitlines() if '"warning"' in line]
-    if result.returncode != 0:
-        raise EngineError("引擎回報錯誤：" + (notes[-1] if notes else f"exit {result.returncode}"))
+    warnings = [line.strip() for line in stdout.splitlines() if '"warning"' in line]
+    if process.returncode != 0:
+        raise EngineError("引擎回報錯誤：" + (notes[-1] if notes else f"exit {process.returncode}"))
     if warnings:
         raise EngineError("引擎沒有照設定畫（多半是字型載不進來）：" + warnings[0][:200])
     return notes

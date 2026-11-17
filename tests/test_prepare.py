@@ -1,3 +1,4 @@
+import dataclasses
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,6 +30,35 @@ class CachePathTest(unittest.TestCase):
         before = prepare._path("k", [self.source], "a")
         self.source.write_text("a longer second version")
         self.assertNotEqual(before, prepare._path("k", [self.source], "a"))
+
+    def installed(self, prepared: Path) -> None:
+        patcher = mock.patch.object(catalog, "PATHS", dataclasses.replace(catalog.PATHS, installed=True, prepared=prepared))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_file_that_came_with_the_application_is_used(self):
+        shipped = Path(self.folder.name) / "prepared"
+        self.installed(shipped)
+        own = prepare._path("k", [self.source], "a")
+        self.assertEqual(own.parent, catalog.CACHE)
+        shipped.mkdir()
+        (shipped / own.name).write_text("{}")
+        self.assertEqual(prepare._path("k", [self.source], "a"), shipped / own.name)
+
+    def test_installed_a_source_is_known_by_name_and_size_not_time(self):
+        # Packing an application does not keep its files' times to the nanosecond.
+        import os
+        self.installed(Path(self.folder.name) / "prepared")
+        before = prepare._path("k", [self.source], "a")
+        os.utime(self.source, (1, 1))
+        self.assertEqual(before, prepare._path("k", [self.source], "a"))
+
+    def test_installed_another_version_shares_nothing_prepared(self):
+        # A release may change a data file without changing its size: nothing made from the old one may be used.
+        self.installed(Path(self.folder.name) / "prepared")
+        before = prepare._path("k", [self.source], "a")
+        with mock.patch.object(catalog, "VERSION", "9.9.9"):
+            self.assertNotEqual(before, prepare._path("k", [self.source], "a"))
 
     def test_writing_leaves_no_draft_behind(self):
         target = prepare._path("k", [self.source], "a")

@@ -12,6 +12,7 @@ PATHS = paths.resolve(dict(os.environ), Path.home(), Path(__file__).resolve().pa
 CLI = PATHS.engine
 FONT_HOME = PATHS.font_home                   # the engine scans $HOME/Library/Fonts
 CACHE = PATHS.cache
+VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
 WORLD_FILE = PATHS.world
 COUNTIES_FILE = PATHS.counties
 ELEVATION_FILE = PATHS.elevation

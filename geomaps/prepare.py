@@ -11,23 +11,40 @@ import os
 from pathlib import Path
 
 from . import catalog, contours, graticule, labels
-from .engine import cmd, gp, run
+from .engine import cmd, gp, run, stage
 
 CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
+STAGE_CONTOURS, STAGE_RIVERS = "準備等高線資料（這個範圍第一次用，會久一點）", "準備河川資料（這個範圍第一次用，會久一點）"
 CONTOUR_MARGIN = 0.01                         # degrees read beyond the area, so lines reach its edge
 
 
 def _stamp(source: Path) -> list:
-    """What changes when a source file is replaced, so files prepared from the old one are not reused."""
+    """What changes when a source file is replaced, so files prepared from the old one are not reused.
+
+    An installed copy's sources never change under it, and their times do not survive being packed: there
+    the name, the size and the program's version stand for the file, so what was prepared when it was built
+    is found again, and nothing prepared by an earlier version (whose data may have differed) is.
+    """
     stat = source.stat()
-    return [source.name, stat.st_mtime_ns, stat.st_size]
+    return [source.name, stat.st_size, catalog.VERSION] if catalog.PATHS.installed else [source.name, stat.st_mtime_ns, stat.st_size]
 
 
 def _path(kind: str, sources: list, *parts) -> Path:
+    """Where the prepared file is, or is to be written: the one that came with the application if there is one."""
     key = [CACHE_VERSION, [_stamp(s) for s in sources], *parts]
     digest = hashlib.sha1(json.dumps(key, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
+    name = f"{kind}_{digest}.geojson"
+    shipped = catalog.PATHS.prepared
+    if shipped and (shipped / name).exists():
+        return shipped / name
     catalog.CACHE.mkdir(parents=True, exist_ok=True)
-    return catalog.CACHE / f"{kind}_{digest}.geojson"
+    return catalog.CACHE / name
+
+
+def _own(path: Path) -> Path:
+    """Where this copy writes the file of that name itself: never among those that came with the application."""
+    catalog.CACHE.mkdir(parents=True, exist_ok=True)
+    return catalog.CACHE / path.name
 
 
 def _draft(path: Path) -> Path:
@@ -91,10 +108,12 @@ def clipped_contours(area_file: Path, bounds: list, interval: int, extra: list) 
     path = _path("contours", [catalog.ELEVATION_FILE], area_file.name, bounds, interval, extra)
     if path.exists():
         return path
+    stage(STAGE_CONTOURS)
     margin = [bounds[0] - CONTOUR_MARGIN, bounds[1] - CONTOUR_MARGIN, bounds[2] + CONTOUR_MARGIN, bounds[3] + CONTOUR_MARGIN]
     raw, draft = path.with_name(f"raw_{path.name}"), _draft(path)
     _write(raw, contours.contours(catalog.ELEVATION_FILE, margin, interval, extra))
     try:
+        stage(STAGE_CONTOURS)                  # tracing cannot be stopped midway: called off meanwhile, it ends here
         run([area_file, raw], [*gp("clip", input=raw.stem, clip=area_file.stem, output="cut"),
                                *cmd("share.exportLayer", {"layer": "cut", "path": str(draft)})])
         os.replace(draft, path)
@@ -111,6 +130,10 @@ def clipped_rivers(area_file: Path) -> tuple:
     tributaries = _path("tributaries", [source_t], area_file.name)
     if channels.exists() and tributaries.exists():
         return channels, tributaries
+    channels, tributaries = _own(channels), _own(tributaries)     # one of the pair missing: both are made here
+    if channels.exists() and tributaries.exists():
+        return channels, tributaries
+    stage(STAGE_RIVERS)
     draft_c, draft_t = _draft(channels), _draft(tributaries)
     try:
         run([area_file, source_c, source_t], [

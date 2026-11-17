@@ -7,7 +7,7 @@ from pathlib import Path
 from . import catalog, graticule, prepare, sheet
 from .engine import cmd, gp
 from .translate import (COLOURS, NAMES, POINT_PLACEMENT, WHITE, Job, Legend, compose, frame_of, label_commands,
-                        name_point_commands, sql_list)
+                        add_name_points, sql_list)
 
 DEGREE_METRES = 111_319.49                    # the engine's world projections: a degree on the equator, both ways
 MERCATOR_LIMIT = 80                           # degrees of latitude a Mercator map is cut off at
@@ -163,8 +163,7 @@ def build(recipe: dict, out: Path, dpi: int) -> Job:
     if own_names:
         points = prepare.name_points(catalog.WORLD_FILE, prepare.features_of(file), tuple(LABEL_FIELDS.values()),
                                      visible_rect(view, frame, layer["projection"], middle), file.name, gap=NAME_GAP, centre=middle)
-        job.data.append(points)
-        job.commands += name_point_commands(points.stem, NAMES, country_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), len(stack))
+        add_name_points(job, points, NAMES, country_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), len(stack))
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": projection})
     # The engine's own graticule does not appear in these projections; the lines above are ours.
     compose(recipe, job, colours, frame, view, Legend("", rows), out, dpi, [], engine_graticule=False)

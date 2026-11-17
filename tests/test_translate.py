@@ -1,3 +1,5 @@
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -132,3 +134,26 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(translate.source_lines(recipe), [])
         self.assertAlmostEqual(translate.frame_of(recipe).h, 297 - 2 * sheet.MARGIN)
 
+
+
+class NamePointsTest(unittest.TestCase):
+    def points(self, features: list) -> Path:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        file = Path(folder.name) / "names_x.geojson"
+        file.write_text(json.dumps({"type": "FeatureCollection", "features": features}), encoding="utf-8")
+        return file
+
+    def test_no_name_in_view_adds_no_layer(self):
+        # The engine makes no layer from a file without features, so renaming one would fail the whole drawing.
+        job = translate.Job(data=[], commands=[])
+        translate.add_name_points(job, self.points([]), "names", ["--cmd", "label"], 3)
+        self.assertEqual((job.data, job.commands), ([], []))
+
+    def test_names_in_view_are_loaded_and_renamed(self):
+        point = {"type": "Feature", "properties": {"LABEL": "臺北市"}, "geometry": {"type": "Point", "coordinates": [121.5, 25.0]}}
+        file = self.points([point])
+        job = translate.Job(data=[], commands=[])
+        translate.add_name_points(job, file, "names", ["--cmd", "label"], 3)
+        self.assertEqual(job.data, [file])
+        self.assertIn('layer.rename={"layer": "names_x", "name": "names"}', job.commands)

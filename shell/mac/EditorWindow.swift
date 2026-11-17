@@ -197,6 +197,11 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         ask("run", command.rawValue)
     }
 
+    /// Clicks a control of the page by its id. For `--check`, which has no mouse.
+    func press(_ id: String) {
+        web.callAsyncJavaScript("document.getElementById(id)?.click()", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+    }
+
     func allows(_ command: EditorCommand) -> Bool {
         state.can[command.needs] == true
     }

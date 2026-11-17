@@ -11,6 +11,7 @@ PREVIEW_CHOICES = {80: "草稿（最快）", 110: "標準", 150: "清楚", 200: 
 EXPORT_CHOICES = {150: "150 dpi（螢幕、投影片）", 300: "300 dpi（一般印刷）", 600: "600 dpi（精細印刷）"}
 MAX_PIXELS = 60_000_000                        # a larger picture can exhaust the engine's memory
 MM_PER_INCH = 25.4
+STAGE_DRAWING = "繪圖中"
 
 
 class ResolutionError(ValueError):
@@ -40,6 +41,7 @@ def render(given: dict, out: Path, dpi: int, cat: catalog.Catalog | None = None)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
     job = translate.build(normalized, cat, out, dpi)
+    engine.stage(STAGE_DRAWING)
     notes = engine.run(job.data, job.commands)
     if not out.exists():
         raise engine.EngineError("引擎沒有產生圖檔")

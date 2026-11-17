@@ -105,6 +105,7 @@ svg { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColo
   display: flex; align-items: center; gap: 0.55rem; width: 100%; cursor: pointer; text-align: left;
   padding: 0.42em 0.65em; background: none; border: 0; border-radius: var(--radius-small);
 }
+.side-item[hidden] { display: none; }
 .side-item:hover { background: var(--hover); }
 .side-item[aria-current="true"] { color: var(--on-accent); background: var(--accent); }
 .side-settings { margin-top: auto; color: var(--muted); }
@@ -248,6 +249,35 @@ select {
   font-size: var(--text-sm); color: var(--on-accent); background: var(--warn); border-radius: var(--radius);
   box-shadow: 0 10px 24px -10px oklch(20% 0.01 250 / 0.5);
 }
+
+/* A drawing under way (wait.js): a card over the sheet for a preview, a dialog in front of everything for
+   an export, a print or a file being opened. */
+.desk:has(.busy:not([hidden])) .page { opacity: 0.55; transition: opacity var(--duration-fast) var(--ease-out); }
+.busy {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3;
+  display: flex; align-items: center; gap: var(--space-3); max-width: calc(100% - 2 * var(--space-6));
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); font-size: var(--text-sm); color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 44px -16px oklch(15% 0.01 250 / 0.5);
+}
+.busy[hidden] { display: none; }
+.busy-text { display: grid; gap: 0.1em; min-width: 0; }
+.busy-text .wait-stage { font-size: var(--text-xs); color: var(--muted); }
+.busy-text .wait-stage:empty { display: none; }
+.wait-seconds { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
+.wait-cancel { flex: none; padding: 0.3em 0.9em; font: inherit; color: var(--text); background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-small); }
+.wait-cancel:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); }
+.wait-cancel:disabled { color: var(--muted); }
+.busy-spinner { flex: none; width: 1.15rem; height: 1.15rem; border: 2px solid var(--accent-line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.wait { width: 21rem; max-width: calc(100vw - 2rem); padding: 1.5rem; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 30px 70px -20px oklch(10% 0.01 250 / 0.55); }
+.wait[open] { display: grid; justify-items: center; gap: 0.7rem; text-align: center; }
+.wait::backdrop { background: oklch(15% 0.01 250 / 0.4); }
+.wait .busy-spinner { width: 1.8rem; height: 1.8rem; border-width: 3px; }
+.wait .wait-title { margin: 0; font-size: 1.05rem; font-weight: 650; }
+.wait-line { margin: 0; min-height: 1.4em; font-size: var(--text-sm); color: var(--muted); }
+.wait .wait-cancel { margin-top: 0.3rem; padding-inline: 1.6rem; }
+.side-back { margin-bottom: var(--space-2); color: var(--accent-text); border: 1px solid var(--accent-line); background: var(--accent-soft); }
+.side-back svg path { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The inspector */
 /* The inspector: a rail of icons at the window's edge, and beside it the panel of the tab picked there.

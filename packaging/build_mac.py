@@ -15,10 +15,12 @@ contents. The first time it is opened macOS asks the user to allow it.
 from __future__ import annotations
 
 import argparse
+import os
 import plistlib
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -34,6 +36,18 @@ ENGINE = WORKSPACE / "tools/rustgis-cli-0.6.0-macos-aarch64"
 FONTS = WORKSPACE / "fonts/src"
 FONT_FOLDERS = ["noto-sans-tc", "noto-serif-tc", "lxgw-wenkai-tc", "jf-openhuninn", "iansui"]
 WORK = WORKSPACE / "data/work"
+# Run as the installed program: draws every template's small picture, which also prepares the layers it needs.
+DRAW_TEMPLATES = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from geomaps import catalog, templates
+cat = catalog.load()
+world = catalog.load_world().codes if catalog.WORLD_FILE.exists() else []
+for template in templates.offered(cat, world):
+    templates.thumbnail(template["id"], cat, world, Path(sys.argv[2]), sys.argv[3])
+"""
+PREPARED_KINDS = ("area_", "world_", "graticule_", "contours_", "channels_", "tributaries_")   # not names_: those depend on the view
 # Source under data/work, and where it goes under Resources/data. Matches geomaps.paths.
 DATA = {
     "territory/county_regions.geojson": "territory", "world/countries.geojson": "world",
@@ -142,17 +156,20 @@ def add_fonts(resources: Path) -> None:
                 copy(file, resources / "licenses/fonts" / folder / file.name)
 
 
-def add_thumbnails(target: Path, version: str) -> None:
-    """Draws each template's small picture, so the first screen of a new installation shows them at once.
+def add_drawn(resources: Path, version: str) -> None:
+    """Draws each template once with the bundle's own data, and keeps what that leaves behind.
 
-    They are named as geomaps.templates names them, from the recipe and the version, so the installed
-    program finds them only while both still match.
+    The small pictures go to data/thumbnails, so the first screen of a new installation shows them at once.
+    The layers cut for the templates (rivers and contours take the engine up to half a minute) go to
+    data/prepared, so a template opens in a couple of seconds the first time too. Both are named as the
+    installed program will name them (geomaps.templates, geomaps.prepare): it runs here as if installed.
     """
-    sys.path.insert(0, str(REPO))
-    from geomaps import catalog, templates
-    world = catalog.load_world().codes if catalog.WORLD_FILE.exists() else []
-    for template in templates.offered(catalog.load(), world):
-        templates.thumbnail(template["id"], catalog.load(), world, target, version)
+    with tempfile.TemporaryDirectory(prefix="geomaps-build-") as cache:
+        subprocess.run([sys.executable, "-c", DRAW_TEMPLATES, str(REPO), str(resources / "data/thumbnails"), version], check=True,
+                       env={**os.environ, "GEOMAPS_RESOURCES": str(resources), "GEOMAPS_CACHE": cache})
+        for file in sorted(Path(cache).glob("*.geojson")):
+            if file.name.startswith(PREPARED_KINDS):
+                copy(file, resources / "data/prepared" / file.name)
 
 
 def info_plist(version: str) -> dict:
@@ -232,7 +249,7 @@ def build(runtime: Path, out: Path) -> Path:
     add_fonts(resources)
     for source, folder in DATA.items():
         copy(WORK / source, resources / "data" / folder / Path(source).name)
-    add_thumbnails(resources / "data/thumbnails", version)
+    add_drawn(resources, version)
     (resources / "licenses/NOTICE.md").write_text(NOTICE.format(version=version, python=python_version), encoding="utf-8")
 
     compile_shell(contents / "MacOS" / EXECUTABLE)

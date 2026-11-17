@@ -19,6 +19,7 @@ import sys
 import tempfile
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 import webbrowser
 from http import HTTPStatus
@@ -28,7 +29,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from geomaps import catalog, contours, recipe, render, templates          # noqa: E402
-from geomaps.engine import EngineError                         # noqa: E402
+from geomaps import engine                                     # noqa: E402
+from geomaps.engine import Cancelled, EngineError              # noqa: E402
 
 HOST, DEFAULT_PORT = "127.0.0.1", 8765
 PORTS_TRIED = 20                               # ports after the default tried when it is taken by something else
@@ -36,7 +38,7 @@ APP_NAME = "geo-teacher-maps"
 LOG_BYTES = 1_000_000
 HOSTED_PORT = 8775                             # a hosted server's first choice: see hosted_server
 READY = "geomaps-editor ready"                 # followed by the port, on standard output, once a hosted server listens
-VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
+VERSION = catalog.VERSION
 # Which copy this is: a second launch of the same copy shows the running editor, but a different copy
 # (another version, or a developer's checkout) must start its own and not hand the user someone else's.
 INSTANCE = hashlib.sha256(str(Path(__file__).resolve()).encode()).hexdigest()[:16]
@@ -47,7 +49,45 @@ THUMBNAILS = "/api/thumbnail/"
 EXPORTS = {"png": "image/png", "pdf": "application/pdf"}
 MAX_BODY = 256 * 1024                          # a recipe is a few kilobytes
 ENGINE = threading.Lock()                      # one drawing at a time: the cache files are shared
+ENGINE_POLL_SECONDS = 0.2                      # how often a drawing waiting its turn checks whether it was called off
+STAGE_WAITING, STAGE_STARTING = "等前一張圖畫完", "準備中"
+MAX_JOB_NAME = 64
 log = logging.getLogger("editor")
+
+
+class Jobs:
+    """The drawings asked for and not yet answered, by the name the page gave each, so the page can ask how
+    one is getting on or call it off."""
+
+    def __init__(self) -> None:
+        self._watches, self._lock = {}, threading.Lock()
+
+    def open(self, name) -> engine.Watch:
+        watch = engine.Watch()
+        if isinstance(name, str) and 0 < len(name) <= MAX_JOB_NAME:
+            with self._lock:
+                self._watches.setdefault(name, watch)      # a name in use stays with the drawing that has it
+        return watch
+
+    def close(self, watch: engine.Watch) -> None:
+        with self._lock:
+            self._watches = {name: w for name, w in self._watches.items() if w is not watch}
+
+    def find(self, name) -> engine.Watch | None:
+        with self._lock:
+            return self._watches.get(name) if isinstance(name, str) else None
+
+
+JOBS = Jobs()
+
+
+def take_turn(watch: engine.Watch) -> None:
+    """Waits for the engine to be free, and holds it. Raises Cancelled if the drawing is called off while it waits."""
+    watch.stage = STAGE_WAITING
+    while not ENGINE.acquire(timeout=ENGINE_POLL_SECONDS):
+        if watch.cancelled:
+            raise Cancelled()
+    watch.stage = STAGE_STARTING
 
 
 def world_codes() -> list:
@@ -117,6 +157,9 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/version":
             return self._json(HTTPStatus.OK, {"app": APP_NAME, "version": VERSION, "instance": INSTANCE})
+        if path == "/api/progress":
+            watch = JOBS.find(urllib.parse.parse_qs(self.path.partition("?")[2]).get("job", [""])[0])
+            return self._json(HTTPStatus.OK, {"stage": watch.stage if watch else ""})
         if path == "/api/options":
             return self._json(HTTPStatus.OK, options(catalog.load(), getattr(self.server, "hosted", False)))
         if path.startswith(THUMBNAILS):
@@ -148,10 +191,14 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_request():
             return self._json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
         path = self.path.split("?", 1)[0]
+        if path == "/api/cancel":
+            return self._cancel()
         if path not in ("/api/render", "/api/export"):
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        watch = None
         try:
             payload = self._body()
+            watch = JOBS.open(payload.get("job"))      # first of all: the page may call it off at any moment
             kind = "png" if path == "/api/render" else payload.get("format")
             if not isinstance(kind, str) or kind not in EXPORTS:
                 raise ValueError("format must be png or pdf")
@@ -161,10 +208,9 @@ class Handler(BaseHTTPRequestHandler):
             cat = catalog.load()
             page = recipe.normalize(payload.get("recipe"), cat, world_codes())["page"]
             dpi = render.check_resolution(wanted, choices, page, vector=kind == "pdf")
-            with tempfile.TemporaryDirectory(prefix="geomaps-") as folder, ENGINE:
-                out = Path(folder) / f"map.{kind}"
-                result = render.render(payload.get("recipe"), out, dpi)
-                data = out.read_bytes()
+            result, data = self._draw(watch, payload.get("recipe"), kind, dpi)
+        except Cancelled:
+            return self._json(HTTPStatus.CONFLICT, {"error": "已取消", "cancelled": True})
         except (recipe.RecipeError, render.ResolutionError) as error:
             return self._json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(error)})
         except (EngineError, contours.ElevationError) as error:
@@ -175,10 +221,35 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:                      # the page must get an answer; details go to the log, not the browser
             log.exception("unexpected failure")
             return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "出圖時發生未預期的錯誤，詳情在伺服器的記錄裡"})
+        finally:
+            if watch:
+                JOBS.close(watch)
         if path == "/api/export":
             return self._send(HTTPStatus.OK, data, EXPORTS[kind], {"Content-Disposition": f'attachment; filename="map.{kind}"'})
         self._json(HTTPStatus.OK, {"image": "data:image/png;base64," + base64.b64encode(data).decode(),
                                    "recipe": result["recipe"], "meta": result["meta"]})
+
+    def _draw(self, watch: engine.Watch, given, kind: str, dpi: int) -> tuple:
+        """(what render says, the file's bytes), drawn when the engine is free. Raises Cancelled when called off."""
+        take_turn(watch)
+        token = engine.WATCH.set(watch)
+        try:
+            with tempfile.TemporaryDirectory(prefix="geomaps-") as folder:
+                out = Path(folder) / f"map.{kind}"
+                return render.render(given, out, dpi), out.read_bytes()
+        finally:
+            engine.WATCH.reset(token)
+            ENGINE.release()
+
+    def _cancel(self) -> None:
+        """Calls a drawing off, by the name the page gave it. One already answered is not an error."""
+        try:
+            watch = JOBS.find(self._body().get("job"))
+        except (ValueError, json.JSONDecodeError) as error:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
+        if watch:
+            watch.cancel()
+        self._json(HTTPStatus.OK, {"cancelled": bool(watch)})
 
 
 def already_running(port: int) -> bool:

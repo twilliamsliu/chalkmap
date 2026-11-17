@@ -1,0 +1,72 @@
+"""Running the engine: being called off, and saying which step a drawing is at."""
+import stat
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from geomaps import catalog, engine
+
+
+def watched(test: unittest.TestCase) -> engine.Watch:
+    watch = engine.Watch()
+    token = engine.WATCH.set(watch)
+    test.addCleanup(engine.WATCH.reset, token)
+    return watch
+
+
+class StageTest(unittest.TestCase):
+    def test_without_a_watch_nothing_happens(self):
+        engine.stage("繪圖中")
+
+    def test_the_watch_shows_the_step(self):
+        watch = watched(self)
+        engine.stage("繪圖中")
+        self.assertEqual(watch.stage, "繪圖中")
+
+    def test_a_cancelled_drawing_stops_at_its_next_step(self):
+        watched(self).cancel()
+        with self.assertRaises(engine.Cancelled):
+            engine.stage("繪圖中")
+
+
+class RunTest(unittest.TestCase):
+    def engine_that(self, script: str) -> None:
+        """Stands a shell script in for the engine."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        cli = Path(folder.name) / "engine"
+        cli.write_text("#!/bin/sh\n" + script, encoding="utf-8")
+        cli.chmod(cli.stat().st_mode | stat.S_IXUSR)
+        patcher = mock.patch.object(catalog, "CLI", cli)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_notes_come_back_when_it_ends(self):
+        self.engine_that("echo 'rustgis-cli: something odd' >&2\n")
+        self.assertEqual(engine.run([], []), ["something odd"])
+
+    def test_a_failure_is_reported(self):
+        self.engine_that("echo 'rustgis-cli: no such layer' >&2\nexit 3\n")
+        with self.assertRaisesRegex(engine.EngineError, "no such layer"):
+            engine.run([], [])
+
+    def test_called_off_while_running_it_is_stopped(self):
+        self.engine_that("exec sleep 30\n")      # exec: one process, as the engine is
+        watch = watched(self)
+        threading.Timer(0.3, watch.cancel).start()
+        began = time.monotonic()
+        with self.assertRaises(engine.Cancelled):
+            engine.run([], [])
+        self.assertLess(time.monotonic() - began, 5)
+
+    def test_one_that_never_ends_is_stopped(self):
+        self.engine_that("exec sleep 30\n")      # exec: one process, as the engine is
+        with mock.patch.object(engine, "TIMEOUT_SECONDS", 0.3), self.assertRaisesRegex(engine.EngineError, "已中止"):
+            engine.run([], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

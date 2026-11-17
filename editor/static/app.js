@@ -5,6 +5,7 @@ import { buildStart } from "./start.js";
 import { buildGallery, buildRecent, segments } from "./gallery.js";
 import { OFFERED, readPrefs, withPref, shownTheme } from "./prefs.js";
 import { emptyHistory, remember, stepBack, stepForward } from "./history.js";
+import { newJob, cancelJob, waiting } from "./wait.js";
 
 const RENDER_DELAY_MS = 250;
 const VIEW_SETTLE_MS = 450;
@@ -35,7 +36,8 @@ const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame
   togglePanelLabel: $("toggle-panel-label"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
-  undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action") };
+  undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map") };
+const waitHolders = { card: $("busy"), dialog: $("wait") };
 
 let options = null;
 let recipe = null;
@@ -45,7 +47,12 @@ let running = false;
 let queued = false;
 let gesture = null;          // {dx, dy, zoom} in screen pixels and a zoom factor, while the view is being moved
 let lastGood = null;         // the last recipe the server drew
-let started = false;         // false while the start card is up: nothing is drawn until the user asks
+let started = false;         // a map is held: drawn, or on its way to being drawn
+let browsing = true;         // the first screen is up, over the map if one is held
+let draft = null;            // on the first screen: the recipe being picked there, not yet a map
+let mapNumber = 0;           // goes up when the map held is replaced, so a drawing of the old one is dropped when it arrives
+let shownView = null;        // the view of the drawing on screen
+let drawing = null;          // the name of the preview being drawn, to call it off by
 let exporting = false;       // a file is being made for export
 let opening = false;         // a recipe file is being read and drawn
 let stale = false;           // settings changed with automatic updating off: the preview is not this recipe
@@ -79,6 +86,7 @@ let asks = 0;
 function mayLeave(action) {
   if (!edited()) return true;
   if (!options.hosted) return window.confirm(DISCARD_QUESTION);
+  if (afterLeaving) return false;      // the shell's question is already up
   afterLeaving = action;
   tellHost("unsaved", { ask: ++asks });
   return false;
@@ -99,11 +107,11 @@ function assign(target, path, value) {
 // started, it also draws, unless they turned automatic updating off.
 function set(changes) {
   if (opening) return;         // the recipe on screen is about to be replaced: a change now would be lost unasked
-  const next = clone(recipe);
+  const next = clone(browsing ? draft : recipe);
   for (const [path, value] of Object.entries(changes)) assign(next, path, value);
-  if (!started) {
+  if (browsing) {
     for (const key of ["size", "orientation"]) if (`page.${key}` in changes) paper = { ...paper, [key]: changes[`page.${key}`] };
-    recipe = next;
+    draft = next;
     showStart();
     return;
   }
@@ -193,8 +201,9 @@ function showStart() {
   dom.templatesView.hidden = customising;
   dom.customView.hidden = !customising;
   $("show-templates").setAttribute("aria-current", String(!customising));
-  if (customising) buildStart(dom.start, recipe, options, set, begin);
-  else buildGallery(dom, { chosen, recipe }, options, { choose, start: (id) => { choose(id); begin(); }, custom, set });
+  dom.backToMap.hidden = !started;         // with a map held, this screen was only come to for a look
+  if (customising) buildStart(dom.start, draft, options, set, begin);
+  else buildGallery(dom, { chosen, recipe: draft }, options, { choose, start: (id) => { choose(id); begin(); }, custom, set });
   buildRecent(dom.recentHolder, dom.recentList, options.hosted ? recent : [],
     (index) => tellHost("openRecent", { index, ask: ++asks }, true));
 }
@@ -202,16 +211,16 @@ function showStart() {
 // Picks a template: its recipe, on the size of paper already chosen.
 function choose(id) {
   const template = options.templates.find((t) => t.id === id);
-  if (!template || started) return;
+  if (!template || !browsing) return;
   chosen = id;
   customising = false;
-  recipe = { ...clone(template.recipe), page: { ...template.recipe.page, ...paper } };
+  draft = { ...clone(template.recipe), page: { ...template.recipe.page, ...paper } };
   showStart();
 }
 
 function custom() {
   customising = true;
-  recipe = { ...clone(options.default), page: { ...options.default.page, ...paper } };
+  draft = { ...clone(options.default), page: { ...options.default.page, ...paper } };
   showStart();
 }
 
@@ -219,6 +228,7 @@ function custom() {
 // so anything still on its way to the preview blocks it.
 function exportBlocked() {
   if (!started) return "還沒有出圖";
+  if (browsing) return "先回到地圖";
   if (exporting) return "正在匯出";
   if (opening) return "正在打開地圖檔";
   if (running || queued || timer !== null || gesture) return "正在出圖，完成後才能匯出";
@@ -258,9 +268,9 @@ function allowed() {
   // The settings dialog is in front: nothing behind it may be changed from a menu or a key.
   if (dom.settings.open) return { settings: true };
   const working = running || queued || exporting || opening;
-  const steady = started && !opening && !exporting;            // the recipe may be changed now
-  return { fresh: started && !working, open: !working, save: started && !working, export: !exportBlocked(),
-    refresh: started && !working, view: steady && Boolean(meta.view), settings: true, panel: started,
+  const steady = started && !browsing && !opening && !exporting;            // the recipe may be changed now
+  return { fresh: started && !browsing && !working, open: !working, save: started && !working, export: !exportBlocked(),
+    refresh: steady && !working, view: steady && Boolean(meta.view), settings: true, panel: started && !browsing,
     undo: steady && (typing() || history.past.length > 0), redo: steady && (typing() || history.future.length > 0) };
 }
 
@@ -277,33 +287,41 @@ function tellHost(kind, detail, request = false) {
 
 // Shows the first screen (nothing drawn) or the workbench (toolbar, sheet, inspector).
 function showStage() {
-  dom.gallery.hidden = started;
-  dom.work.hidden = !started;
+  dom.gallery.hidden = !browsing;
+  dom.work.hidden = browsing;
   dom.print.hidden = !options.hosted;      // printing is the shell's: a browser has its own
   dom.exportMenu.open = false;
   dom.displayMenu.open = false;
   syncActions();
 }
 
+// Makes the recipe picked on the first screen the map. With a map already held, that one is replaced:
+// asked about first if it has unsaved changes.
 function begin() {
-  if (started) return;       // a second press of the button while the first is still being handled
-  started = true;
-  showStage();
-  showSettings();
-  draw();
+  const replace = () => {
+    if (!browsing) return;     // a second press of the button, or the answer to a question asked before something else happened
+    resetMap();
+    recipe = draft;
+    started = true;
+    browsing = false;
+    showStage();
+    showSettings();
+    draw();
+  };
+  if (browsing && (!started || mayLeave(replace))) replace();
 }
 
-function startOver() {
-  started = false;
-  customising = false;
-  paper = {};
-  chosen = options.templates[0]?.id ?? null;
-  recipe = clone(options.templates[0]?.recipe ?? options.default);
+// Forgets the map held: what was drawn, its file, its history.
+function resetMap() {
+  if (drawing) cancelJob(drawing);     // nobody waits for a picture of the map being replaced, and the next one would wait behind it
+  mapNumber += 1;
   meta = {};
   gesture = null;
   lastGood = null;
+  shownView = null;
   stale = false;
   failed = false;
+  queued = false;
   clearTimeout(timer);
   timer = null;
   baseline = null;
@@ -311,11 +329,33 @@ function startOver() {
   pendingSave = null;
   history = emptyHistory();
   dom.form.replaceChildren();          // the next map starts with every group of settings closed again
+  dom.preview.removeAttribute("src");
+  clearGesture();
   showMessage("");
+  showScale();
+}
+
+// Shows the first screen. A map held stays as it is behind it, to come back to.
+function browse() {
+  if (typing()) document.activeElement.blur();     // what was typed goes to the map, not to the screen that is coming up
+  browsing = true;
+  customising = false;
+  paper = {};
+  chosen = options.templates[0]?.id ?? null;
+  draft = clone(options.templates[0]?.recipe ?? options.default);
   showStage();
   showStart();
-  showScale();
-  showStatus("");
+  if (!started) showStatus("");
+  else dom.backToMap.focus();          // the button pressed to get here is hidden now
+}
+
+// Leaves the first screen for the map held, untouched since it was left.
+function backToMap() {
+  if (!started || !browsing) return;
+  browsing = false;
+  showStage();
+  placePage();
+  dom.fresh.focus();
 }
 
 function schedule(delay = RENDER_DELAY_MS) {
@@ -340,7 +380,7 @@ function showStatus(textContent, busy = false, action = null) {
 function showMessage(textContent) {
   dom.message.textContent = textContent || "";
   dom.message.hidden = !textContent;
-  if (textContent && !started) showStatus(textContent);
+  if (textContent && browsing) showStatus(textContent);
 }
 
 // The scale in the toolbar, between the zoom buttons.
@@ -349,20 +389,25 @@ function showScale() {
 }
 
 // Sends a request and waits at most `patienceMs` for it, so a drawing that never ends cannot leave
-// the page waiting, with its buttons off, for ever.
-async function post(path, body, patienceMs) {
+// the page waiting, with its buttons off, for ever. Meanwhile `title` shows with a way to call it off:
+// over the sheet, or with `modal` in front of everything. Called off, the error thrown has `cancelled` set.
+async function post(path, body, patienceMs, title, modal = false, job = newJob()) {
+  const done = waiting(waitHolders, { job, title, modal });
   let response;
   try {
-    response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, job }),
       signal: AbortSignal.timeout(patienceMs) });
   } catch (error) {
-    if (error.name === "TimeoutError") throw new Error(`等了 ${patienceMs / 1000} 秒還沒有結果，這一次先放棄。可以再試一次，或把範圍、解析度調小。`);
-    throw new Error("連不上出圖程式，請重新打開「地理出圖」。");
+    if (error.name !== "TimeoutError") throw new Error("連不上出圖程式，請重新打開「地理出圖」。");
+    cancelJob(job);            // the server would go on drawing something nobody waits for
+    throw new Error(`等了 ${patienceMs / 1000} 秒還沒有結果，這一次先放棄。可以再試一次，或把範圍、解析度調小。`);
+  } finally {
+    done();
   }
   if (response.ok) return response;
-  let reason = `伺服器回應 ${response.status}`;
-  try { reason = (await response.json()).error || reason; } catch { /* not JSON: keep the status */ }
-  throw new Error(reason);
+  let answer = {};
+  try { answer = await response.json(); } catch { /* not JSON: the status says what there is to say */ }
+  throw Object.assign(new Error(answer.error || `伺服器回應 ${response.status}`), { cancelled: answer.cancelled === true });
 }
 
 async function draw() {
@@ -371,10 +416,13 @@ async function draw() {
   running = true;
   syncActions();
   showStatus("出圖中…", true);
-  const started = performance.now();
+  const began = performance.now();
   const sent = recipe;
+  const map = mapNumber;
+  drawing = newJob();
   try {
-    const result = await (await post("/api/render", { recipe: sent, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS)).json();
+    const result = await (await post("/api/render", { recipe: sent, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS, "出圖中", false, drawing)).json();
+    if (map !== mapNumber) return;       // the map was replaced meanwhile: this is a picture of the old one
     // Edits made while this drawing was on its way stay: only an unchanged recipe takes the server's
     // completed copy. The drawing still shows, and the queued one replaces it.
     const current = recipe === sent;
@@ -383,29 +431,54 @@ async function draw() {
     failed = false;
     meta = current ? result.meta : { ...result.meta, view: meta.view || result.meta.view };
     lastGood = result.recipe;
+    shownView = result.meta.view;
     dom.preview.src = result.image;
     await dom.preview.decode().catch(() => {});
     if (current) clearGesture();
     placePage();
     if (!typing()) showSettings();
     showMessage("");
-    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    const seconds = ((performance.now() - began) / 1000).toFixed(1);
     showScale();
     showStatus(`已更新　紙張 ${meta.page.width} × ${meta.page.height} 公釐　出圖 ${seconds} 秒`);
   } catch (error) {
-    // A view the engine could not draw would fail every later drawing too: go back to the last one that worked.
+    if (map !== mapNumber) return;
+    if (error.cancelled && !lastGood) return abandon();
+    // The picture on screen is the last one that worked: the view goes back to it. (A view the engine
+    // could not draw would also fail every later drawing.)
     if (recipe === sent && lastGood) recipe = { ...clone(recipe), view: lastGood.view };
+    if (lastGood) meta = { ...meta, view: shownView };
     gesture = null;
-    failed = true;
-    if (baseline === null) baseline = JSON.stringify(sent);      // never drawn, but the settings chosen since are still work
     clearGesture();
+    showScale();
+    if (baseline === null) baseline = JSON.stringify(sent);      // never drawn, but the settings chosen since are still work
+    if (error.cancelled) return calledOff();
+    failed = true;
     showMessage(error.message);
     showStatus("沒有出圖");
   } finally {
     running = false;
+    drawing = null;
     if (queued) { queued = false; draw(); }
     syncActions();
   }
+}
+
+// A drawing was called off with an earlier one on screen: that one stays, and the settings may be ahead of it.
+function calledOff() {
+  queued = false;              // what waited behind it would be as slow
+  stale = JSON.stringify(recipe) !== JSON.stringify(lastGood);
+  if (!typing()) showSettings();
+  showStatus(stale ? "已取消出圖。畫面還是上一張，按「更新預覽」可以重畫" : "已取消出圖");
+}
+
+// The first drawing of a map was called off: there is nothing to show, so back to the first screen.
+function abandon() {
+  started = false;
+  resetMap();
+  if (browsing) showStart();   // already there, picking the next: what was picked stays
+  else browse();
+  showStatus("已取消出圖");
 }
 
 // Sizes the sheet to fit the desk and lays the draggable frame over the map.
@@ -597,11 +670,12 @@ async function exportAs(format) {
   syncActions();
   showStatus(`匯出 ${format.toUpperCase()} 中…`, true);
   try {
-    download(await (await post("/api/export", { recipe, format, dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS)).blob(), fileName(format));
+    const made = await post("/api/export", { recipe, format, dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, `匯出 ${format.toUpperCase()} 中`, true);
+    download(await made.blob(), fileName(format));
     showStatus(saving(fileName(format)));
   } catch (error) {
-    showMessage(error.message);
-    showStatus("匯出失敗");
+    if (!error.cancelled) showMessage(error.message);
+    showStatus(error.cancelled ? "已取消匯出" : "匯出失敗");
   } finally {
     exporting = false;
     dom.page.dataset.busy = "false";
@@ -624,12 +698,12 @@ async function printMap() {
   syncActions();
   showStatus("準備列印中…", true);
   try {
-    const sheet = await (await post("/api/export", { recipe, format: "pdf", dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS)).blob();
+    const sheet = await (await post("/api/export", { recipe, format: "pdf", dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, "準備列印中", true)).blob();
     tellHost("print", { pdf: await base64Of(sheet), title: recipe.title || "地圖", ask: ++asks }, true);
     showStatus("請在列印視窗選擇印表機");
   } catch (error) {
-    showMessage(error.message);
-    showStatus("沒有列印");
+    if (!error.cancelled) showMessage(error.message);
+    showStatus(error.cancelled ? "已取消列印" : "沒有列印");
   } finally {
     exporting = false;
     dom.page.dataset.busy = "false";
@@ -649,7 +723,8 @@ async function openRecipe(name, text, offer = null) {
     const loaded = JSON.parse(await text);
     if (typeof loaded !== "object" || loaded === null || Array.isArray(loaded)) throw new Error("不是「地理出圖」的地圖檔");
     // The server completes and checks the file; the page only ever holds a recipe it has returned.
-    const result = await (await post("/api/render", { recipe: loaded, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS)).json();
+    const result = await (await post("/api/render", { recipe: loaded, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS, `打開 ${name} 中`, true)).json();
+    mapNumber += 1;
     clearTimeout(timer);
     timer = null;
     queued = false;            // a drawing waiting for the map this one replaces
@@ -658,6 +733,7 @@ async function openRecipe(name, text, offer = null) {
     recipe = result.recipe;
     meta = result.meta;
     lastGood = result.recipe;
+    shownView = result.meta.view;
     stale = false;
     failed = false;
     baseline = JSON.stringify(recipe);
@@ -667,6 +743,7 @@ async function openRecipe(name, text, offer = null) {
     dom.preview.src = result.image;
     await dom.preview.decode().catch(() => {});
     started = true;
+    browsing = false;
     showStage();
     placePage();
     showSettings();
@@ -675,8 +752,11 @@ async function openRecipe(name, text, offer = null) {
     showStatus(`已打開 ${name}`);
     tellHost("opened", { name, offer, ask: ++asks }, true);
   } catch (error) {
-    showMessage(`這個檔案打不開：${error.message}`);
-    showStatus(started ? "沒有打開，畫面還是原來那張圖" : `「${name}」打不開：${error.message}`);
+    if (error.cancelled) showStatus(`已取消，沒有打開 ${name}`);
+    else {
+      showMessage(`這個檔案打不開：${error.message}`);
+      showStatus(started ? "沒有打開，原來那張圖還在" : `「${name}」打不開：${error.message}`);
+    }
   } finally {
     opening = false;
     dom.page.dataset.busy = "false";
@@ -699,7 +779,11 @@ function bindFiles() {
   fillResolution(dom.previewDpi, options.previewDpi, "previewDpi");
   fillResolution(dom.exportDpi, options.exportDpi, "exportDpi");
   dom.previewDpi.addEventListener("change", () => { if (started) schedule(0); });
-  dom.fresh.addEventListener("click", () => { if (mayLeave(startOver)) startOver(); });
+  dom.fresh.addEventListener("click", () => { if (allowed().fresh) browse(); });      // the map stays behind it: nothing to ask
+  dom.backToMap.addEventListener("click", backToMap);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && browsing && started && !document.querySelector("dialog[open]")) backToMap();
+  });
   for (const button of [dom.openFromGallery, dom.openFromWork]) button.addEventListener("click", () => dom.open.click());
   $("start-template").addEventListener("click", begin);
   $("back-to-templates").addEventListener("click", () => choose(chosen ?? options.templates[0]?.id));
@@ -793,7 +877,7 @@ function bindHost() {
     // A picture or PDF is written: say so, with a way to find it.
     exported: (name) => showStatus(`已存成 ${name}`, false, () => tellHost("reveal", { ask: ++asks }, true)),
     // The files opened or saved lately, newest first, for the start card.
-    recent: (names) => { recent = Array.isArray(names) ? names.map(String) : []; if (!started) showStart(); },
+    recent: (names) => { recent = Array.isArray(names) ? names.map(String) : []; if (browsing) showStart(); },
   });
 }
 
@@ -810,7 +894,8 @@ async function start() {
   bindHost();
   bindView();
   bindFiles();
-  startOver();
+  browse();
+  showScale();
   applyPrefs();
   // A link can skip the first screen: #taiwan or #world opens straight into that map. For looking at a
   // build, preferences can follow for that visit only, unsaved: #taiwan&theme=dark&panelSide=left.
