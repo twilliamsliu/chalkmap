@@ -35,7 +35,7 @@ const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame
   openFromGallery: $("open-from-gallery"), openFromWork: $("open-from-work"), scale: $("scale"), exportMenu: $("export-menu"),
   exportNote: $("export-note"), displayMenu: $("display-menu"), display: $("display-list"), rail: $("rail"),
   settings: $("settings"), prefTheme: $("pref-theme"), prefSide: $("pref-side"), togglePanel: $("toggle-panel"),
-  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"),
+  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map") };
@@ -76,7 +76,7 @@ let visiting = false;                      // preferences came with the link, fo
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 const THEMES = [["system", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]];
 const SIDES = [["left", "靠左"], ["right", "靠右"]];
-const TEXT_SIZES = [["small", "小"], ["normal", "標準"], ["large", "大"], ["xlarge", "特大"]];
+const TEXT_SIZES = [["small", "小"], ["normal", "標準"], ["large", "大"], ["xlarge", "特大"], ["xxlarge", "超大"], ["huge", "最大"]];
 // The sheet's texts that can be typed where they stand: their sizes in points, as translate.py sets them (wide page, narrow page).
 const TYPED_IN_PLACE = { title: { points: [20, 15], bold: true }, subtitle: { points: [10.5, 9], bold: false } };
 const WIDE_PAGE_MM = 190;
@@ -303,6 +303,7 @@ function showStage() {
   dom.work.hidden = browsing;
   dom.work.dataset.focus = focused ? "on" : "off";
   dom.leaveFocus.hidden = !focused;
+  if (!focused) dom.pointer.hidden = true;
   dom.print.hidden = !options.hosted;      // printing is the shell's: a browser has its own
   dom.exportMenu.open = false;
   dom.displayMenu.open = false;
@@ -829,6 +830,14 @@ function bindFiles() {
     if (browsing && started) backToMap();
     else if (focused) focus(false);
   });
+  // In focus mode a ring follows the pointer over the desk: what the teacher points at shows from the back of the room.
+  dom.desk.addEventListener("pointermove", (event) => {
+    if (!focused) return;
+    const desk = dom.desk.getBoundingClientRect();
+    dom.pointer.style.transform = `translate(${event.clientX - desk.left + dom.desk.scrollLeft}px, ${event.clientY - desk.top + dom.desk.scrollTop}px)`;
+    dom.pointer.hidden = false;
+  });
+  dom.desk.addEventListener("pointerleave", () => { dom.pointer.hidden = true; });
   dom.focusMode.addEventListener("click", () => focus(true));
   dom.leaveFocus.addEventListener("click", () => focus(false));
   for (const button of [dom.openFromGallery, dom.openFromWork]) button.addEventListener("click", () => dom.open.click());

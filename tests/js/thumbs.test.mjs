@@ -43,6 +43,6 @@ test("the size of the interface's text is a preference like the others", () => {
   const larger = withPref(kept, readPrefs(kept), "textSize", "large");
   assert.equal(larger.textSize, "large");
   assert.equal(readPrefs(kept).textSize, "large");
-  assert.equal(withPref(kept, larger, "textSize", "huge").textSize, "large");
-  assert.deepEqual(OFFERED.textSize, ["normal", "small", "large", "xlarge"]);
+  assert.equal(withPref(kept, larger, "textSize", "enormous").textSize, "large");
+  assert.deepEqual(OFFERED.textSize, ["normal", "small", "large", "xlarge", "xxlarge", "huge"]);
 });
