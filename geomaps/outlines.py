@@ -62,17 +62,12 @@ def on_page(counties: list, view: sheet.View, frame: sheet.Rect) -> list:
 
     Rings wholly outside the frame are left out, and counties with none left.
     """
-    east0, north0 = tm.from_lon_lat(*view.center)
-    per_metre = 1000 / view.scale
-    middle_x, middle_y = frame.x + frame.w / 2, frame.y + frame.h / 2
+    place = sheet.to_page(view, frame)
     out = []
     for county in counties:
         rings = []
         for ring in county["rings"]:
-            placed = []
-            for lon, lat in ring:
-                east, north = tm.from_lon_lat(lon, lat)
-                placed.append([round(middle_x + (east - east0) * per_metre, 2), round(middle_y - (north - north0) * per_metre, 2)])
+            placed = [[round(v, 2) for v in place(lon, lat)] for lon, lat in ring]
             xs, ys = [p[0] for p in placed], [p[1] for p in placed]
             if max(xs) >= frame.x and min(xs) <= frame.x + frame.w and max(ys) >= frame.y and min(ys) <= frame.y + frame.h:
                 rings.append(placed)

@@ -56,7 +56,7 @@ class SheetElementsTest(unittest.TestCase):
                 "sources": True, "graticule": False, **changes.pop("show", {})}
         recipe = {"base": "taiwan", "page": {"width": 210, "height": 297}, "show": show, "title": "標題", "subtitle": "副標題",
                   "font": "Noto Sans TC", "view": None, "counties": {"fill": "plain"}, "contours": {"show": False},
-                  "rivers": {"show": False}, "legend": {"position": "bottom-left", "layout": "vertical"}, "colour": "colour",
+                  "rivers": {"show": False}, "legend": {"position": "bottom-left", "layout": "vertical"}, "colour": "colour", "notes": [],
                   "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": sheet.FURNITURE_COLOUR},
                   "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0,
                                "colour": sheet.FURNITURE_COLOUR}, **changes}

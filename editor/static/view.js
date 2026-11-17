@@ -99,7 +99,7 @@ export function bindView() {
   dom.frame.addEventListener("lostpointercapture", release);     // a sheet or another window took the pointer mid-drag
   window.addEventListener("blur", release);
   dom.page.addEventListener("wheel", (event) => {
-    if (event.target !== dom.frame && !event.target.closest(".spot-inside")) return;     // over the map, or something drawn on it
+    if (event.target !== dom.frame && !event.target.closest(".spot-inside, .note-handle")) return;     // over the map, or something drawn on it
     event.preventDefault();
     const pixels = event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_PX : 1);
     nudge({ zoom: Math.exp(-pixels * WHEEL_ZOOM) });

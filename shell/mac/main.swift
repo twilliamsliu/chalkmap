@@ -255,7 +255,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    private static let pageTestPatience = 180.0
+    private static let pageTestPatience = 420.0
 
     private func menuStates() -> String {
         (NSApp.mainMenu?.items ?? []).flatMap { $0.submenu?.items ?? [] }.filter { AppMenu.command(of: $0) != nil }

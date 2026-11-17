@@ -9,7 +9,7 @@ import copy
 import math
 import re
 
-from . import catalog, classify, contours, sheet
+from . import catalog, classify, contours, notes, sheet
 
 VERSION = 1
 PAGE_MM = (60, 900)                           # the smallest and largest page side accepted
@@ -44,6 +44,7 @@ DEFAULT = {
     # program, or the user's own figures ({county: number}). `breaks` are used by the method "manual".
     "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
              "breaks": list(catalog.DENSITY_BREAKS)},
+    "notes": [],                              # words and shapes put on the map: see `notes`
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
     # Used when base is "world". No continents means all of them.
@@ -67,6 +68,13 @@ def _colours(value, count: int, what: str) -> list:
     if not isinstance(value, list) or len(value) != count or any(not isinstance(v, str) or not COLOUR.fullmatch(v) for v in value):
         raise RecipeError(f"{what}：要是 {count} 個顏色，寫成 #rrggbb")
     return [v.lower() for v in value]
+
+
+def _notes(given) -> list:
+    try:
+        return notes.normalize(given)
+    except notes.NoteError as error:
+        raise RecipeError(str(error)) from error
 
 
 def _figure(value) -> bool:
@@ -263,6 +271,7 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
             "highlight": _names(layer_c["highlight"], area["counties"], "塗深的縣市"),
         },
         "data": _data(r["data"], list(cat.counties)),
+        "notes": _notes(r["notes"]),
         "contours": {
             "show": bool(layer_k["show"]),
             "interval": _choice(layer_k["interval"], [0, *contours.INTERVALS], "等高距"),

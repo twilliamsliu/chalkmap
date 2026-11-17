@@ -1,6 +1,7 @@
 // The sheet on the desk: its size, the parts of the drawing that can be clicked, and the settings a click leads to.
 import { showTab, el } from "./controls.js";
 import { editInPlace, placeInPlace } from "./inline.js";
+import { placeNotes } from "./annotate.js";
 import { dom, s, typing } from "./state.js";
 import { showStatus } from "./status.js";
 import { set, showSettings } from "./draw.js";
@@ -29,6 +30,7 @@ export function placePage() {
   Object.assign(dom.frame.style, { left: `${f.x * perMm}px`, top: `${f.y * perMm}px`, width: `${f.w * perMm}px`, height: `${f.h * perMm}px` });
   placeSpots(perMm);
   placeInPlace(dom.page, perMm);
+  placeNotes(perMm);
 }
 
 // Lays a button over each element of the sheet (title, legend, north arrow...), where the server says

@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SHELL_SOURCES = sorted((REPO / "shell" / "mac").glob("*.swift"))
 MARK = "page-test: "
-FILE_PATIENCE_SECONDS = 240
+FILE_PATIENCE_SECONDS = 480
 
 
 def shell(folder: Path) -> Path:

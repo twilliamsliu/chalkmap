@@ -312,6 +312,27 @@ select {
 .side-back { margin-bottom: var(--space-2); color: var(--accent-text); border: 1px solid var(--accent-line); background: var(--accent-soft); }
 .side-back svg path { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
+/* Notes on the sheet (annotate.js): handles over what the drawing shows, to drag each note by. */
+.notes-layer { position: absolute; inset: 0; pointer-events: none; }
+.work[data-focus="on"] .notes-layer, .frame[data-moving="true"] ~ .notes-layer { display: none; }
+.note-handle { position: absolute; pointer-events: auto; cursor: move; touch-action: none; }
+.note-body { border-radius: 3px; outline: 1.5px dashed transparent; outline-offset: 2px; }
+.note-body:hover, .note-body:active { outline-color: var(--accent); background: color-mix(in oklch, var(--accent) 8%, transparent); }
+.note-end, .note-middle { width: 0; height: 0; }
+.note-end::after, .note-middle::after {
+  content: ""; position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; box-sizing: border-box;
+  background: #fff; border: 2px solid var(--accent); border-radius: 50%; opacity: 0.55; transition: opacity var(--duration-fast) var(--ease-out);
+}
+.note-middle::after { border-radius: 3px; }
+.note-end:hover::after, .note-middle:hover::after, .notes-layer:hover .note-handle::after { opacity: 1; }
+.note-add { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.note-new { cursor: pointer; padding: 0.35em 0.8em; font-size: var(--text-sm); color: var(--accent-text); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; }
+.note-new:hover { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.note-row .group-title { display: flex; align-items: center; gap: var(--space-2); }
+.note-row .group-title span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-remove { margin-left: auto; flex: none; width: 1.5rem; height: 1.5rem; padding: 0; cursor: pointer; color: var(--muted); background: none; border: 0; border-radius: var(--radius-small); }
+.note-remove:hover { color: var(--warn); background: var(--hover); }
+
 /* A text of the sheet being typed where it stands (inline.js). */
 .inline-edit {
   position: absolute; z-index: 2; box-sizing: border-box; margin: 0; padding: 0 0.3em; text-align: center; line-height: 1;

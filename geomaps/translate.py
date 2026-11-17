@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import catalog, classify, contours, prepare, sheet
+from . import catalog, classify, contours, notes, prepare, sheet
 from .engine import cmd, gp
 from .recipe import RecipeError
 
@@ -300,7 +300,7 @@ def furniture_look(recipe: dict, kind: str) -> dict:
 
 
 def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
-            out: Path, dpi: int, insets: list, engine_graticule: bool = True) -> None:
+            out: Path, dpi: int, insets: list, engine_graticule: bool = True, to_page=None) -> None:
     """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.
 
     The job's meta gets `elements`: where each thing on the sheet lies, in millimetres from the page's top
@@ -348,6 +348,10 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
         for row, line in enumerate(lines):
             paper.text(line, sheet.Rect(block.x, block.y + row * sheet.SOURCE_LINE_H, block.w, sheet.FOOTER_H - 2),
                        size=sheet.SOURCE_SIZE, color=colours["text"])
+    # The user's notes go on last, over everything. `to_page` places those held on the map; a world map has none.
+    places = notes.placed(recipe["notes"], frame, to_page, sheet.Rect(0, 0, page["width"], page["height"]))
+    notes.draw(paper, recipe["notes"], places)
+    job.meta["notes"] = places
     job.commands += paper.commands + cmd("layout.export", {"path": str(out), "dpi": dpi})
     job.meta.update({"page": {"width": page["width"], "height": page["height"]},
                      "frame": {"x": frame.x, "y": frame.y, "w": frame.w, "h": frame.h},
@@ -430,6 +434,6 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
             rivers = [f for f in prepare.features_of(channels) if f["properties"].get("RIVER_NAME") in wanted]
             points = prepare.name_points(channels, rivers, ("RIVER_NAME",), visible, sorted(wanted))
             add_name_points(job, points, RIVER_NAMES, river_label_commands(recipe, RIVER_NAMES, colours, POINT_PLACEMENT), len(stack) + 1)
-    compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets)
+    compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets, to_page=sheet.to_page(view, frame))
     job.meta["metresPerDegree"] = list(contours.tm.metres_per_degree(view.center[1]))
     return job

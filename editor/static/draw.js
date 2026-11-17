@@ -12,6 +12,7 @@ import { clearGesture } from "./view.js";
 import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
 import { openImporter } from "./import.js";
+import { addNote, centreNote, shown } from "./annotate.js";
 
 const RENDER_DELAY_MS = 250;
 
@@ -44,7 +45,7 @@ export function set(changes) {
 
 // Everything that shows the recipe's settings: the inspector, and the Display menu.
 export function showSettings() {
-  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter });
+  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown });
   buildDisplay(dom.display, s.recipe, set);
   markRail();
 }

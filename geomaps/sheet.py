@@ -106,6 +106,19 @@ def visible_rect(view: View, frame: Rect, inset: float = 0.94) -> tuple:
     return view.center[0] - half_w, view.center[1] - half_h, view.center[0] + half_w, view.center[1] + half_h
 
 
+def to_page(view: View, frame: Rect):
+    """A function from longitude and latitude to millimetres on the sheet, for a map of Taiwan at this view in
+    this frame. The map is drawn in TWD97 TM2, which `tm` converts to exactly: the view's centre is the frame's."""
+    east0, north0 = tm.from_lon_lat(*view.center)
+    per_metre = 1000 / view.scale
+    middle_x, middle_y = frame.x + frame.w / 2, frame.y + frame.h / 2
+
+    def place(lon: float, lat: float) -> tuple:
+        east, north = tm.from_lon_lat(lon, lat)
+        return middle_x + (east - east0) * per_metre, middle_y - (north - north0) * per_metre
+    return place
+
+
 def inset_side(frame: Rect, count: int) -> float:
     """The side of each square inset frame, so `count` of them fit down the frame's right edge."""
     return min(42.0, frame.w * 0.24, (frame.h - 40) / max(count, 1) - INSET_GAP)
@@ -204,6 +217,10 @@ class Sheet:
     def line(self, rect: Rect, colour: str, width: float) -> int:
         return self._add("layout.addElement", {"kind": "line", "dir": "horizontal", "color": colour, "width": width,
                                                "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
+
+    def shape(self, kind: str, rect: Rect, **look) -> int:
+        """A line, rectangle or ellipse in its box, looking as the engine takes it for that kind."""
+        return self._add("layout.addElement", {"kind": kind, "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h, **look})
 
     def frame(self, rect: Rect, view: View, graticule: bool = False) -> int:
         """A map frame at a view. `graticule` asks the engine for labelled latitude and longitude lines,

@@ -1,0 +1,88 @@
+// Notes on the map (words, arrows, lines, boxes, ellipses) as the page handles them: making a new one, and
+// working out where one lies once it has been dragged. Nothing here touches the page; annotate.js does that.
+// A note is held where it points (geomaps/notes.py): on the map as longitude and latitude, or on the page in millimetres.
+import { fromLonLat, toLonLat } from "./tm.js";
+
+export const KINDS = [["text", "文字"], ["arrow", "箭頭"], ["line", "線"], ["box", "方框"], ["ellipse", "圓圈"]];
+export const POINTS_OF = { text: ["at"], arrow: ["from", "to"], line: ["from", "to"], box: ["from", "to"], ellipse: ["from", "to"] };
+export const MOST = 40;
+const TEXT_COLOUR = "#222222";
+const SHAPE_COLOUR = "#c0392b";
+const NEW_SPAN = [16, 10];     // millimetres across and down that a new arrow, line, box or ellipse takes
+const STAGGER_MM = 4;          // each new note lies this far from where the last new one was put, so they do not hide one another
+const SMALLEST_MM = 2;         // a box or ellipse dragged smaller than this stays this large
+
+/** Whether a point of the sheet, in millimetres, is inside the map frame. */
+export const inFrame = ([x, y], frame) => x >= frame.x && x <= frame.x + frame.w && y >= frame.y && y <= frame.y + frame.h;
+
+/** What a map of Taiwan needs for points of the sheet to be told as places on the ground, or null when the
+ * drawing on screen cannot say (a world map, or nothing drawn yet).
+ * @param {{base: string}} recipe the recipe drawn
+ * @param {{frame?: object, view?: {center: number[], scale: number}}} meta what the server said of the drawing
+ * @returns {{frame: object, scale: number, east: number, north: number} | null} */
+export function ground(recipe, meta) {
+  if (recipe?.base !== "taiwan" || !meta?.frame || !meta?.view) return null;
+  const [east, north] = fromLonLat(...meta.view.center);
+  return { frame: meta.frame, scale: meta.view.scale, east, north };
+}
+
+/** A point of the sheet as longitude and latitude. */
+export function toMap([x, y], on) {
+  const perMm = on.scale / 1000;
+  return toLonLat(on.east + (x - on.frame.x - on.frame.w / 2) * perMm, on.north - (y - on.frame.y - on.frame.h / 2) * perMm);
+}
+
+/** How a note with these points on the sheet is to be held: on the map when the map can say where they are and
+ * all of them are inside its frame, else on the page.
+ * @param {number[][]} points millimetres
+ * @param {object | null} on `ground`
+ * @returns {{anchor: "map" | "page", points: number[][]}} */
+export function held(points, on) {
+  if (on && points.every((point) => inFrame(point, on.frame))) return { anchor: "map", points: points.map((point) => toMap(point, on)) };
+  return { anchor: "page", points: points.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]) };
+}
+
+// A note with its points replaced by these, given in millimetres of the sheet.
+function withPoints(note, points, on) {
+  const kept = held(points, on);
+  return { ...note, anchor: kept.anchor, ...Object.fromEntries(POINTS_OF[note.type].map((name, at) => [name, kept.points[at]])) };
+}
+
+/** A new note of a kind in the middle of the map frame, a little off from the last so that several do not pile up.
+ * @param {string} kind
+ * @param {{x: number, y: number, w: number, h: number}} frame
+ * @param {object | null} on `ground`
+ * @param {number} count how many notes there are already */
+export function newNote(kind, frame, on, count) {
+  const shift = (count % 6) * STAGGER_MM;
+  const [x, y] = [frame.x + frame.w / 2 + shift, frame.y + frame.h / 2 + shift];
+  if (kind === "text") return withPoints({ type: "text", text: "文字", size: "medium", colour: TEXT_COLOUR, bold: false, backed: true }, [[x, y]], on);
+  const look = kind === "box" || kind === "ellipse" ? { filled: false } : {};
+  const [across, down] = NEW_SPAN;
+  // An arrow starts lower left and points up to the right, at the middle; the others are laid about the middle.
+  const points = kind === "arrow" ? [[x - across, y + down], [x, y]] : [[x - across / 2, y - down / 2], [x + across / 2, y + down / 2]];
+  return withPoints({ type: kind, colour: SHAPE_COLOUR, width: "medium", ...look }, points, on);
+}
+
+/** A note after a drag. `points` are where it lay on the sheet (millimetres), `which` the part that was dragged:
+ * "all" moves the whole note, a number moves that one of its points. A box or ellipse keeps a least size.
+ * @param {object} note
+ * @param {number[][]} points
+ * @param {"all" | number} which
+ * @param {number} dx @param {number} dy millimetres
+ * @param {object | null} on `ground` */
+export function dragged(note, points, which, dx, dy, on) {
+  const moved = points.map(([x, y], at) => (which === "all" || which === at ? [x + dx, y + dy] : [x, y]));
+  if ((note.type === "box" || note.type === "ellipse") && which !== "all") {
+    const [fixed, free] = [moved[1 - which], moved[which]];
+    const apart = (a, b) => (Math.abs(a - b) >= SMALLEST_MM ? a : b + (a >= b ? SMALLEST_MM : -SMALLEST_MM));
+    moved[which] = [apart(free[0], fixed[0]), apart(free[1], fixed[1])];
+  }
+  // An arrow or line pulled down to nothing would be a speck with both handles on one spot: it stays as it was.
+  const [[x1, y1], [x2, y2]] = moved.length === 2 ? moved : [[0, 0], [SMALLEST_MM, 0]];
+  if (Math.hypot(x2 - x1, y2 - y1) < SMALLEST_MM) return note;
+  return withPoints(note, moved, on);
+}
+
+/** The notes with the one at `index` replaced, or left out when `note` is null. */
+export const withNote = (notes, index, note) => notes.flatMap((one, at) => (at !== index ? [one] : note ? [note] : []));

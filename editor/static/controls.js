@@ -1,6 +1,7 @@
 // Builds the settings rail from the recipe. Every control reads its value from the recipe and
 // reports a change as (path, value); it never keeps state of its own.
 
+import { KINDS as NOTE_KINDS, withNote } from "./notes.js";
 import { blend, browserStore, keepSaved, lastPalette, rememberLast, savedPalettes, withSaved, withoutSaved } from "./palettes.js";
 
 export const PRESETS = {
@@ -34,7 +35,7 @@ function group(title, hint, children) {
 }
 
 // The inspector's tabs, and the one showing. Which tab is open is how the user is working, not part of the map.
-const TABS = [["area", "範圍"], ["layers", "圖層"], ["text", "文字"], ["page", "紙張"]];
+const TABS = [["area", "範圍"], ["layers", "圖層"], ["text", "文字"], ["notes", "標註"], ["page", "紙張"]];
 let shownTab = "layers";
 
 export const currentTab = () => shownTab;
@@ -467,7 +468,60 @@ function pageGroup(recipe, options, set) {
 }
 
 // Rebuilds the inspector, keeping which tab is showing. `set` takes {path: value, ...}.
-// `actions` is what the inspector asks of the page beyond changing the recipe: {importData()}.
+const NOTE_SIZES = [["small", "小"], ["medium", "中"], ["large", "大"]];
+const NOTE_WIDTHS = [["thin", "細"], ["medium", "中"], ["thick", "粗"]];
+
+// A colour to pick, on a line with a word beside it.
+function colourPick(label, value, onChange) {
+  const picker = el("input", { type: "color", value, "aria-label": label, onchange: () => onChange(picker.value) });
+  return el("label", { class: "colour-pick" }, [picker, el("span", { text: label })]);
+}
+
+// The settings of one note, and where it has got to when the map does not show it.
+function noteRow(recipe, place, index, set, actions) {
+  const note = recipe.notes[index];
+  const change = (changes) => set({ notes: withNote(recipe.notes, index, { ...note, ...changes }) });
+  const kind = Object.fromEntries(NOTE_KINDS)[note.type];
+  const fields = [];
+  if (note.type === "text") {
+    fields.push(field("文字", text(note.text, (v) => change({ text: v }), { maxlength: 120 })),
+      field("大小", select(NOTE_SIZES, note.size, (v) => change({ size: v }))),
+      check("粗體", note.bold, (v) => change({ bold: v })),
+      check("文字後面墊白底", note.backed, (v) => change({ backed: v })));
+  } else {
+    fields.push(field("粗細", select(NOTE_WIDTHS, note.width, (v) => change({ width: v }))));
+    if (note.type === "box" || note.type === "ellipse") fields.push(check("裡面塗上淡淡的顏色", note.filled, (v) => change({ filled: v })));
+  }
+  fields.push(colourPick("顏色", note.colour, (v) => change({ colour: v })));
+  if (place && !place.drawn) {
+    const empty = note.type === "text" && !note.text;
+    fields.push(el("div", { class: "data-line" }, [
+      el("span", { text: empty ? "還沒有文字，圖上不會出現。" : note.anchor === "map" && !place.points.length ? "世界地圖上不會出現：它是釘在臺灣地圖的位置上的。" : "不在目前的畫面裡。" }),
+      ...(empty ? [] : [el("button", { type: "button", class: "small", text: "移到畫面中央", onclick: () => actions.centreNote(index) })])]));
+  }
+  const remove = el("button", { type: "button", class: "note-remove", title: "刪掉這個標註", "aria-label": `刪掉標註 ${index + 1}`,
+    onclick: () => set({ notes: withNote(recipe.notes, index, null) }) }, [el("span", { text: "×", "aria-hidden": "true" })]);
+  const heading = note.type === "text" && note.text ? `${kind}：${note.text}` : kind;
+  return el("section", { class: "group note-row", "data-note": index }, [
+    el("h3", { class: "group-title" }, [el("span", { text: `${index + 1}　${heading}` }), remove]),
+    el("div", { class: "group-body" }, fields)]);
+}
+
+// The notes tab: buttons that put a new note on the map, and the settings of each note there is.
+function notesPanel(recipe, meta, set, actions) {
+  const places = Object.fromEntries((meta.notes || []).map((place) => [place.index, place]));
+  const add = el("div", { class: "note-add" }, NOTE_KINDS.map(([kind, label]) =>
+    el("button", { type: "button", class: "note-new", text: `＋${label}`, onclick: () => actions.addNote(kind) })));
+  const hint = recipe.notes.length ? "在圖上拖曳就能移動；拖圓點可以改方向與大小。點一下標註，會跳到它的設定。"
+    : "按上面的按鈕，在圖的中央加上文字、箭頭、線、方框或圓圈，再拖到要的地方。";
+  const held = recipe.base === "taiwan" ? "放在地圖裡的標註會跟著地圖走：平移、縮放之後還是指著同一個地方。放在圖框外的固定在紙上。"
+    : "世界地圖上的標註固定在紙上：平移或縮放之後要自己再拖。";
+  return [add, el("p", { class: "group-note", text: hint }), el("p", { class: "group-note", text: held }),
+    // Where a note lies is known only of the notes the drawing on screen shows: one changed since has no place yet.
+    ...recipe.notes.map((_, index) => noteRow(recipe, actions.noteShown(index) ? places[index] : null, index, set, actions))];
+}
+
+// `actions` is what the inspector asks of the page beyond changing the recipe: {importData(), addNote(kind), centreNote(index), noteShown(index)}.
 export function buildControls(form, recipe, options, meta, set, actions) {
   // The rebuild replaces every control, so the one in use is found again by its place in the inspector.
   const focusable = "input, select, textarea, button";
@@ -479,6 +533,7 @@ export function buildControls(form, recipe, options, meta, set, actions) {
     layers: world ? [worldLayerGroup(recipe, options, set)]
       : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set), riversGroup(recipe, meta, set)],
     text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
+    notes: notesPanel(recipe, meta, set, actions),
     page: [pageGroup(recipe, options, set)],
   };
   form.replaceChildren(...TABS.map(([key, label]) =>

@@ -71,6 +71,7 @@ for each file. `helpers.js` is put in front of every test file.
 | `geomaps/prepare.py` | Layers cut to the map's area ahead of drawing, cached in `data/cache/`; the packaged application carries the templates' own |
 | `geomaps/labels.py` | Where a feature's name goes so it stays inside a zoomed or cropped view |
 | `geomaps/outlines.py` | County outlines in millimetres of the sheet, so the page can tell which county the pointer is over |
+| `geomaps/notes.py` | Words, arrows, lines, boxes and ellipses the user puts on the map: checking them, placing them on the sheet |
 | `geomaps/classify.py` | Dividing figures into classes (manual, equal, quantile, natural breaks) and naming the classes |
 | `geomaps/graticule.py` | Latitude and longitude lines as data, for world projections the engine draws none in |
 | `geomaps/contours.py` | Contour lines traced from the 20 m elevation GeoTIFF (marching squares) |
@@ -87,6 +88,7 @@ for each file. `helpers.js` is put in front of every test file.
 | `editor/static/gallery.js` | The first screen: the wall of templates and the recent files |
 | `editor/static/start.js` | Setting a map up from scratch: a few coarse choices before anything is drawn |
 | `editor/static/wait.js` | A drawing that takes a while: its step, the seconds so far, and Cancel |
+| `editor/static/notes.js`, `annotate.js`, `tm.js` | Notes on the map: making and dragging them, the handles over the sheet, and the map's projection for telling a point of the sheet as a place |
 | `editor/static/csv.js`, `import.js` | Reading a table of figures by county (CSV file or pasted cells), and the dialog that brings them in |
 | `editor/static/pointer.js` | Focus mode's pointer: a ring, and the county under it lit up |
 | `editor/static/palettes.js` | The user's own palettes: the one used last and those saved on this computer |
@@ -122,6 +124,7 @@ for each file. `helpers.js` is put in front of every test file.
   "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": "#222222"},
   "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0, "colour": "#222222"},
   "counties": {"fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "highlight": []},
+  "notes": [{"type": "text", "anchor": "map", "at": [120.957, 23.47], "text": "玉山", "size": "medium", "colour": "#222222", "bold": false, "backed": true}],
   "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5, "breaks": [200, 500, 1000, 2000]},
   "contours": {"show": true, "interval": 0, "labels": true},
   "rivers": {"show": true, "tributaries": true, "names": ["淡水河", "基隆河"]}
@@ -143,5 +146,5 @@ The code is under the Apache License 2.0 (`LICENSE`, `NOTICE`). The repository h
 - Dragging and zooming on the preview have not been exercised in a real browser session by the author.
 - The map frame's own border cannot be hidden (the engine draws it).
 - Contours are not smoothed. Names kept in view are not checked against each other for overlap.
-- County figures only (the program's population density or the user's own); none for the countries of a world map. No free text on the map; no hill shading.
+- County figures only (the program's population density or the user's own); none for the countries of a world map. Notes on a world map are held on the page, not on the map. No hill shading.
 - World maps: the graticule has no degree labels; no sub-national boundaries; where countries are small and close, some names are thinned out.
