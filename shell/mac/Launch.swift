@@ -3,7 +3,7 @@ import Foundation
 /// The words the shell itself shows. The editor page has its own.
 enum Text {
     static let appName = "地理出圖"
-    static let tagline = "給地理老師的出圖工具"
+    static let tagline = "簡易乾淨的出圖工具"
     static let cannotStart = "地理出圖沒有辦法啟動"
     static let stoppedUnexpectedly = "出圖程式意外結束了"
     static let reopen = "請重新打開「地理出圖」。還沒儲存的設定不會保留。"

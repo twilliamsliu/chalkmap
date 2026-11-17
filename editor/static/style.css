@@ -94,6 +94,8 @@ svg { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColo
 .segments { display: inline-flex; padding: 2px; gap: 2px; background: var(--sunken); border-radius: var(--radius); }
 .segment { cursor: pointer; padding: 0.3em 0.95em; font-size: var(--text-sm); color: var(--muted); background: none; border: 0; border-radius: var(--radius-small); }
 .segment:hover { color: var(--text); }
+/* Drawn inside the button: outside it, the ring would run under the choice next to it. */
+.segment:focus-visible { outline-offset: -2px; }
 .segment[aria-pressed="true"] { color: var(--text); font-weight: 600; background: var(--panel); box-shadow: 0 1px 2px oklch(20% 0.01 250 / 0.14); }
 
 /* ---------- The first screen ---------- */
