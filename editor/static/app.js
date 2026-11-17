@@ -3,7 +3,7 @@
 import { buildControls, buildDisplay, showTab, currentTab, baseChanges, el } from "./controls.js";
 import { buildStart } from "./start.js";
 import { buildGallery, buildRecent, segments } from "./gallery.js";
-import { OFFERED, readPrefs, withPref, shownTheme } from "./prefs.js";
+import { OFFERED, readPrefs, withPref, shownTheme, readLook, withLook, LOOK_DEFAULTS, LOOK_RANGES } from "./prefs.js";
 import { emptyHistory, remember, stepBack, stepForward } from "./history.js";
 import { newJob, cancelJob, waiting } from "./wait.js";
 import { editInPlace, placeInPlace } from "./inline.js";
@@ -36,7 +36,8 @@ const dom = { form: $("controls"), page: $("page"), preview: $("preview"), frame
   openFromGallery: $("open-from-gallery"), openFromWork: $("open-from-work"), scale: $("scale"), exportMenu: $("export-menu"),
   exportNote: $("export-note"), displayMenu: $("display-menu"), display: $("display-list"), rail: $("rail"),
   settings: $("settings"), prefTheme: $("pref-theme"), prefSide: $("pref-side"), togglePanel: $("toggle-panel"),
-  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), prefPointer: $("pref-pointer"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
+  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), prefPointer: $("pref-pointer"), focusBar: $("focus-bar"), focusPointer: $("focus-pointer"), focusColour: $("focus-colour"),
+  focusSize: $("focus-size"), focusStrength: $("focus-strength"), focusReset: $("focus-reset"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map") };
@@ -76,6 +77,7 @@ const HINT_SEEN = "hintSeen";
 // The browser's storage, or a stand-in that keeps nothing when storage is turned off.
 const storage = (() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => {} }; } })();
 let prefs = readPrefs(storage);            // the look and layout this user likes: prefs.js
+let look = readLook(storage);              // how the pointer of focus mode looks: prefs.js
 let visiting = false;                      // preferences came with the link, for this visit only (see start)
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 const THEMES = [["system", "跟隨系統"], ["light", "淺色"], ["dark", "深色"]];
@@ -157,6 +159,8 @@ function applyPrefs() {
   root.dataset.text = prefs.textSize;
   segments(dom.prefText, TEXT_SIZES, prefs.textSize, (value) => prefer("textSize", value));
   segments(dom.prefPointer, POINTERS, prefs.pointer, (value) => prefer("pointer", value));
+  segments(dom.focusPointer, POINTERS, prefs.pointer, (value) => prefer("pointer", value));
+  showLook();
   dom.work.dataset.side = prefs.panelSide;
   dom.work.dataset.panel = prefs.panelOpen ? "open" : "closed";
   dom.togglePanelLabel.textContent = prefs.panelOpen ? "收起" : "展開";
@@ -310,6 +314,7 @@ function showStage() {
   dom.work.hidden = browsing;
   dom.work.dataset.focus = focused ? "on" : "off";
   dom.leaveFocus.hidden = !focused;
+  dom.focusBar.hidden = !focused;
   if (!focused) pointer.leave();
   dom.print.hidden = !options.hosted;      // printing is the shell's: a browser has its own
   dom.exportMenu.open = false;
@@ -544,12 +549,38 @@ function typeInPlace(e) {
   () => { if (started && !typing()) showSettings(); });     // a drawing that ended meanwhile left the inspector as it was
 }
 
+// Makes the pointer of focus mode look as `look` says, and the bar's controls show it. With the ring off its size
+// has nothing to set; with ring and county both off, nothing has.
+function showLook() {
+  const root = document.documentElement.style;
+  root.setProperty("--pointer-colour", look.colour);
+  root.setProperty("--pointer-size", `${look.size}px`);
+  root.setProperty("--pointer-strength", String(look.strength / 100));
+  dom.focusColour.value = look.colour;
+  dom.focusSize.value = String(look.size);
+  dom.focusStrength.value = String(look.strength);
+  dom.focusSize.disabled = !["both", "ring"].includes(prefs.pointer);
+  dom.focusColour.disabled = prefs.pointer === "none";
+  dom.focusStrength.disabled = prefs.pointer === "none";
+  dom.focusReset.hidden = Object.keys(LOOK_DEFAULTS).every((key) => look[key] === LOOK_DEFAULTS[key]);
+}
+
+// Changes one setting of the pointer's look.
+function setLook(key, value) {
+  look = withLook(storage, look, key, value);
+  showLook();
+}
+
 // Whether the county under the pointer is to be lit: asked for, in focus mode, on a map of Taiwan that
 // shows its counties somehow. One with neither borders nor fill would have its boundaries given away.
 const lightsCounties = () => focused && ["both", "county"].includes(prefs.pointer) && lastGood?.base === "taiwan"
   && (lastGood.counties.borders || lastGood.counties.fill !== "none");
 // Whether the picture on screen is standing still: nothing on its way to replace it, and it is not being moved.
 const settled = () => !running && !queued && timer === null && !gesture;
+
+// What is drawn over the map, where no county is lit: the legend, the north arrow, the scale bar, the inset maps.
+const OVER_THE_MAP = ["legend", "northArrow", "scaleBar", "insets"];
+const onTheMap = () => (meta.elements || []).filter((element) => OVER_THE_MAP.includes(element.key));
 
 // Takes the county outlines away, and drops any answer still on its way: the picture is changing.
 function dropOutlines() {
@@ -569,7 +600,9 @@ async function syncOutlines() {
       body: JSON.stringify({ recipe: drawn }), signal: AbortSignal.timeout(OUTLINES_PATIENCE_MS) });
     if (!response.ok) return;
     const { counties } = await response.json();
-    if (asked === outlinesAsked && lightsCounties() && settled() && lastGood === drawn && Array.isArray(counties)) pointer.outline(counties, meta.page, meta.frame);
+    if (asked === outlinesAsked && lightsCounties() && settled() && lastGood === drawn && Array.isArray(counties)) {
+      pointer.outline(counties, meta.page, meta.frame, onTheMap());
+    }
   } catch { /* no outlines this time */ }
 }
 
@@ -873,11 +906,18 @@ function bindFiles() {
   // The county under it lights up too, with its name only on a map that prints the names: a fill-in map keeps its answers.
   dom.desk.addEventListener("pointermove", (event) => {
     if (!focused) return;
+    if (event.target.closest?.("#focus-bar, #leave-focus")) return pointer.leave();      // over the controls the pointer is just a pointer
     const want = { ring: ["both", "ring"].includes(prefs.pointer), county: lightsCounties(), names: lastGood?.counties.labels === "name" };
-    const insets = (meta.elements || []).filter((element) => element.key === "insets");
-    pointer.move(event, want, Number(dom.page.dataset.perMm), meta.frame, insets);
+    pointer.move(event, want, Number(dom.page.dataset.perMm), meta.frame, onTheMap());
   });
   dom.desk.addEventListener("pointerleave", () => pointer.leave());
+  for (const [control, key] of [[dom.focusSize, "size"], [dom.focusStrength, "strength"]]) {
+    [control.min, control.max] = LOOK_RANGES[key].map(String);
+    control.addEventListener("input", () => setLook(key, control.value));
+  }
+  dom.focusColour.addEventListener("input", () => setLook("colour", dom.focusColour.value));
+  dom.focusReset.addEventListener("click", () => { for (const [key, value] of Object.entries(LOOK_DEFAULTS)) setLook(key, value); });
+  dom.focusBar.addEventListener("submit", (event) => event.preventDefault());
   dom.focusMode.addEventListener("click", () => focus(true));
   dom.leaveFocus.addEventListener("click", () => focus(false));
   for (const button of [dom.openFromGallery, dom.openFromWork]) button.addEventListener("click", () => dom.open.click());

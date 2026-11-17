@@ -4,6 +4,7 @@
 import { el } from "./controls.js";
 
 const SVG = "http://www.w3.org/2000/svg";
+const CLIP_ID = "outline-window";
 const NAME_GAP_PX = 22;        // the county's name sits this far below and right of the pointer
 
 const shape = (name, attributes = {}) => {
@@ -32,13 +33,18 @@ export function createPointer({ page, desk, ring }) {
   };
 
   return {
-    /** Lays the counties of the drawing on screen over it. `sheet` is {width, height} of the page, `frame` the map's rectangle, all in mm. */
-    outline(counties, sheet, frame) {
-      const inner = shape("svg", { x: frame.x, y: frame.y, width: frame.w, height: frame.h, viewBox: `${frame.x} ${frame.y} ${frame.w} ${frame.h}` });
+    /** Lays the counties of the drawing on screen over it. `sheet` is {width, height} of the page and `frame` the
+     * map's rectangle, in mm. `covered` are the rectangles of what is drawn over the map (legend, north arrow, scale
+     * bar, inset maps): a lit county is cut away there, so it never paints over them. They must not overlap one another. */
+    outline(counties, sheet, frame, covered = []) {
+      const box = (r) => `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}Z`;
+      const window = shape("clipPath", { id: CLIP_ID });
+      window.append(shape("path", { d: [frame, ...covered].map(box).join(""), "clip-rule": "evenodd" }));
+      const group = shape("g", { "clip-path": `url(#${CLIP_ID})` });
       paths = counties.map((county) => ({ name: county.name, path: shape("path", { d: pathOf(county.rings), "fill-rule": "evenodd" }) }));
-      inner.append(...paths.map((entry) => entry.path));
+      group.append(...paths.map((entry) => entry.path));
       layer.setAttribute("viewBox", `0 0 ${sheet.width} ${sheet.height}`);
-      layer.replaceChildren(inner);
+      layer.replaceChildren(window, group);
       lit = null;
     },
     /** Takes the outlines away: the drawing they belong to is no longer the one on screen. */
