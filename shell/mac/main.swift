@@ -238,14 +238,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Runs a test script in the page once it has had a moment to load, prints what the script returns after
+    /// Runs a test script in the page once the page has started, prints what the script returns after
     /// "page-test: ", and quits: with 0 when the script ran to its end, whatever it found. The script waits
     /// for what it needs itself; one that never ends is stopped.
     private func pageTest(_ editor: EditorWindow, _ file: URL) {
         let say: (String) -> Void = { FileHandle.standardOutput.write(($0 + "\n").data(using: .utf8)!) }
         guard let script = try? String(contentsOf: file, encoding: .utf8) else { say("page-test: cannot read \(file.path)"); exit(2) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pageTestPatience) { say("page-test: timed out"); exit(3) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        editor.whenPageIsUp {
             editor.runTest(script) { result in
                 switch result {
                 case .success(let text): say("page-test: \(text)"); exit(0)

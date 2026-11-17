@@ -39,7 +39,7 @@ class InfoPlistTest(unittest.TestCase):
         self.assertTrue((REPO / "packaging" / f"{self.info['CFBundleIconFile']}.icns").is_file())
 
     def test_recipe_extension_matches_the_page(self):
-        page = (REPO / "editor/static/app.js").read_text(encoding="utf-8")
+        page = (REPO / "editor/static/files.js").read_text(encoding="utf-8")
         self.assertIn(f'RECIPE_EXTENSION = "{build_mac.RECIPE_EXTENSION}"', page)
 
 

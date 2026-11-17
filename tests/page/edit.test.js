@@ -70,17 +70,23 @@ test("the title is typed where it stands: Enter keeps it, Escape drops it", asyn
   equal((await recipeNow()).title, "北部各縣市", "the title is untouched");
 });
 
-test("Undo in a text box undoes the typing, not the map", async () => {
+test("Undo in a text box is about the typing: the map's last change stays", async () => {
+  // The step before this one typed a title. Undo from inside a text box must leave it, and the map's
+  // history, alone; the same Undo from outside the box takes that title back.
   const input = document.querySelector('#controls [data-target="title"] input');
   $("rail").querySelector('[data-tab="text"]').click();
+  equal((await recipeNow()).title, "北部各縣市", "the title to begin with");
   input.focus();
   await canBe({ undo: true });
-  const before = (await recipeNow()).title;
-  input.focus();
   window.geomapsEditor.run("undo");
-  await sleep(300);
-  equal((await recipeNow()).title, before, "the map's title after Undo in the box");
-  input.blur();
+  await sleep(400);
+  equal((await recipeNow()).title, "北部各縣市", "Undo in the box does not undo the map");
+  document.querySelector('#controls [data-target="title"] input').blur();
+  window.geomapsEditor.run("undo");
+  await drawn();
+  equal((await recipeNow()).title, "臺灣各縣市人口密度", "Undo outside the box does");
+  window.geomapsEditor.run("redo");
+  await drawn();
 });
 
 test("the legend, north arrow and scale bar go where they are put, and never over one another", async () => {

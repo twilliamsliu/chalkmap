@@ -122,18 +122,21 @@ test("a map that shows neither borders nor fill gives no county away", async () 
   await drawn();
   labelled("顯示縣市界線").click();
   await drawn();
+  const askedFor = requests.filter((request) => request.path === "/api/outlines").length;
   $("focus-mode").click();
-  await sleep(1200);
+  await sleep(600);
   over(0.55, 0.5);
   equal([outlines(), lit(), $("pointer").hidden], [0, 0, false], "no outlines, only the ring");
+  equal(requests.filter((request) => request.path === "/api/outlines").length, askedFor, "the server is not asked for outlines");
   press("Escape");
 });
 
 test("a world map has the ring and no counties", async () => {
   $("new-recipe").click();
   document.querySelector('[data-template="world"]').click();
+  const asked = heard.filter((news) => news.kind === "unsaved").length;
   $("start-template").click();
-  await until(() => heard.some((news) => news.kind === "unsaved"), "the question about the changed map");
+  await until(() => heard.filter((news) => news.kind === "unsaved").length === asked + 1, "the question about the changed map");
   window.geomapsEditor.proceed();
   await drawn("the world map");
   $("focus-mode").click();

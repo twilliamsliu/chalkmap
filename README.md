@@ -76,7 +76,12 @@ for each file. `helpers.js` is put in front of every test file.
 | `geomaps/tm.py` | TWD97 TM2 to and from longitude and latitude |
 | `geomaps/catalog.py` | Data files, fonts, palettes, counties and regions |
 | `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing under way, `/api/outlines` |
-| `editor/static/` | The page: `app.js` (state, preview, pan and zoom), `controls.js` (the tabbed inspector) |
+| `editor/static/` | The page, as ES modules. `app.js` starts it and ties the controls and a shell's commands to the rest; `controls.js` builds the tabbed inspector |
+| `editor/static/state.js` | The page's elements and everything that changes while it is up, in one object every other module works on |
+| `editor/static/draw.js`, `stage.js` | A recipe changing and being drawn, with Undo and Redo; the first screen and the workbench, starting and replacing a map |
+| `editor/static/page.js`, `view.js` | The sheet on the desk and its clickable parts; dragging and zooming into a new view |
+| `editor/static/files.js`, `shell.js` | Saving, exporting, printing, opening; talking to an application shell |
+| `editor/static/actions.js`, `status.js`, `looks.js`, `focus.js` | What may be done now; the status line; theme, panel and text size; focus mode |
 | `geomaps/templates.py` | Ready-made maps to start from, and the small picture of each |
 | `editor/static/gallery.js` | The first screen: the wall of templates and the recent files |
 | `editor/static/start.js` | Setting a map up from scratch: a few coarse choices before anything is drawn |

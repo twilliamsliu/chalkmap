@@ -69,8 +69,9 @@ test("the custom palette starts from the one in use, and each colour can be set"
 test("a map goes back to its own custom colours, not to the ones this computer used last", async () => {
   const palette = (name) => [...document.querySelectorAll("#controls .palette")].find((button) => button.firstChild.textContent === name);
   const mine = ["#111111", "#333333", "#555555", "#777777", "#999999"];
+  const asked = heard.filter((news) => news.kind === "unsaved").length;
   window.geomapsEditor.openRecipe("別人的.geomap", JSON.stringify({ counties: { palette: "自訂", custom: mine } }), 1);
-  await until(() => heard.some((news) => news.kind === "unsaved"), "the question about the changed map");
+  await until(() => heard.filter((news) => news.kind === "unsaved").length === asked + 1, "the question about the changed map");
   window.geomapsEditor.proceed();
   await until(() => status() === "已打開 別人的.geomap", "the file to open");
   palette("綠").click();

@@ -49,7 +49,7 @@ final class EditorView: WKWebView {
     }
 }
 
-/// What the page last said about itself (`tellHost` in editor/static/app.js).
+/// What the page last said about itself (`tellHost` in editor/static/shell.js).
 struct PageState {
     var can: [String: Bool] = [:]                               // what may be done now, by the page's own names
     var documentName: String?
@@ -205,6 +205,15 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         ask("run", command.rawValue)
     }
 
+    /// Calls `ready` once the editor page has started (it offers `geomapsEditor` from then on), looking again
+    /// until it has. A page that never starts is the caller's to give up on.
+    func whenPageIsUp(_ ready: @escaping () -> Void) {
+        web.evaluateJavaScript("Boolean(window.geomapsEditor)") { [weak self] value, _ in
+            if value as? Bool == true { return ready() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.whenPageIsUp(ready) }
+        }
+    }
+
     /// Runs a test script in the page as the body of an async function and gives what it returns, as text.
     /// The script finds what the page has told the shell so far in `backlog`, as JSON texts.
     func runTest(_ script: String, then done: @escaping (Result<String, Error>) -> Void) {
@@ -295,7 +304,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     // MARK: Printing
 
-    /// Prints the PDF the page hands over (`printMap` in app.js), scaled down if the paper is smaller than the sheet.
+    /// Prints the PDF the page hands over (`printMap` in editor/static/files.js), scaled down if the paper is smaller than the sheet.
     private func printSheet(_ news: [String: Any]) {
         guard window.attachedSheet == nil else { return ask("say", Text.notPrinted) }
         let settings = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
@@ -358,7 +367,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     // MARK: Questions the page asks
 
-    /// The page's only question is whether to throw unsaved changes away (`mayDiscard` in app.js).
+    /// The page's only question is whether to throw unsaved changes away (`mayLeave` in editor/static/shell.js).
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (Bool) -> Void) {
         let alert = NSAlert()
