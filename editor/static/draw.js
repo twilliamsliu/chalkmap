@@ -11,6 +11,7 @@ import { placePage } from "./page.js";
 import { clearGesture } from "./view.js";
 import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
+import { openImporter } from "./import.js";
 
 const RENDER_DELAY_MS = 250;
 
@@ -43,7 +44,7 @@ export function set(changes) {
 
 // Everything that shows the recipe's settings: the inspector, and the Display menu.
 export function showSettings() {
-  buildControls(dom.form, s.recipe, s.options, s.meta, set);
+  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter });
   buildDisplay(dom.display, s.recipe, set);
   markRail();
 }

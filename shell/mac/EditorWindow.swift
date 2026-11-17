@@ -90,6 +90,10 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     let window: NSWindow
     private(set) var state = PageState()
     var heard: ((String) -> Void)?                              // development: every message from the page, as sent
+    /// Until when a file chooser that comes up is for a table to import, not a map. The page says so just before
+    /// it asks for the chooser; should none follow, the word must not be left to mark some later chooser.
+    private var choosingTableUntil = Date.distantPast
+    private static let choosingHolds = 2.0
     private var unheard: [String] = []                          // `--page-test`: what the page said before the script was there to hear
     private let muted: Bool                                     // `--page-test`: hears the page, tells it nothing, does nothing
     private let web: EditorView
@@ -262,6 +266,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
                 ask("pictured", RecentFiles.key(of: documentFile.standardizedFileURL.path))
             }
             showDocument()
+        case "choosing":                                        // the file chooser about to come up is for a table of figures
+            choosingTableUntil = news["what"] as? String == "table" ? Date().addingTimeInterval(Self.choosingHolds) : .distantPast
         case "theme":                                           // the user's choice of light, dark or the system's
             let theme = news["theme"] as? String
             UserDefaults.standard.set(theme, forKey: Self.themeKey)
@@ -382,12 +388,16 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping ([URL]?) -> Void) {
+        // The page says beforehand when the file it is after is a table of figures and not a map (`choosing`).
+        let table = Date() < choosingTableUntil
+        choosingTableUntil = .distantPast
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = Self.recipeExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = table ? [.commaSeparatedText, .tabSeparatedText, .plainText]
+            : Self.recipeExtensions.compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = false
         panel.beginSheetModal(for: window) { [weak self] response in
-            if response == .OK { self?.chosen = panel.urls.first }
+            if response == .OK && !table { self?.chosen = panel.urls.first }     // a table is never the map's own file
             completionHandler(response == .OK ? panel.urls : nil)
         }
     }

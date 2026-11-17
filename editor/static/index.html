@@ -154,6 +154,29 @@
     <button type="button" id="close-settings" class="primary settings-done">完成</button>
   </dialog>
 
+  <dialog id="importer" class="settings importer" aria-labelledby="importer-title">
+    <h2 id="importer-title" class="settings-title">匯入自己的資料</h2>
+    <p class="settings-note">每一列一個縣市：一欄是縣市名稱，一欄是數字。可以選 CSV 檔，或把試算表裡選好的儲存格直接貼進來。</p>
+    <div class="importer-actions">
+      <button type="button" id="import-file" class="plain-button">選擇 CSV 檔⋯</button>
+      <button type="button" id="import-blank" class="plain-button" title="每個縣市一列的空白表格，用試算表打開填好再匯入">下載空白表格</button>
+      <input type="file" id="import-input" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
+    </div>
+    <label class="field"><span class="field-label">或貼在這裡</span>
+      <textarea id="import-text" rows="5" spellcheck="false" placeholder="臺北市	152&#10;新北市	215&#10;桃園市	190"></textarea></label>
+    <p id="import-summary" class="importer-summary" role="status"></p>
+    <div id="import-result" class="importer-result" hidden>
+      <label class="field" id="import-column-field"><span class="field-label">要用哪一欄的數字</span><select id="import-column"></select></label>
+      <label class="field"><span class="field-label">圖例標題（含單位）</span><input type="text" id="import-title" maxlength="200" placeholder="例如：國小校數（所）"></label>
+      <label class="field"><span class="field-label">資料來源（會印在圖的下方，可不填）</span><input type="text" id="import-credit" maxlength="200" placeholder="例如：教育部統計處（113 學年度）"></label>
+      <ul id="import-problems" class="importer-problems"></ul>
+    </div>
+    <div class="importer-foot">
+      <button type="button" id="import-cancel" class="plain-button">取消</button>
+      <button type="button" id="import-apply" class="primary" disabled>套用到地圖</button>
+    </div>
+  </dialog>
+
   <dialog id="wait" class="wait" aria-labelledby="wait-title">
     <span class="busy-spinner" aria-hidden="true"></span>
     <h2 id="wait-title" class="wait-title"></h2>

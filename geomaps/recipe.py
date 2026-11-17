@@ -6,9 +6,10 @@ missing and rejects what makes no sense, so everything after it can trust the re
 from __future__ import annotations
 
 import copy
+import math
 import re
 
-from . import catalog, contours, sheet
+from . import catalog, classify, contours, sheet
 
 VERSION = 1
 PAGE_MM = (60, 900)                           # the smallest and largest page side accepted
@@ -18,6 +19,7 @@ SCALE = (1_000, 400_000_000)                  # a street map to the whole world 
 TEXT_MAX = 200
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 BORDER_WIDTH = (0.1, 3.0)                     # points
+VALUE_MAX = 1e15                              # a figure larger than this is a mistake, and awkward to print
 
 DEFAULT = {
     "version": VERSION,
@@ -38,6 +40,10 @@ DEFAULT = {
     "counties": {"fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
                  "highlight": [], "custom": list(catalog.PALETTES["橘紅"]),       # custom: the colours of the palette "自訂"
                  "borderWidth": 0.6},                                              # points
+    # What the counties are coloured by when fill is "density": the population density that comes with the
+    # program, or the user's own figures ({county: number}). `breaks` are used by the method "manual".
+    "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
+             "breaks": list(catalog.DENSITY_BREAKS)},
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
     # Used when base is "world". No continents means all of them.
@@ -63,10 +69,44 @@ def _colours(value, count: int, what: str) -> list:
     return [v.lower() for v in value]
 
 
+def _figure(value) -> bool:
+    """Whether a value is a number a map can be drawn from. The size is looked at first: a whole number can be
+    too large to be turned into the kind of number `isfinite` takes."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return (isinstance(value, int) or math.isfinite(value)) and abs(value) <= VALUE_MAX
+
+
+def _data(data: dict, counties: list) -> dict:
+    """What the counties are coloured by. `counties` are all the counties there are: a figure under any other
+    name is left out. Figures for counties the map does not show now are kept, for when it shows them again."""
+    values = data["values"]
+    if not isinstance(values, dict):
+        raise RecipeError("資料：格式不對")
+    kept = {}
+    for name, value in values.items():
+        if not _figure(value):
+            raise RecipeError(f"資料：「{name}」的數值不對")
+        if name in counties:
+            kept[name] = value
+    bounds = data["breaks"]
+    if (not isinstance(bounds, list) or not 1 <= len(bounds) <= classify.MAX_CLASSES - 1
+            or not all(_figure(b) for b in bounds)
+            or any(low >= high for low, high in zip(bounds, bounds[1:]))):
+        raise RecipeError(f"分界值：要是 1 到 {classify.MAX_CLASSES - 1} 個數字，由小到大")
+    method = _choice(data["method"], list(classify.METHODS), "分級方法")
+    classes = data["classes"]
+    if isinstance(classes, bool) or not isinstance(classes, int) or not classify.MIN_CLASSES <= classes <= classify.MAX_CLASSES:
+        raise RecipeError(f"級數：要是 {classify.MIN_CLASSES} 到 {classify.MAX_CLASSES}")
+    return {"source": _choice(data["source"], ["density", "custom"], "資料"), "values": kept,
+            "title": _text(data["title"], "圖例標題"), "credit": _text(data["credit"], "資料來源說明"),
+            "method": method, "classes": len(bounds) + 1 if method == "manual" else classes, "breaks": bounds}
+
+
 def _custom(layer: dict) -> list:
     """The colours of the palette "自訂". Where another palette is in use, colours that are not right are
     replaced by the usual ones and do not stop the map from opening: they are not what it is drawn with."""
-    count = len(catalog.DENSITY_LABELS)
+    count = len(catalog.RAMP_STEPS)
     try:
         return _colours(layer["custom"], count, "自訂色票")
     except RecipeError:
@@ -222,6 +262,7 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
             "labels": _choice(layer_c["labels"], ["none", "name", "number"], "縣市名稱"),
             "highlight": _names(layer_c["highlight"], area["counties"], "塗深的縣市"),
         },
+        "data": _data(r["data"], list(cat.counties)),
         "contours": {
             "show": bool(layer_k["show"]),
             "interval": _choice(layer_k["interval"], [0, *contours.INTERVALS], "等高距"),

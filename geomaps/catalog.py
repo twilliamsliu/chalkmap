@@ -36,7 +36,7 @@ PALETTES = {
 CUSTOM_PALETTE = "自訂"                        # the user's own colours, carried in the recipe
 GREY_PALETTE = "灰階"                          # not a fixed ramp: its ends are set in the recipe
 DENSITY_BREAKS = [200, 500, 1000, 2000]
-DENSITY_LABELS = ["未滿 200", "200 – 499", "500 – 999", "1,000 – 1,999", "2,000 以上"]
+RAMP_STEPS = ["最淺", "淺", "中間", "深", "最深"]       # a palette's five colours, by name; other numbers of classes are worked out between them
 
 MAIN_ISLAND = "臺灣本島"
 REGIONS = [MAIN_ISLAND, "澎湖", "金門", "烏坵", "馬祖", "東沙群島", "南沙群島", "釣魚臺列嶼"]
@@ -51,6 +51,7 @@ MAIN_RIVERS = ["淡水河", "基隆河", "新店溪", "大漢溪", "景美溪", 
                "北港溪", "八掌溪", "曾文溪", "高屏溪", "蘭陽溪", "花蓮溪", "秀姑巒溪", "卑南溪"]
 
 SOURCE_BOUNDARY = "行政界：內政部國土測繪中心（2025 年 3 月版）"
+DENSITY_TITLE, VALUES_TITLE = "人口密度（人／平方公里）", "數值"       # a legend's title when the recipe gives none
 SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
 SOURCE_ELEVATION = "高程：內政部地政司 20 公尺網格數值地形模型（2026 年版）"
 SOURCE_RIVERS = "河川：經濟部水利署（2020 年 10 月版）"

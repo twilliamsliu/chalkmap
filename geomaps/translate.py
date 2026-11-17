@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import catalog, contours, prepare, sheet
+from . import catalog, classify, contours, prepare, sheet
 from .engine import cmd, gp
 from .recipe import RecipeError
 
@@ -25,6 +25,8 @@ CONTOUR_KINDS = [(contours.SUPPLEMENTARY, "supplementary", "助曲線"), (contou
                  (contours.INDEX, "index", "計曲線")]
 EXTRA_LEVELS = {20: [10], 50: [10, 20], 100: [20, 50]}      # for basins and plains below the first contour
 LAND, COUNTIES, HIGHLIGHT, CHANNELS, TRIBUTARIES, NAMED = "land", "counties", "highlight", "channels", "tributaries", "named"
+CLASS_LAYER, NO_DATA_LAYER = "class", "nodata"        # the fills of a map coloured by figures: "class0" is the lowest class
+NO_DATA = "#e4e4e4"                                   # a county the figures say nothing about
 NAMES, RIVER_NAMES, HEIGHTS = "names", "river_names", "heights"
 SOURCES_LEAD = "資料來源\u3000"                  # what the first line of sources starts with
 HEIGHT_GAP = 0.09                             # contour heights closer than this share of the view's diagonal are thinned
@@ -46,7 +48,7 @@ def sql_list(values: list) -> str:
 
 def grey_ramp(lightest: float, darkest: float, classes: int) -> list:
     """Evenly spaced greys, each end a percentage of black."""
-    step = (darkest - lightest) / (classes - 1)
+    step = (darkest - lightest) / max(classes - 1, 1)
     levels = [round(255 * (1 - (lightest + i * step) / 100)) for i in range(classes)]
     return [f"#{v:02x}{v:02x}{v:02x}" for v in levels]
 
@@ -75,34 +77,96 @@ def label_commands(layer: str, field_name: str, font: str, colour: str, size: fl
     return out + cmd("labels.placement", {"layer": layer, **style.get("placement", {"position": "auto"})})
 
 
-def density_class_count(densities: list) -> int:
-    """How many classes the engine makes of DENSITY_BREAKS for counties with these densities.
+def resample(colours: list, count: int) -> list:
+    """`count` colours along a ramp given by a few: the same colours when there are as many, else points between them."""
+    if count == len(colours):
+        return list(colours)
+    if count == 1:
+        return [colours[len(colours) // 2]]
+    out = []
+    for step in range(count):
+        at = step * (len(colours) - 1) / (count - 1)
+        low = min(int(at), len(colours) - 2)
+        part = at - low
+        a, b = (tuple(int(colours[k][n:n + 2], 16) for n in (1, 3, 5)) for k in (low, low + 1))
+        out.append("#" + "".join(f"{round(x + (y - x) * part):02x}" for x, y in zip(a, b)))
+    return out
 
-    It closes the last class at the largest value in the layer, so it makes no class above that one:
-    central Taiwan alone, where no county reaches 2,000, gets four classes and not five. Asking it to
-    colour a class it did not make is an error, so only this many are coloured.
-    """
-    known = [d for d in densities if d is not None]
-    return sum(bound < max(known) for bound in catalog.DENSITY_BREAKS) + 1 if known else 0
+
+def ramp_of(recipe: dict, count: int) -> list:
+    """The colours of `count` classes, lightest first, as the recipe's palette gives them."""
+    counties = recipe["counties"]
+    if recipe["colour"] == "grey" or counties["palette"] == catalog.GREY_PALETTE:
+        return grey_ramp(*counties["grey"], count)
+    chosen = counties["custom"] if counties["palette"] == catalog.CUSTOM_PALETTE else catalog.PALETTES[counties["palette"]]
+    return resample(chosen, count)
 
 
-def county_commands(recipe: dict, area_stem: str, colours: dict, ramp: list) -> list:
-    """Land, county fills, borders and names. Returns commands; the layers end up LAND and COUNTIES.
+@dataclass(frozen=True)
+class Classes:
+    """How the counties drawn divide into classes by the recipe's figures."""
+    title: str                                 # the legend's
+    breaks: tuple                              # where the classes divide, lowest first
+    colours: tuple                             # one for each class, lightest first; none when no county has a figure
+    members: tuple                             # for each class, the names of its counties
+    missing: tuple                             # counties drawn that have no figure
+    labels: tuple                              # what the legend calls each class
+    no_data: str                               # the colour of a county without a figure
 
-    `ramp` holds a colour for each density class the engine will make, lightest first.
+    @property
+    def rows(self) -> list:
+        """The legend's rows: one for each class, and one for counties without a figure when there are any."""
+        rows = [("swatch", colour, label) for colour, label in zip(self.colours, self.labels)]
+        return rows + ([("swatch", self.no_data, "沒有資料")] if self.missing else [])
+
+
+def classes_of(recipe: dict, cat: catalog.Catalog, drawn: list) -> Classes:
+    """Sorts the counties of the features drawn into classes by the recipe's data, method and breaks."""
+    data = recipe["data"]
+    names = list(dict.fromkeys(f["properties"]["COUNTYNAME"] for f in drawn))
+    if data["source"] == "custom":
+        figures = {name: data["values"][name] for name in names if name in data["values"]}
+    else:
+        own = {f["properties"]["COUNTYNAME"]: f["properties"].get("density") for f in drawn}
+        figures = {name: value for name, value in own.items() if value is not None}
+    title = data["title"] or (catalog.DENSITY_TITLE if data["source"] == "density" else catalog.VALUES_TITLE)
+    missing = tuple(name for name in names if name not in figures)
+    # On a black-and-white map the classes are greys: a county without a figure is left white, which none of them is.
+    no_data = WHITE if recipe["colour"] == "grey" or recipe["counties"]["palette"] == catalog.GREY_PALETTE else NO_DATA
+    if not figures:                            # nothing to divide: no classes, and the legend says only that
+        return Classes(title, (), (), (), missing, (), no_data)
+    bounds = classify.breaks(list(figures.values()), data["method"], data["classes"], data["breaks"])
+    members = [[] for _ in range(len(bounds) + 1)]
+    for name, value in figures.items():
+        members[classify.class_of(value, bounds)].append(name)
+    return Classes(title, tuple(bounds), tuple(ramp_of(recipe, len(bounds) + 1)), tuple(tuple(m) for m in members), missing,
+                   tuple(classify.labels(bounds, list(figures.values()))), no_data)
+
+
+def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classes | None) -> tuple:
+    """Land, county fills, borders and names. Returns (commands, the layers of the fills, lowest first); the
+    other layers end up LAND and COUNTIES.
+
+    A map coloured by figures (`classes`) gets a layer for each class that has counties, filled with its
+    colour, and one for counties without a figure. The engine's own graduated colouring is not used: it
+    makes no class above the largest value in the layer, and then refuses the colours of those it did not make.
     """
     layer, font = recipe["counties"], recipe["font"]
     out = gp("dissolve", input=area_stem, output=LAND) + cmd("layer.rename", {"layer": area_stem, "name": COUNTIES})
     land = WHITE if layer["fill"] == "none" else colours["land"]      # "none" is the bare outline, for fill-in maps
     out += cmd("layer.color", {"layer": LAND, "color": land + "ff"})
     out += cmd("layer.outline", {"layer": LAND, "color": colours["ink"], "width": 0.8})
-    if layer["fill"] == "density":
-        out += cmd("layer.symbology", {"layer": COUNTIES, "type": "graduated", "field": "density", "method": "manual",
-                                       "breaks": catalog.DENSITY_BREAKS, "ramp": "Greys"})
-        for index, colour in enumerate(ramp):
-            out += cmd("layer.classStyle", {"layer": COUNTIES, "index": index, "color": colour + "ff"})
-    else:
-        out += cmd("layer.noFill", {"layer": COUNTIES})
+    fills = []
+    if classes:
+        groups = [(f"{CLASS_LAYER}{index}", colour, names) for index, (colour, names) in enumerate(zip(classes.colours, classes.members))]
+        for name, colour, counties in [*groups, (NO_DATA_LAYER, classes.no_data, classes.missing)]:
+            if not counties:
+                continue
+            out += gp("exportFeatures", input=COUNTIES, where=f"COUNTYNAME IN ({sql_list(counties)})", output=name)
+            out += cmd("layer.color", {"layer": name, "color": colour + "ff"})
+            out += cmd("layer.outline", {"layer": name, "color": colours["ink"] + "00", "width": 0})
+            fills.append(name)
+    out += cmd("layer.noFill", {"layer": COUNTIES})
     out += cmd("layer.outline", {"layer": COUNTIES, "color": colours["ink"] + ("ff" if layer["borders"] else "00"), "width": layer["borderWidth"]})
     if layer["highlight"]:
         out += gp("exportFeatures", input=COUNTIES, where=f"COUNTYNAME IN ({sql_list(layer['highlight'])})", output=HIGHLIGHT)
@@ -110,7 +174,7 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, ramp: list) -> 
         out += cmd("layer.outline", {"layer": HIGHLIGHT, "color": colours["ink"], "width": 0.8})
     if layer["labels"] != "none" and recipe["view"] is None:
         out += county_label_commands(recipe, COUNTIES, colours, {"position": "auto", "callout": True})
-    return out
+    return out, fills
 
 
 def county_label_commands(recipe: dict, layer: str, colours: dict, placement: dict) -> list:
@@ -189,9 +253,18 @@ def sources_of(recipe: dict) -> list:
     if recipe["base"] == "world":
         return [catalog.SOURCE_WORLD_BORDERS, catalog.SOURCE_WORLD_NAMES]
     return [catalog.SOURCE_BOUNDARY,
-            *([catalog.SOURCE_POPULATION] if recipe["counties"]["fill"] == "density" else []),
+            *data_sources(recipe),
             *([catalog.SOURCE_ELEVATION] if recipe["contours"]["show"] else []),
             *([catalog.SOURCE_RIVERS] if recipe["rivers"]["show"] else [])]
+
+
+def data_sources(recipe: dict) -> list:
+    """Whom to credit for the figures the counties are coloured by: the program's own, or as the user says of theirs."""
+    if recipe["counties"]["fill"] != "density":
+        return []
+    if recipe["data"]["source"] == "density":
+        return [catalog.SOURCE_POPULATION]
+    return [f"資料：{recipe['data']['credit']}"] if recipe["data"]["credit"] else []
 
 
 def source_lines(recipe: dict) -> list:
@@ -303,18 +376,16 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     area, colours = recipe["area"], COLOURS[recipe["colour"]]
     bounds = cat.extent(area["counties"], area["regions"])
     area_file = prepare.area(cat, area["counties"], [*area["regions"], *area["insets"]])
-    greys = recipe["colour"] == "grey" or recipe["counties"]["palette"] == catalog.GREY_PALETTE
-    custom = recipe["counties"]["palette"] == catalog.CUSTOM_PALETTE
-    ramp = (grey_ramp(*recipe["counties"]["grey"], len(catalog.DENSITY_LABELS)) if greys
-            else recipe["counties"]["custom"] if custom else catalog.PALETTES[recipe["counties"]["palette"]])
     drawn = cat.select(area["counties"], [*area["regions"], *area["insets"]])
-    classes = density_class_count([f["properties"].get("density") for f in drawn])
-    job = Job(data=[area_file], commands=county_commands(recipe, area_file.stem, colours, ramp[:classes]))
+    classes = classes_of(recipe, cat, drawn) if recipe["counties"]["fill"] == "density" else None
+    commands, fills = county_commands(recipe, area_file.stem, colours, classes)
+    job = Job(data=[area_file], commands=commands)
     order, rows = [LAND, COUNTIES], []
     legend_title = ""
-    if recipe["counties"]["fill"] == "density":
-        rows += [("swatch", colour, label) for colour, label in zip(ramp, catalog.DENSITY_LABELS)]
-        legend_title = "人口密度（人／平方公里）"
+    if classes:
+        rows += classes.rows
+        legend_title = classes.title
+        job.meta["classes"] = {"breaks": list(classes.breaks), "counts": [len(m) for m in classes.members], "missing": list(classes.missing)}
     if recipe["counties"]["highlight"]:
         order.append(HIGHLIGHT)
     if recipe["contours"]["show"]:
@@ -337,7 +408,7 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         job.meta["riverNames"] = prepare.river_names(channels)
     # County borders and names go over the lines unless the counties are filled; a higher priority draws on top.
     stack = [LAND, *[name for name in order if name not in (LAND, COUNTIES)], COUNTIES] if recipe["counties"]["fill"] != "density" \
-        else [LAND, COUNTIES, *[name for name in order if name not in (LAND, COUNTIES)]]
+        else [LAND, *fills, COUNTIES, *[name for name in order if name not in (LAND, COUNTIES)]]
     for priority, name in enumerate(stack):
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": PROJECTION})

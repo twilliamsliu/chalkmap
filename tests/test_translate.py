@@ -11,17 +11,18 @@ class HelpersTest(unittest.TestCase):
     def test_sql_list_escapes_quotes(self):
         self.assertEqual(translate.sql_list(["臺北市", "o'x"]), "'臺北市', 'o''x'")
 
-    def test_density_classes_stop_at_the_densest_county_drawn(self):
-        # The engine closes the last class at the largest value it is given, so it makes no class above that.
-        self.assertEqual(translate.density_class_count([9164.4, 59.8]), 5)       # Taipei is past every bound
-        self.assertEqual(translate.density_class_count([1291.5, 115.0]), 4)      # central Taiwan: nothing reaches 2,000
-        self.assertEqual(translate.density_class_count([68.1, 59.8]), 1)         # the east: all under 200
-        self.assertEqual(translate.density_class_count([1000.0]), 3)             # on a bound: that bound closes the class
-        self.assertEqual(translate.density_class_count([None, 484.4]), 2)
+    def test_a_ramp_of_as_many_colours_is_itself_and_others_run_between_its_ends(self):
+        five = catalog.PALETTES["藍"]
+        self.assertEqual(translate.resample(five, 5), five)
+        for count in (2, 3, 4, 6, 7):
+            ramp = translate.resample(five, count)
+            self.assertEqual((len(ramp), ramp[0], ramp[-1]), (count, five[0], five[-1]), count)
+        self.assertEqual(translate.resample(five, 3)[1], five[2])
+        self.assertEqual(translate.resample(["#000000", "#ffffff"], 3), ["#000000", "#808080", "#ffffff"])
+        self.assertEqual(translate.resample(five, 1), [five[2]])
 
-    def test_density_classes_with_nothing_to_colour(self):
-        self.assertEqual(translate.density_class_count([]), 0)
-        self.assertEqual(translate.density_class_count([None]), 0)
+    def test_a_grey_ramp_of_one_class_is_its_light_end(self):
+        self.assertEqual(translate.grey_ramp(10, 80, 1), ["#e6e6e6"])
 
     def test_grey_ramp_runs_light_to_dark(self):
         ramp = translate.grey_ramp(0, 100, 5)
@@ -186,7 +187,8 @@ class SourcesTest(unittest.TestCase):
         return {"base": "taiwan", "page": {"width": width, "height": 297}, "title": "", "subtitle": "",
                 "show": {"title": False, "subtitle": False, "sources": True},
                 "counties": {"fill": layers.get("fill", "plain")}, "contours": {"show": layers.get("contours", False)},
-                "rivers": {"show": layers.get("rivers", False)}}
+                "rivers": {"show": layers.get("rivers", False)},
+                "data": {"source": layers.get("source", "density"), "credit": layers.get("credit", "")}}
 
     def test_only_what_is_drawn_is_credited(self) -> None:
         self.assertEqual(translate.sources_of(self._recipe()), [catalog.SOURCE_BOUNDARY])
@@ -214,6 +216,133 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(translate.source_lines(recipe), [])
         self.assertAlmostEqual(translate.frame_of(recipe).h, 297 - 2 * sheet.MARGIN)
 
+
+    def test_the_users_own_figures_are_credited_as_the_user_says_or_not_at_all(self) -> None:
+        self.assertNotIn(catalog.SOURCE_POPULATION, translate.sources_of(self._recipe(fill="density", source="custom")))
+        self.assertIn("資料：主計總處（2025 年）", translate.sources_of(self._recipe(fill="density", source="custom", credit="主計總處（2025 年）")))
+        self.assertEqual(translate.sources_of(self._recipe(fill="plain", source="custom", credit="不該出現")), [catalog.SOURCE_BOUNDARY])
+
+
+class ClassesTest(unittest.TestCase):
+    """The counties drawn, sorted into classes by the recipe's figures."""
+
+    PALETTE = {"palette": "橘紅", "grey": [5, 75], "custom": list(catalog.PALETTES["橘紅"])}
+
+    def features(self, **densities) -> list:
+        return [{"properties": {"COUNTYNAME": name, "density": density}} for name, density in densities.items()]
+
+    def recipe(self, **data) -> dict:
+        return {"colour": "colour", "counties": self.PALETTE,
+                "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
+                         "breaks": list(catalog.DENSITY_BREAKS), **data}}
+
+    def test_the_default_is_the_density_map_as_it_always_was(self):
+        drawn = self.features(臺北市=9164.4, 彰化縣=1140.8, 宜蘭縣=209.6, 臺東縣=59.8)
+        found = translate.classes_of(self.recipe(), None, drawn)
+        self.assertEqual(found.title, catalog.DENSITY_TITLE)
+        self.assertEqual(found.breaks, tuple(catalog.DENSITY_BREAKS))
+        self.assertEqual(found.colours, tuple(catalog.PALETTES["橘紅"]))
+        self.assertEqual(found.members, (("臺東縣",), ("宜蘭縣",), (), ("彰化縣",), ("臺北市",)))
+        self.assertEqual([row[2] for row in found.rows], ["未滿 200", "200 – 未滿 500", "500 – 未滿 1,000", "1,000 – 未滿 2,000", "2,000 以上"])
+
+    def test_every_class_is_in_the_legend_even_when_the_area_reaches_only_some(self):
+        # The east: all under 200. The engine's own colouring made one class of it and refused the other colours.
+        found = translate.classes_of(self.recipe(), None, self.features(花蓮縣=68.1, 臺東縣=59.8))
+        self.assertEqual(len(found.rows), 5)
+        self.assertEqual([len(m) for m in found.members], [2, 0, 0, 0, 0])
+
+    def test_the_users_figures_are_used_for_the_counties_that_have_them(self):
+        drawn = self.features(臺北市=9164.4, 新北市=1900.0, 基隆市=2700.0)
+        found = translate.classes_of(self.recipe(source="custom", values={"臺北市": 3, "新北市": 12, "高雄市": 99}, method="manual", breaks=[5, 10],
+                                                 title="國小數"), None, drawn)
+        self.assertEqual((found.title, found.breaks), ("國小數", (5, 10)))
+        self.assertEqual(found.members, (("臺北市",), (), ("新北市",)))
+        self.assertEqual(found.missing, ("基隆市",))
+        self.assertEqual(found.rows[-1], ("swatch", translate.NO_DATA, "沒有資料"))
+        self.assertEqual(len(found.colours), 3)
+
+    def test_without_a_title_the_users_figures_get_a_plain_one(self):
+        found = translate.classes_of(self.recipe(source="custom", values={"臺北市": 3}), None, self.features(臺北市=1.0))
+        self.assertEqual(found.title, catalog.VALUES_TITLE)
+
+    def test_a_method_works_out_its_own_breaks_and_as_many_colours(self):
+        drawn = self.features(**{f"縣{n}": float(n * n) for n in range(1, 13)})
+        for method in ("equal", "quantile", "natural"):
+            for classes in range(2, 8):
+                found = translate.classes_of(self.recipe(method=method, classes=classes), None, drawn)
+                self.assertEqual(len(found.colours), len(found.breaks) + 1, (method, classes))
+                self.assertLessEqual(len(found.breaks), classes - 1)
+                self.assertEqual(sum(len(m) for m in found.members), 12)
+                self.assertEqual(found.missing, ())
+
+    def test_a_county_in_several_pieces_is_counted_once(self):
+        drawn = [*self.features(高雄市=900.0), *self.features(高雄市=900.0), *self.features(屏東縣=290.0)]
+        found = translate.classes_of(self.recipe(), None, drawn)
+        self.assertEqual(found.members[2], ("高雄市",))
+
+    def test_black_and_white_draws_the_classes_in_greys(self):
+        recipe = {**self.recipe(method="equal", classes=3), "colour": "grey"}
+        found = translate.classes_of(recipe, None, self.features(甲=1.0, 乙=2.0, 丙=3.0))
+        self.assertEqual(found.colours, tuple(translate.grey_ramp(5, 75, 3)))
+
+    def test_no_figures_at_all_is_no_classes_and_the_legend_says_only_that(self):
+        found = translate.classes_of(self.recipe(source="custom", method="natural"), None, self.features(甲=1.0, 乙=2.0))
+        self.assertEqual((found.breaks, found.colours, found.members, found.missing), ((), (), (), ("甲", "乙")))
+        self.assertEqual(found.rows, [("swatch", translate.NO_DATA, "沒有資料")])
+
+    def test_on_a_black_and_white_map_a_county_without_a_figure_is_white_which_no_class_is(self):
+        recipe = {**self.recipe(source="custom", values={"甲": 1, "乙": 9}, method="equal", classes=7), "colour": "grey"}
+        found = translate.classes_of(recipe, None, self.features(甲=0.0, 乙=0.0, 丙=0.0))
+        self.assertEqual(found.no_data, translate.WHITE)
+        self.assertNotIn(translate.WHITE, found.colours)
+
+    def test_whole_figures_read_as_ranges_in_the_legend(self):
+        found = translate.classes_of(self.recipe(source="custom", values={"甲": 3, "乙": 12}, breaks=[5, 10]), None, self.features(甲=0.0, 乙=0.0))
+        self.assertEqual(found.labels, ("未滿 5", "5 – 9", "10 以上"))
+
+
+class CountyCommandsTest(unittest.TestCase):
+    """The engine commands for the counties: a layer for each class that has counties, under the borders."""
+
+    def commands(self, classes, **counties) -> tuple:
+        recipe = {"font": "Noto Sans TC", "view": {"center": [121, 24], "scale": 1}, "colour": "colour",
+                  "counties": {"fill": "density" if classes else "plain", "borders": True, "borderWidth": 0.6, "labels": "none", "highlight": [], **counties}}
+        out, fills = translate.county_commands(recipe, "area_x", translate.COLOURS["colour"], classes)
+        return [c for c in out if c != "--cmd"], fills
+
+    def classes(self, members, missing=()) -> translate.Classes:
+        colours = tuple(f"#{n}{n}{n}{n}{n}{n}" for n in "abcdefg"[:len(members)])
+        return translate.Classes("標題", tuple(range(1, len(members))), colours, tuple(tuple(m) for m in members), tuple(missing),
+                                 tuple(str(n) for n in range(len(members))), translate.NO_DATA)
+
+    def test_each_class_with_counties_gets_a_layer_of_its_colour_and_empty_ones_none(self):
+        out, fills = self.commands(self.classes([["甲", "乙"], [], ["丙"]]))
+        self.assertEqual(fills, ["class0", "class2"])
+        text = "\n".join(out)
+        self.assertIn("""COUNTYNAME IN ('甲', '乙')""", text)
+        self.assertIn('layer.color={"layer": "class0", "color": "#aaaaaaff"}', text)
+        self.assertIn('layer.color={"layer": "class2", "color": "#ccccccff"}', text)
+        self.assertNotIn("class1", text)
+        self.assertNotIn("layer.symbology", text)
+
+    def test_counties_without_a_figure_get_a_layer_of_their_own(self):
+        out, fills = self.commands(self.classes([["甲"]], missing=["丁"]))
+        self.assertEqual(fills, ["class0", "nodata"])
+        self.assertIn('layer.color={"layer": "nodata", "color": "%sff"}' % translate.NO_DATA, "\n".join(out))
+
+    def test_the_counties_themselves_keep_only_their_borders(self):
+        out, _ = self.commands(self.classes([["甲"]]))
+        self.assertIn('layer.noFill={"layer": "counties"}', out)
+        self.assertIn('layer.outline={"layer": "counties", "color": "%sff", "width": 0.6}' % translate.COLOURS["colour"]["ink"], out)
+
+    def test_a_name_with_a_quote_cannot_end_the_condition(self):
+        out, _ = self.commands(self.classes([["o'x"]]))
+        self.assertIn("COUNTYNAME IN ('o''x')", "\n".join(out))
+
+    def test_a_map_not_coloured_by_figures_makes_no_class_layers(self):
+        out, fills = self.commands(None)
+        self.assertEqual(fills, [])
+        self.assertNotIn("class", "\n".join(c for c in out if "exportFeatures" in c))
 
 
 class NamePointsTest(unittest.TestCase):

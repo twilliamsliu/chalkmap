@@ -14,6 +14,7 @@ import { nudge, bindView } from "./view.js";
 import { focus, bindFocus } from "./focus.js";
 import { prefer, applyPrefs, openSettings, bindLooks } from "./looks.js";
 import { saveRecipe, recipeSaved, exportAs, printMap, openRecipe, rememberPicture, fillResolution } from "./files.js";
+import { bindImporter } from "./import.js";
 
 const menus = [dom.exportMenu, dom.displayMenu];       // the toolbar's drop-down menus
 
@@ -133,6 +134,7 @@ async function start() {
   bindView();
   bindFocus();
   bindLooks();
+  bindImporter();
   bindControls();
   browse();
   showScale();

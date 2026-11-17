@@ -47,6 +47,7 @@ export function syncActions() {
 export function allowed() {
   // The settings dialog is in front: nothing behind it may be changed from a menu or a key.
   if (dom.settings.open) return { settings: true };
+  if (document.querySelector("dialog.importer[open]")) return {};      // the figures being brought in are settled first
   const working = s.running || s.queued || s.exporting || s.opening;
   const steady = s.started && !s.browsing && !s.opening && !s.exporting;            // the recipe may be changed now
   return { fresh: s.started && !s.browsing && !working, open: !working, save: s.started && !working, export: !exportBlocked(),

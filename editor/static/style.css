@@ -260,6 +260,29 @@ select {
   box-shadow: 0 10px 24px -10px oklch(20% 0.01 250 / 0.5);
 }
 
+/* Bringing in the user's own figures (import.js): a dialog on the settings dialog's pattern, wider. */
+.importer { width: 34rem; }
+.importer textarea { width: 100%; min-height: 6.5rem; resize: vertical; padding: 0.5em 0.65em; font: inherit; font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius-small); }
+.importer :is(input[type="text"], select) { width: 100%; padding: 0.38em 0.6em; font-size: var(--text-sm); color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius-small); }
+.importer :is(textarea, input[type="text"]):focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.importer-actions, .importer-foot { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.importer-foot { justify-content: flex-end; }
+.importer-result { display: grid; gap: 0.8rem; }
+.importer-result[hidden] { display: none; }
+.importer-summary { margin: 0; min-height: 1.4em; font-size: var(--text-sm); font-weight: 600; }
+.importer-summary[data-kind="bad"] { color: var(--warn); }
+.importer-summary[data-kind="good"] { color: var(--accent-text); }
+.importer-problems { margin: 0; padding-left: 1.2em; display: grid; gap: 0.2rem; font-size: var(--text-xs); color: var(--soft-text); }
+.importer-problems:empty { display: none; }
+.plain-button { cursor: pointer; padding: 0.4em 0.95em; font-size: var(--text-sm); color: var(--text); background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-small); }
+.plain-button:hover { border-color: var(--line-strong); background: var(--hover); }
+[data-hosted] .importer textarea { cursor: text; -webkit-user-select: text; user-select: text; }
+.data-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--soft-text); }
+.data-line .small { cursor: pointer; padding: 0.2em 0.7em; font-size: var(--text-xs); color: var(--soft-text); background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-small); }
+.breaks-shown { margin: 0; font-size: var(--text-sm); font-variant-numeric: tabular-nums; color: var(--soft-text); }
+.field-problem { margin: 0; font-size: var(--text-xs); color: var(--warn); }
+.field-problem[hidden] { display: none; }
+
 /* A drawing under way (wait.js): a card over the sheet for a preview, a dialog in front of everything for
    an export, a print or a file being opened. */
 .desk:has(.busy:not([hidden])) .page { opacity: 0.55; transition: opacity var(--duration-fast) var(--ease-out); }

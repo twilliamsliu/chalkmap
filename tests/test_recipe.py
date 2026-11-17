@@ -191,5 +191,39 @@ class FurnitureTest(unittest.TestCase):
                 recipe.normalize(given, CAT)
 
 
+class DataTest(unittest.TestCase):
+    def test_an_older_recipe_is_coloured_by_density_with_the_breaks_it_always_had(self):
+        data = recipe.normalize({}, CAT)["data"]
+        self.assertEqual((data["source"], data["method"], data["classes"], data["breaks"], data["values"]),
+                         ("density", "manual", 5, catalog.DENSITY_BREAKS, {}))
+
+    def test_figures_are_kept_for_every_county_there_is_and_no_other(self):
+        given = {"data": {"source": "custom", "values": {"臺北市": 12, "金門縣": 3.5, "火星縣": 9}}, "area": {"counties": ["臺北市"]}}
+        self.assertEqual(recipe.normalize(given, CAT)["data"]["values"], {"臺北市": 12, "金門縣": 3.5})
+
+    def test_manual_breaks_decide_the_number_of_classes(self):
+        data = recipe.normalize({"data": {"method": "manual", "classes": 7, "breaks": [10, 20]}}, CAT)["data"]
+        self.assertEqual((data["classes"], data["breaks"]), (3, [10, 20]))
+
+    def test_another_method_keeps_the_number_of_classes_asked_for(self):
+        data = recipe.normalize({"data": {"method": "natural", "classes": 6}}, CAT)["data"]
+        self.assertEqual((data["method"], data["classes"]), ("natural", 6))
+
+    def test_a_number_too_large_to_handle_is_refused_like_any_other(self):
+        for data in ({"values": {"臺北市": 10 ** 400}}, {"breaks": [10 ** 400]}, {"values": {"臺北市": -(10 ** 400)}}):
+            with self.assertRaises(recipe.RecipeError, msg=repr(data)[:40]):
+                recipe.normalize({"data": data}, CAT)
+
+    def test_what_makes_no_sense_is_refused(self):
+        bad = [{"values": []}, {"values": {"臺北市": "多"}}, {"values": {"臺北市": float("nan")}}, {"values": {"臺北市": float("inf")}},
+               {"values": {"臺北市": True}}, {"values": {"臺北市": 1e30}}, {"breaks": []}, {"breaks": [5, 5]}, {"breaks": [9, 3]},
+               {"breaks": [1, 2, 3, 4, 5, 6, 7]}, {"breaks": ["1"]}, {"breaks": [float("nan")]}, {"method": "magic"},
+               {"method": "equal", "classes": 1}, {"method": "equal", "classes": 8}, {"method": "equal", "classes": 2.5},
+               {"source": "moon"}]
+        for data in bad:
+            with self.assertRaises(recipe.RecipeError, msg=repr(data)):
+                recipe.normalize({"data": data}, CAT)
+
+
 if __name__ == "__main__":
     unittest.main()

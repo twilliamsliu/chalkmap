@@ -164,8 +164,8 @@ function ramp(colours) {
 // palettes saved on this computer. `apply(colours)` makes them the map's.
 function customPalette(layer, options, apply) {
   const store = browserStore();
-  const count = options.densityLabels.length;
-  const pickers = options.densityLabels.map((label, at) => {
+  const count = options.rampSteps.length;
+  const pickers = options.rampSteps.map((label, at) => {
     const picker = el("input", { type: "color", value: layer.custom[at], "aria-label": `${label} 的顏色`,
       onchange: () => apply(layer.custom.map((colour, index) => (index === at ? picker.value : colour))) });
     return el("label", { class: "colour-pick" }, [picker, el("span", { text: label })]);
@@ -196,7 +196,69 @@ function customPalette(layer, options, apply) {
   ];
 }
 
-function countiesGroup(recipe, options, set) {
+const METHODS = [["manual", "自訂分界"], ["natural", "自然分界"], ["quantile", "等量（分位數）"], ["equal", "等距"]];
+const BREAK_SEPARATORS = /[、,，;；\s]+/;
+const MOST_BREAKS = 6;
+
+const plain = (value) => value.toLocaleString("zh-TW", { maximumFractionDigits: 6 });
+
+// The breaks a user typed: numbers apart by commas or spaces, put in rising order. Null when they are not that.
+export function typedBreaks(text) {
+  // A comma may stand between two numbers or between a number's thousands, as the legend writes them. Read as
+  // between numbers when that gives numbers that rise ("100,200,300"); else as within one ("1,000, 2,000").
+  const numbers = (list) => list.split(BREAK_SEPARATORS).filter(Boolean).map(Number);
+  const apart = numbers(text);
+  const rising = apart.length > 1 && apart.every((value, at) => Number.isFinite(value) && (at === 0 || value > apart[at - 1]));
+  const parts = rising ? apart : numbers(text.replace(/(\d),(?=\d{3}(?!\d))/g, "$1"));
+  const sorted = [...new Set(parts)].sort((a, b) => a - b);
+  return parts.length && parts.every(Number.isFinite) && sorted.length <= MOST_BREAKS ? sorted : null;
+}
+
+// What the counties are coloured by and how the figures are divided into classes: the program's own population
+// density or the user's figures, the method, the number of classes, and where the classes divide.
+function dataFields(recipe, options, meta, set, actions) {
+  const data = recipe.data;
+  const own = data.source === "custom";
+  const count = Object.keys(data.values).length;
+  const drawn = meta.classes;                // what the drawing on screen made of it: {breaks, counts, missing}
+  // Asking for one's own figures before there are any brings up the import; until it is done the map stays as it is.
+  const source = select([["density", "內建：人口密度"], ["custom", "自己的資料"]], data.source, (v) => {
+    if (v !== "custom" || count) return set({ "data.source": v });
+    source.value = data.source;
+    actions.importData();
+  });
+  const fields = [field("用什麼資料上色", source)];
+  if (own) {
+    fields.push(el("div", { class: "data-line" }, [el("span", { text: `已匯入 ${count} 個縣市的數值` }),
+      el("button", { type: "button", class: "small", text: "重新匯入⋯", onclick: actions.importData })]));
+    fields.push(field("資料來源（印在圖的下方）", text(data.credit, (v) => set({ "data.credit": v }))));
+  }
+  fields.push(field("圖例標題", text(data.title, (v) => set({ "data.title": v }), { placeholder: own ? "數值" : options.densityTitle })));
+  // Going over to breaks of one's own starts from the ones on screen, which a method worked out.
+  const toManual = () => ({ "data.method": "manual", ...(drawn?.breaks.length ? { "data.breaks": drawn.breaks } : {}) });
+  fields.push(field("分級方法", select(METHODS, data.method, (v) => set(v === "manual" ? toManual() : { "data.method": v }))));
+  if (data.method === "manual") {
+    const problem = el("p", { class: "field-problem", text: `請輸入 1 到 ${MOST_BREAKS} 個數字，用逗號或空白分開`, hidden: true });
+    const box = text(data.breaks.map(String).join(", "), (v) => {
+      const breaks = typedBreaks(v);
+      problem.hidden = Boolean(breaks);
+      if (breaks) set({ "data.breaks": breaks });
+    });
+    fields.push(field(`分界值（分成 ${data.breaks.length + 1} 級）`, box), problem);
+  } else {
+    const [fewest, most] = options.classLimits;
+    const choices = Array.from({ length: most - fewest + 1 }, (_, at) => [String(fewest + at), `${fewest + at} 級`]);
+    fields.push(field("分成幾級", select(choices, data.classes, (v) => set({ "data.classes": Number(v) }))));
+    if (drawn) {
+      const fewer = drawn.breaks.length + 1 < data.classes ? `（數值不夠分 ${data.classes} 級，實際 ${drawn.breaks.length + 1} 級）` : "";
+      fields.push(el("p", { class: "breaks-shown", text: drawn.breaks.length ? `分界值：${drawn.breaks.map(plain).join("、")}${fewer}` : "數值都一樣，只有一級" }));
+    }
+  }
+  if (drawn?.missing.length) fields.push(el("p", { class: "group-note", text: `沒有資料：${drawn.missing.join("、")}` }));
+  return fields;
+}
+
+function countiesGroup(recipe, options, meta, set, actions) {
   const layer = recipe.counties;
   const grey = recipe.colour === "grey";
   const custom = !grey && layer.palette === options.customPalette;
@@ -214,12 +276,13 @@ function countiesGroup(recipe, options, set) {
   const pickCustom = () => {
     if (custom) return;
     if (!untouched) return set({ "counties.palette": options.customPalette });
-    applyCustom(lastPalette(browserStore(), options.densityLabels.length) ?? options.palettes[layer.palette] ?? layer.custom);
+    applyCustom(lastPalette(browserStore(), options.rampSteps.length) ?? options.palettes[layer.palette] ?? layer.custom);
   };
   palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom), onclick: pickCustom },
   [el("span", { text: options.customPalette }), ramp(layer.custom)]));
   const body = [
-    editorOf("legend", field("底色", select([["density", "人口密度分級"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
+    editorOf("legend", field("底色", select([["density", "依數值分級設色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
+    ...(layer.fill === "density" ? dataFields(recipe, options, meta, set, actions) : []),
     field("縣市名稱", select([["name", "顯示名稱"], ["number", "顯示編號"], ["none", "不顯示"]], layer.labels, (v) => set({ "counties.labels": v }))),
     check("顯示縣市界線", layer.borders, (v) => set({ "counties.borders": v })),
     ...(layer.borders ? [widthField("界線粗細", layer.borderWidth, COUNTY_WIDTHS, (v) => set({ "counties.borderWidth": v }))] : []),
@@ -242,7 +305,8 @@ function countiesGroup(recipe, options, set) {
   }
   body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "塗深的縣市（考題用）" }),
     el("div", { class: "chips" }, chips(recipe.area.counties, layer.highlight, (names) => set({ "counties.highlight": names }), "chip-mark"))]));
-  return group("縣市", layer.fill === "density" ? "人口密度" : layer.fill === "plain" ? "單一底色" : "空白填充圖", body);
+  const coloured = recipe.data.source === "custom" ? (recipe.data.title || "自己的資料") : "人口密度";
+  return group("縣市", layer.fill === "density" ? coloured : layer.fill === "plain" ? "單一底色" : "空白填充圖", body);
 }
 
 function contoursGroup(recipe, options, meta, set) {
@@ -403,7 +467,8 @@ function pageGroup(recipe, options, set) {
 }
 
 // Rebuilds the inspector, keeping which tab is showing. `set` takes {path: value, ...}.
-export function buildControls(form, recipe, options, meta, set) {
+// `actions` is what the inspector asks of the page beyond changing the recipe: {importData()}.
+export function buildControls(form, recipe, options, meta, set, actions) {
   // The rebuild replaces every control, so the one in use is found again by its place in the inspector.
   const focusable = "input, select, textarea, button";
   const held = [...form.querySelectorAll(focusable)].indexOf(document.activeElement);
@@ -412,7 +477,7 @@ export function buildControls(form, recipe, options, meta, set) {
   const panels = {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
     layers: world ? [worldLayerGroup(recipe, options, set)]
-      : [countiesGroup(recipe, options, set), contoursGroup(recipe, options, meta, set), riversGroup(recipe, meta, set)],
+      : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set), riversGroup(recipe, meta, set)],
     text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
     page: [pageGroup(recipe, options, set)],
   };

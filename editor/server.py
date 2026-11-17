@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from geomaps import catalog, contours, outlines, prepare, recipe, render, templates, translate          # noqa: E402
+from geomaps import catalog, classify, contours, outlines, prepare, recipe, render, templates, translate          # noqa: E402
 from geomaps import engine                                     # noqa: E402
 from geomaps.engine import Cancelled, EngineError              # noqa: E402
 
@@ -110,7 +110,8 @@ def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
         "taiwanCounties": [{"name": name, "regions": cat.regions_of(name)} for name in cat.counties],
         "regions": catalog.REGIONS, "insets": list(catalog.INSETS),
         "fonts": catalog.FONTS, "palettes": catalog.PALETTES, "greyPalette": catalog.GREY_PALETTE,
-        "customPalette": catalog.CUSTOM_PALETTE, "densityLabels": catalog.DENSITY_LABELS, "pages": catalog.PAGES,
+        "customPalette": catalog.CUSTOM_PALETTE, "rampSteps": catalog.RAMP_STEPS,
+        "classLimits": [classify.MIN_CLASSES, classify.MAX_CLASSES], "densityTitle": catalog.DENSITY_TITLE, "pages": catalog.PAGES,
         "intervals": contours.INTERVALS, "mainRivers": catalog.MAIN_RIVERS,
     }
 
