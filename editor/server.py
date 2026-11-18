@@ -129,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
@@ -149,7 +149,10 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= MAX_BODY:
             raise ValueError("request body missing or too large")
-        payload = json.loads(self.rfile.read(length))
+        try:
+            payload = json.loads(self.rfile.read(length))
+        except RecursionError:                 # brackets nested by the thousand: not a recipe, and not a fault of the program's
+            raise ValueError("request body nested too deeply") from None
         if not isinstance(payload, dict):
             raise ValueError("request body must be an object")
         return payload
