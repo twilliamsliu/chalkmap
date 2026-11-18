@@ -120,12 +120,13 @@ def written(value: float) -> str:
     return "0" if text == "-0" else text
 
 
-def labels(bounds: list, values: list = ()) -> list:
-    """What to call each class. Counts of whole things divided at whole numbers read "200 – 499"; anything
-    else reads "200 – 未滿 500", which is true of a figure of 499.6 too."""
+def labels(bounds: list) -> list:
+    """What to call each class. Divided at whole numbers they read "200 – 499", the way a textbook legend does,
+    whether or not the figures are whole: one of 499.6 is drawn in that class. Divided anywhere else they read
+    "1.5 – 未滿 2.5", there being no last number below 2.5 to name."""
     if not bounds:
         return ["全部"]
-    whole = all(number == int(number) for number in [*bounds, *values])
+    whole = all(number == int(number) for number in bounds)
     out = [f"未滿 {written(bounds[0])}"]
     for low, high in zip(bounds, bounds[1:]):
         out.append(f"{written(low)} – {written(high - 1)}" if whole else f"{written(low)} – 未滿 {written(high)}")

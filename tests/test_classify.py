@@ -16,18 +16,19 @@ class ClassOfTest(unittest.TestCase):
 
 class LabelsTest(unittest.TestCase):
     def test_whole_counts_divided_at_whole_numbers_read_as_ranges(self):
-        self.assertEqual(classify.labels(catalog.DENSITY_BREAKS, [12, 350, 4000]), ["未滿 200", "200 – 499", "500 – 999", "1,000 – 1,999", "2,000 以上"])
-
-    def test_figures_that_are_not_whole_never_get_a_range_they_could_fall_outside(self):
-        # 499.6 is drawn in the second class: a legend saying "200 – 499" would have nowhere for it.
-        self.assertEqual(classify.labels(catalog.DENSITY_BREAKS, [12.5, 499.6]),
-                         ["未滿 200", "200 – 未滿 500", "500 – 未滿 1,000", "1,000 – 未滿 2,000", "2,000 以上"])
+        self.assertEqual(classify.labels(catalog.DENSITY_BREAKS), ["未滿 200", "200 – 499", "500 – 999", "1,000 – 1,999", "2,000 以上"])
 
     def test_breaks_that_are_not_whole_say_where_each_class_stops(self):
-        self.assertEqual(classify.labels([1.5, 2.5], [1, 2, 3]), ["未滿 1.5", "1.5 – 未滿 2.5", "2.5 以上"])
+        self.assertEqual(classify.labels([1.5, 2.5]), ["未滿 1.5", "1.5 – 未滿 2.5", "2.5 以上"])
+
+    def test_whole_breaks_written_as_floats_still_read_as_ranges(self):
+        self.assertEqual(classify.labels([500.0, 1000.0]), ["未滿 500", "500 – 999", "1,000 以上"])
+
+    def test_one_break_that_is_not_whole_changes_every_label(self):
+        self.assertEqual(classify.labels([1, 2.5, 4]), ["未滿 1", "1 – 未滿 2.5", "2.5 – 未滿 4", "4 以上"])
 
     def test_below_zero_reads_plainly(self):
-        self.assertEqual(classify.labels([-5, 0], [-9, -2, 4]), ["未滿 -5", "-5 – -1", "0 以上"])
+        self.assertEqual(classify.labels([-5, 0]), ["未滿 -5", "-5 – -1", "0 以上"])
         self.assertEqual(classify.written(-1e-9), "0")
 
     def test_one_class_is_called_all(self):

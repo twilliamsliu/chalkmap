@@ -243,7 +243,7 @@ class ClassesTest(unittest.TestCase):
         self.assertEqual(found.breaks, tuple(catalog.DENSITY_BREAKS))
         self.assertEqual(found.colours, tuple(catalog.PALETTES["橘紅"]))
         self.assertEqual(found.members, (("臺東縣",), ("宜蘭縣",), (), ("彰化縣",), ("臺北市",)))
-        self.assertEqual([row[2] for row in found.rows], ["未滿 200", "200 – 未滿 500", "500 – 未滿 1,000", "1,000 – 未滿 2,000", "2,000 以上"])
+        self.assertEqual([row[2] for row in found.rows], ["未滿 200", "200 – 499", "500 – 999", "1,000 – 1,999", "2,000 以上"])
 
     def test_every_class_is_in_the_legend_even_when_the_area_reaches_only_some(self):
         # The east: all under 200. The engine's own colouring made one class of it and refused the other colours.

@@ -140,7 +140,7 @@ def classes_of(recipe: dict, cat: catalog.Catalog, drawn: list) -> Classes:
     for name, value in figures.items():
         members[classify.class_of(value, bounds)].append(name)
     return Classes(title, tuple(bounds), tuple(ramp_of(recipe, len(bounds) + 1)), tuple(tuple(m) for m in members), missing,
-                   tuple(classify.labels(bounds, list(figures.values()))), no_data)
+                   tuple(classify.labels(bounds)), no_data)
 
 
 def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classes | None) -> tuple:
