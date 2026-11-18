@@ -92,7 +92,10 @@ class NormalizeTest(unittest.TestCase):
         with self.assertRaises(recipe.RecipeError):
             recipe.normalize({"page": {"size": "custom", "width": 60, "height": 62}}, CAT)
         bare = {"page": {"size": "custom", "width": 60, "height": 62}, "show": {"title": False, "subtitle": False, "sources": False}}
-        self.assertEqual(recipe.normalize(bare, CAT)["page"]["width"], 60)
+        made = recipe.normalize(bare, CAT)
+        self.assertEqual((made["page"]["width"], made["show"]["sources"]), (60, True))       # room is counted for the sources, which cannot be switched off
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({**bare, "page": {"size": "custom", "width": 60, "height": 61}}, CAT)
 
     def test_page_too_large_to_draw_is_refused(self):
         with self.assertRaises(recipe.RecipeError):

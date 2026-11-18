@@ -54,10 +54,13 @@ SOURCE_BOUNDARY = "行政界：內政部國土測繪中心（2025 年 3 月版�
 DENSITY_TITLE, VALUES_TITLE = "人口密度（人／平方公里）", "數值"       # a legend's title when the recipe gives none
 SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
 SOURCE_ELEVATION = "高程：內政部地政司 20 公尺網格數值地形模型（2026 年版）"
-SOURCE_RIVERS = "河川：經濟部水利署（2020 年 10 月版）"
+# The agency gives the river files no edition and no year of survey: the date is that of the files it serves.
+SOURCE_RIVERS = "河川：經濟部水利署（2020 年 10 月檔）"
 
 SOURCE_WORLD_BORDERS = "國界：Natural Earth 5.1.2 版（公有領域）"
 SOURCE_WORLD_NAMES = "國名：外交部（2026 年）"
+# Printed after the sources that are government open data: the licence asks that what is made from them say so.
+SOURCE_OPEN_LICENCE = "（以上為政府開放資料，依政府資料開放授權條款第 1 版利用）"
 
 # Continents in the order the editor lists them, each with the box [west, south, east, north] a map of it
 # shows and a fill colour. Boxes are chosen by hand: a continent's true extent runs to remote islands and,

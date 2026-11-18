@@ -91,7 +91,7 @@ class SheetElementsTest(unittest.TestCase):
 
     def test_hidden_or_empty_elements_are_left_out(self) -> None:
         found = self._elements(show={"northArrow": False, "sources": False, "title": False}, subtitle="")
-        self.assertEqual(sorted(found), ["legend", "scaleBar"])
+        self.assertEqual(sorted(found), ["legend", "scaleBar", "sources"])       # the sources stay, whatever the switch says
         self.assertNotIn("legend", self._elements(legend_rows=()))
 
     def test_each_inset_frame_is_reported(self) -> None:
@@ -191,10 +191,13 @@ class SourcesTest(unittest.TestCase):
                 "data": {"source": layers.get("source", "density"), "credit": layers.get("credit", "")}}
 
     def test_only_what_is_drawn_is_credited(self) -> None:
-        self.assertEqual(translate.sources_of(self._recipe()), [catalog.SOURCE_BOUNDARY])
+        licence = catalog.SOURCE_OPEN_LICENCE
+        self.assertEqual(translate.sources_of(self._recipe()), [catalog.SOURCE_BOUNDARY, licence])
         self.assertEqual(translate.sources_of(self._recipe(fill="density", contours=True, rivers=True)),
-                         [catalog.SOURCE_BOUNDARY, catalog.SOURCE_POPULATION, catalog.SOURCE_ELEVATION, catalog.SOURCE_RIVERS])
-        self.assertEqual(translate.sources_of({"base": "world"}), [catalog.SOURCE_WORLD_BORDERS, catalog.SOURCE_WORLD_NAMES])
+                         [catalog.SOURCE_BOUNDARY, catalog.SOURCE_POPULATION, catalog.SOURCE_ELEVATION, catalog.SOURCE_RIVERS, licence])
+        # The word on the licence follows the open data and comes before what is not under it.
+        self.assertEqual(translate.sources_of({"base": "world"}), [catalog.SOURCE_WORLD_NAMES, licence, catalog.SOURCE_WORLD_BORDERS])
+        self.assertIn("政府資料開放授權條款第 1 版", licence)
 
     def test_every_line_fits_between_the_margins(self) -> None:
         for width in (210, 148, 297):
@@ -210,17 +213,34 @@ class SourcesTest(unittest.TestCase):
         self.assertGreater(extra, 0)
         self.assertAlmostEqual(translate.frame_of(one).h - translate.frame_of(many).h, extra * sheet.SOURCE_LINE_H)
 
-    def test_hidden_sources_take_no_room(self) -> None:
+    def test_the_sources_are_printed_whatever_the_switch_says(self) -> None:
         recipe = self._recipe()
         recipe["show"]["sources"] = False
-        self.assertEqual(translate.source_lines(recipe), [])
-        self.assertAlmostEqual(translate.frame_of(recipe).h, 297 - 2 * sheet.MARGIN)
+        self.assertIn(catalog.SOURCE_BOUNDARY, translate.source_lines(recipe)[0])
+        self.assertLess(translate.frame_of(recipe).h, 297 - 2 * sheet.MARGIN)
+
+    def test_a_long_credit_is_broken_into_lines_that_fit_and_the_map_gives_them_room(self) -> None:
+        recipe = self._recipe(width=105, fill="density", source="custom", credit="某某研究機構" * 30, contours=True, rivers=True)
+        lines = translate.source_lines(recipe)
+        self.assertGreater(len(lines), 6)
+        for line in lines:
+            self.assertLessEqual(sheet.text_width(line, sheet.SOURCE_SIZE), 105 - 2 * sheet.MARGIN)
+        frame = translate.frame_of(recipe)
+        self.assertAlmostEqual(frame.y + frame.h + sheet.footer_height(len(lines)), 297 - sheet.MARGIN)       # the lines end at the margin, under the map
+
+    def test_a_sheet_the_sources_leave_no_room_on_is_refused_with_a_reason(self) -> None:
+        recipe = self._recipe(width=62, fill="density", source="custom", credit="長" * 190, contours=True, rivers=True)
+        recipe["page"]["height"] = 80
+        with self.assertRaises(translate.RecipeError) as refused:
+            translate.frame_of(recipe)
+        self.assertIn("紙張太小", str(refused.exception))
 
 
     def test_the_users_own_figures_are_credited_as_the_user_says_or_not_at_all(self) -> None:
         self.assertNotIn(catalog.SOURCE_POPULATION, translate.sources_of(self._recipe(fill="density", source="custom")))
-        self.assertIn("資料：主計總處（2025 年）", translate.sources_of(self._recipe(fill="density", source="custom", credit="主計總處（2025 年）")))
-        self.assertEqual(translate.sources_of(self._recipe(fill="plain", source="custom", credit="不該出現")), [catalog.SOURCE_BOUNDARY])
+        credited = translate.sources_of(self._recipe(fill="density", source="custom", credit="主計總處（2025 年）"))
+        self.assertEqual(credited[-2:], [catalog.SOURCE_OPEN_LICENCE, "資料：主計總處（2025 年）"])        # after the licence: the user's figures are not said to be under it
+        self.assertEqual(translate.sources_of(self._recipe(fill="plain", source="custom", credit="不該出現")), [catalog.SOURCE_BOUNDARY, catalog.SOURCE_OPEN_LICENCE])
 
 
 class ClassesTest(unittest.TestCase):

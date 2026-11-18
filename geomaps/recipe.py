@@ -233,9 +233,9 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         raise RecipeError("河川名稱：格式不對")
     page, title, subtitle = _page(r["page"]), _text(r["title"], "標題"), _text(r["subtitle"], "副標題")
     frame = sheet.frame_rect(page["width"], page["height"], bool(show["title"]) and bool(title),
-                             bool(show["subtitle"]) and bool(subtitle), bool(show["sources"]))
+                             bool(show["subtitle"]) and bool(subtitle), True)       # one line of sources at the least: translate checks the lines there are
     if min(frame.w, frame.h) < FRAME_MIN:
-        raise RecipeError("紙張太小，放不下地圖；請加大紙張，或關掉標題、副標題、資料來源")
+        raise RecipeError("紙張太小，放不下地圖和資料來源；請加大紙張，或關掉標題、副標題")
     return {
         "version": VERSION,
         "base": _choice(r["base"], ["taiwan", "world"], "地圖範圍"),
@@ -247,7 +247,8 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "font": _choice(r["font"], list(catalog.FONTS), "字型"),
         "title": title,
         "subtitle": subtitle,
-        "show": {key: bool(show[key]) for key in DEFAULT["show"]},
+        # The sources are always shown, whatever a file from before says: the data's licence asks it of every map made from it.
+        "show": {**{key: bool(show[key]) for key in DEFAULT["show"]}, "sources": True},
         "legend": {"position": _choice(r["legend"]["position"], list(sheet.LEGEND_POSITIONS), "圖例位置"),
                    "layout": _choice(r["legend"]["layout"], list(sheet.LEGEND_LAYOUTS), "圖例排法")},
         "northArrow": {"position": _choice(r["northArrow"]["position"], list(sheet.CORNERS), "指北針位置"),

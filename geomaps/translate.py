@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import catalog, classify, contours, notes, prepare, sheet
 from .engine import cmd, gp
-from .recipe import RecipeError
+from .recipe import FRAME_MIN, RecipeError
 
 PROJECTION = "EPSG:3826"                      # TWD97 TM2 zone 121
 COLOURS = {
@@ -250,12 +250,16 @@ class Legend:
 
 def sources_of(recipe: dict) -> list:
     """The source to credit for each data set the recipe draws."""
+    # The government's open data first, then the word on its licence, then what is not under it.
     if recipe["base"] == "world":
-        return [catalog.SOURCE_WORLD_BORDERS, catalog.SOURCE_WORLD_NAMES]
+        return [catalog.SOURCE_WORLD_NAMES, catalog.SOURCE_OPEN_LICENCE, catalog.SOURCE_WORLD_BORDERS]
+    own = recipe["counties"]["fill"] == "density" and recipe["data"]["source"] == "density"
     return [catalog.SOURCE_BOUNDARY,
-            *data_sources(recipe),
+            *([catalog.SOURCE_POPULATION] if own else []),
             *([catalog.SOURCE_ELEVATION] if recipe["contours"]["show"] else []),
-            *([catalog.SOURCE_RIVERS] if recipe["rivers"]["show"] else [])]
+            *([catalog.SOURCE_RIVERS] if recipe["rivers"]["show"] else []),
+            catalog.SOURCE_OPEN_LICENCE,
+            *([] if own else data_sources(recipe))]
 
 
 def data_sources(recipe: dict) -> list:
@@ -268,17 +272,20 @@ def data_sources(recipe: dict) -> list:
 
 
 def source_lines(recipe: dict) -> list:
-    """The sources as the lines printed under the map; none when the recipe hides them."""
-    if not recipe["show"]["sources"]:
-        return []
+    """The sources as the lines printed under the map. They are always printed: the open data's licence
+    holds only while what is made from the data names where it came from."""
     return sheet.wrap(sources_of(recipe), SOURCES_LEAD, recipe["page"]["width"] - 2 * sheet.MARGIN, sheet.SOURCE_SIZE)
 
 
 def frame_of(recipe: dict) -> sheet.Rect:
     """The map frame on the recipe's page, given which elements are shown."""
     page, show = recipe["page"], recipe["show"]
-    return sheet.frame_rect(page["width"], page["height"], show["title"] and bool(recipe["title"]),
-                            show["subtitle"] and bool(recipe["subtitle"]), len(source_lines(recipe)))
+    frame = sheet.frame_rect(page["width"], page["height"], show["title"] and bool(recipe["title"]),
+                             show["subtitle"] and bool(recipe["subtitle"]), len(source_lines(recipe)))
+    # On a narrow sheet the sources take several lines, and the room is the map's: checked here, where the lines are known.
+    if min(frame.w, frame.h) < FRAME_MIN:
+        raise RecipeError("紙張太小，放不下地圖和資料來源；請加大紙張，或關掉標題、副標題")
+    return frame
 
 
 def furniture_look(recipe: dict, kind: str) -> dict:

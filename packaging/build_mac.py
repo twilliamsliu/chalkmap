@@ -81,9 +81,20 @@ NOTICE = """# 地理出圖 {version}
 - 色票 ColorBrewer 2.0，Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University：Apache-2.0，https://colorbrewer2.org 。
 - 色票 viridis：CC0，https://github.com/BIDS/colormap 。
 
-## 字型（皆為 SIL Open Font License 1.1，未修改，授權全文在 `fonts/`）
+## 字型
 
-思源黑體（Noto Sans TC）、思源宋體（Noto Serif TC）、霞鶩文楷（LXGW WenKai TC）、粉圓（jf open 粉圓）、芫荽（Iansui）。
+五套字型都依 SIL Open Font License 1.1 授權，檔案未經修改，各自的授權全文在 `fonts/`。這份授權允許免費使用、商業使用與再散布；
+不能單獨販售字型本身。用這些字型做出來的地圖（圖片與 PDF）不受字型授權限制。
+
+- Noto Sans TC 2.004（Regular、Bold）：© 2014-2021 Adobe (http://www.adobe.com/)。https://github.com/notofonts/noto-cjk 。Noto 是 Google Inc. 的商標。
+- Noto Serif TC 2.003（Regular、Bold）：© 2017-2024 Adobe (http://www.adobe.com/)。https://github.com/notofonts/noto-cjk 。
+- 霞鶩文楷 TC（LXGW WenKai TC）1.530：Copyright 2022-2026 The LXGW WenKai Project Authors，衍生自 Klee One（Copyright 2020 The Klee Project Authors）。
+  https://github.com/lxgw/LxgwWenkaiTC 。Klee 是 Fontworks 的商標。
+- jf open 粉圓 2.1：Copyright (c) 2010 MOTOYA CO.,LTD.；Copyright (c) 2011-2016 The Varela Round Project Authors；
+  Copyright (c) 2020-2024 justfont Co., LTD.。https://github.com/justfont/open-huninn-font 。
+  漢字部分衍生自以 Apache License 2.0 釋出的 Kosugi Maru。保留字型名稱：'open huninn'、'huninn'、'Varela'、'Varela Round'，修改過的字型不得使用這些名稱。
+- 芫荽（Iansui）1.012：Copyright 2025 The Iansui Project Authors，衍生自 Klee One（Copyright 2020 The Klee Project Authors）。
+  https://github.com/ButTaiwan/iansui 。Klee 是 Fontworks 的商標。
 
 ## 圖資
 
@@ -94,13 +105,36 @@ NOTICE = """# 地理出圖 {version}
 - 內政部國土測繪中心 [2025] [直轄市、縣市界線(TWD97經緯度)，1140318 版]
 - 國家發展委員會 [2024] [1-1 土地面積、戶數、人口數、人口密度、年齡結構及扶養比例，2024 年底資料]（原始統計：內政部）
 - 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]
-- 經濟部水利署 [2020] [河川河道，2020 年 10 月檔]
-- 經濟部水利署 [2020] [河川支流，2020 年 10 月檔]
+- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（見下方「河川圖資的授權」）
+- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（見下方「河川圖資的授權」）
 - 外交部 [2026] [外交部全球資訊網地區與國家中英文名稱對照表，2026 年 11 月下載]
 
 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。
 
 政府資料開放授權條款：https://data.gov.tw/license
+
+本程式畫出的每一張地圖，下方都印有所用圖資的提供機關與版本，以及「依政府資料開放授權條款第 1 版利用」的字樣。
+這一行不能關掉：條款要求由開放資料做成的衍生物也要標示來源。把地圖再放進講義、簡報或網頁時，請保留這一行。
+
+### 各份資料的年份是什麼意思
+
+- 縣市界線「2025 年 3 月版」：機關公布的版次（1140318）。
+- 人口「2024 年底」：統計數字所指的時間點。
+- 數值地形模型「2026 年版」：機關公布的版次。各圖幅實際測製的年度不一，機關沒有逐幅標示，所以高程不代表 2026 年當時的地形。
+- 河川「檔案日期 2020 年 10 月」：機關沒有標示版次，也沒有標示資料的調查或統計年度；這是機關所提供檔案上的日期，不是河道現況的年份。
+- 國名「2026 年 11 月下載」：對照表每日更新，這是取得的時間。
+
+### 數值地形模型是 DTM
+
+這份資料是不含建築物與植被的地表高程（數值地形模型，DTM／DEM）。資料集頁面的下載連結曾標成「DSM」（數值地表模型，含建物與植被），
+與同一頁的標題、說明、關鍵字和檔案索引（「數值高程模型資料」）不一致。本程式實際讀取高程值確認過：臺北 101（樓高 508 公尺）周圍 300 公尺內的高程是 5 到 11 公尺，
+高雄 85 大樓（樓高 348 公尺）周圍是 0 到 4 公尺，都是地面的高度，沒有建築物的高度。
+
+### 河川圖資的授權
+
+兩份河川資料集在政府資料開放平臺上標示為「政府資料開放授權條款－第 1 版」，但資料集說明另外寫著
+「用以提供各政府機關及受政府機關委託計畫之民間機構、團體或學術單位使用」。兩者並不一致。
+作者已於 2026 年 11 月 16 日去函經濟部水利署詢問，這一版發行時尚未收到答覆。
 
 ### 其他
 
@@ -111,7 +145,10 @@ NOTICE = """# 地理出圖 {version}
 - 縣市界線：依地區（臺灣本島、澎湖、金門、馬祖等）拆開，並加上人口數與人口密度欄位。
 - 數值地形模型：高度四捨五入為整數公尺，格網與範圍不變。
 - 河川河道、河川支流：檔案未修改；出圖時才裁切，並把同名的河道合併。
-- 世界各國：加上中文國名與所屬洲別。國名依外交部對照表，表中沒有的沿用 Natural Earth 的中文名，少數改成臺灣課堂的慣用稱呼。
+- 世界各國：加上中文國名與所屬洲別。國名依外交部對照表，表中沒有的沿用 Natural Earth 的中文名。
+  下列六個是本程式自行設定的課堂慣用稱呼，不是外交部對照表或 Natural Earth 的用語：臺灣（TWN）、中國（CHN）、南韓（KOR）、北韓（PRK）、美國（USA）、英國（GBR）。
+  錫亞琴冰川（KAS，爭議地區）不標名稱。國界依 Natural Earth 的畫法，它以各地實際管轄的現況為準。
+- 為了加快第一次出圖，應用程式裡附有幾個範本預先算好的圖層（行政區、等高線、河道、支流）與範本縮圖，都是由上列圖資依上述方式做出來的衍生物。
 
 ## 聲明
 

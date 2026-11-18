@@ -27,8 +27,48 @@ class WrapTest(unittest.TestCase):
         lines = sheet.wrap(["甲甲甲", "乙乙乙", "丙丙丙"], "來源", sheet.text_width("來源甲甲甲　乙乙乙", 7), 7)
         self.assertEqual(lines, ["來源甲甲甲　乙乙乙", "丙丙丙"])
 
-    def test_an_item_wider_than_the_sheet_is_kept_whole(self):
-        self.assertEqual(sheet.wrap(["甲" * 50, "乙"], "", 10, 7), ["甲" * 50, "乙"])
+    def test_an_item_wider_than_a_line_is_broken_so_that_nothing_runs_off_the_sheet(self):
+        lines = sheet.wrap(["甲" * 50, "乙"], "", 10, 7)
+        self.assertEqual("".join(lines), "甲" * 50 + sheet.SEPARATOR + "乙")       # what is left of it shares its line with the next
+        self.assertGreater(len(lines), 10)
+        for line in lines:
+            self.assertLessEqual(sheet.text_width(line, 7), 10)
+
+    def test_a_long_item_after_a_short_one_starts_its_own_line_and_is_broken_there(self):
+        lines = sheet.wrap(["短", "資料：" + "長" * 40], "來源　", 60, 7)
+        self.assertEqual(lines[0], "來源　短")
+        self.assertEqual("".join(lines[1:]), "資料：" + "長" * 40)
+        self.assertTrue(all(sheet.text_width(line, 7) <= 60 for line in lines))
+
+    def test_a_line_is_not_broken_in_front_of_a_closing_mark(self):
+        lines = sheet.wrap(["行政界（二零二五年版）"], "", sheet.text_width("行政界（二零二五年版", 7), 7)
+        self.assertEqual(lines, ["行政界（二零二五年", "版）"])
+
+    def test_a_line_is_not_broken_behind_an_opening_mark(self):
+        lines = sheet.wrap(["行政界（二零二五年版）"], "", sheet.text_width("行政界（", 7), 7)
+        self.assertEqual(lines[0], "行政界")
+        self.assertEqual("".join(lines), "行政界（二零二五年版）")
+
+    def test_marks_alone_still_end_one_to_a_line(self):
+        self.assertEqual(sheet.wrap(["甲）））"], "", sheet.text_width("甲", 7), 7), ["甲", "）", "）", "）"])
+
+    def test_capitals_figures_and_dashes_are_given_the_room_they_take(self):
+        # Counted as half a glyph each, forty capitals would be set half as wide again as the line they were put on.
+        english = "MINISTRY OF HEALTH AND WELFARE 2025 — ANNUAL REPORT"
+        self.assertGreater(sheet.room_for(english, 7), sheet.text_width(english, 7) * 1.2)
+        self.assertEqual(sheet.room_for("玉山", 7), sheet.text_width("玉山", 7))
+        self.assertEqual(sheet.room_for("—…", 7), sheet.text_width("玉山", 7))
+        for line in sheet.wrap([english * 3], "資料來源　", 124, 7):
+            self.assertLessEqual(len(line) * 0.64 * 7 * sheet.POINT_MM, 124 + 1)       # all capitals, at what the engine draws them
+
+    def test_a_latin_word_is_not_cut_in_two_where_a_space_would_do(self):
+        lines = sheet.wrap(["MEDICAL CARE INSTITUTIONS AND HOSPITALS"], "", sheet.room_for("MEDICAL CARE INSTITU", 7), 7)
+        self.assertEqual(lines, ["MEDICAL CARE", "INSTITUTIONS AND", "HOSPITALS"])
+        long_word = sheet.wrap(["A " + "B" * 60], "", sheet.room_for("B" * 20, 7), 7)       # no space near enough: the word is cut after all
+        self.assertEqual("".join(long_word).replace(" ", ""), "A" + "B" * 60)
+
+    def test_a_line_too_narrow_for_one_glyph_still_ends(self):
+        self.assertEqual(sheet.wrap(["甲乙"], "", 0.1, 7), ["甲", "乙"])
 
     def test_no_items_no_lines(self):
         self.assertEqual(sheet.wrap([], "來源", 100, 7), [])

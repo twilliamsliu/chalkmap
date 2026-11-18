@@ -49,7 +49,7 @@ export function showTab(form, key) {
 
 // What is drawn on the sheet around the map, whatever the map is of: switches for each, and for black and white.
 const SHOWN = [["title", "標題"], ["subtitle", "副標題"], ["legend", "圖例"], ["northArrow", "指北針"], ["scaleBar", "比例尺"],
-  ["graticule", "經緯線"], ["sources", "資料來源"]];
+  ["graticule", "經緯線"]];       // the sources are always printed: the data's licence asks it of every map made from it
 
 // Fills the Display menu. Built once and then only re-marked, so the switch in use keeps the focus.
 export function buildDisplay(holder, recipe, set) {

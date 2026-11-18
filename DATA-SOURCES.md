@@ -21,6 +21,22 @@ not legal advice.
 | `world/countries.geojson` | Natural Earth | 1:50m Admin 0 – Countries | 5.1.2 | public domain |
 | the same file, Chinese names | 外交部 | 外交部全球資訊網地區與國家中英文名稱對照表 (106680) | downloaded 14 November 2026 | OGDL 1.0 |
 
+**What each edition means.** The county boundaries' 1140318 and the elevation model's 2026 are the
+agencies' own edition marks. The population figures are for the end of 2024. The elevation model's
+sheets were surveyed in different years, which the agency does not give sheet by sheet, so the heights
+are not the terrain as it stood in 2026. The river files carry no edition and no year of survey: October
+2020 is the date on the files served. The country names table is updated daily; the date is the download's.
+
+**The elevation model is a DTM.** The data set's title, description, keywords and file index (which
+calls the files 數值高程模型資料) all say bare-ground heights; one download link on the page is
+labelled "DSM", a surface model with buildings and trees. The heights themselves settle it: around
+Taipei 101 (508 m tall) every cell within 300 m reads 5 to 11 m, around Kaohsiung's 85 Sky Tower 0 to
+4 m, and Yushan's summit reads 3,947 m. There are no buildings in it.
+
+**Every map says where its data came from.** The line of sources under a map cannot be switched off,
+and it ends the government sources with the licence's name. The licence asks this of anything made
+from the data, and treats a use without it as never licensed.
+
 **Rivers.** Both river data sets are listed under the open licence, but their descriptions also say
 the data is "for government agencies and for private bodies, groups and academic units commissioned
 by them". The author wrote to the Water Resources Agency on 16 November 2026 to ask whether bundling

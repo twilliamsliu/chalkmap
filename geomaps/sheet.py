@@ -15,6 +15,10 @@ MARGIN = 12.0
 TITLE_H, SUBTITLE_H, GAP, FOOTER_H = 11.0, 7.0, 3.0, 8.0
 SOURCE_SIZE, SOURCE_LINE_H = 7, 3.6            # the sources' type size in points; millimetres from one line to the next
 POINT_MM, NARROW, FIRST_WIDE = 0.3528, 0.5, 0x2E80   # a point in mm; a Latin letter's width against a CJK glyph's; the first CJK code point
+NOT_FIRST = "）」』】。，、；：？！)]…—%"           # marks that close or follow: a line is not broken in front of one
+NOT_LAST = "（「『【(["                         # marks that open: a line is not broken behind one
+FIRST_FULL_WIDTH_MARK = 0x2000                 # from the general punctuation on (dashes, ellipses, curly quotes), a mark is set as wide as a glyph
+ROOM_LATIN, ROOM_SPACE = 0.7, 0.3              # the most a Latin letter or figure, and a space, take of a glyph's width in a line of them
 SEPARATOR = "\u3000"                           # an ideographic space between two sources
 LEGEND_ROW, LEGEND_PAD, LEGEND_W, SWATCH_W = 5.5, 2.5, 52.0, 8.0
 LEGEND_INSET, LEGEND_MARK_GAP, LEGEND_ITEM_GAP = 4.0, 3.0, 5.0     # from the frame's edge; mark to label; one entry to the next
@@ -55,18 +59,44 @@ def text_width(text: str, size: float) -> float:
     return sum(1.0 if ord(char) >= FIRST_WIDE else NARROW for char in text) * size * POINT_MM
 
 
+def room_for(text: str, size: float) -> float:
+    """The most room `text` is likely to take at `size` points, for lines that must not run off the sheet.
+
+    `text_width` suits Chinese with a few figures in it. A line of capitals or figures is wider than it says,
+    and a dash, an ellipsis or a curly quote is set as wide as a glyph: here each is given what it can take.
+    """
+    def most(char: str) -> float:
+        if ord(char) >= FIRST_FULL_WIDTH_MARK:
+            return 1.0
+        return ROOM_SPACE if char == " " else ROOM_LATIN
+    return sum(most(char) for char in text) * size * POINT_MM
+
+
 def wrap(items: list, lead: str, width: float, size: float) -> list:
     """`items` set out in lines no wider than `width` millimetres, the first line starting with `lead`.
 
-    The engine does not wrap text: a line too long runs off the sheet. An item is never split, so one
-    wider than the sheet still gets a line to itself.
+    The engine does not wrap text: a line too long runs off the sheet. An item is kept whole where a line
+    will hold it, and one wider than a line by itself is broken where the line ends.
     """
     lines = []
     for item in items:
-        if lines and text_width(lines[-1] + SEPARATOR + item, size) <= width:
+        if lines and room_for(lines[-1] + SEPARATOR + item, size) <= width:
             lines[-1] += SEPARATOR + item
-        else:
-            lines.append(item if lines else lead + item)
+            continue
+        rest = item if lines else lead + item
+        while room_for(rest, size) > width and len(rest) > 1:
+            fits = next((count for count in range(len(rest) - 1, 0, -1) if room_for(rest[:count], size) <= width), 1)
+            # A closing mark is not left to start a line, nor an opening one to end it.
+            while fits > 1 and (rest[fits] in NOT_FIRST or rest[fits - 1] in NOT_LAST):
+                fits -= 1
+            # A word in Latin letters is not cut in two where a space not far back would do.
+            space = rest.rfind(" ", 0, fits)
+            if rest[fits - 1].isascii() and rest[fits - 1].isalnum() and rest[fits].isascii() and rest[fits].isalnum() and space > fits // 2:
+                fits = space
+            lines.append(rest[:fits])
+            rest = rest[fits:].lstrip()
+        if rest:
+            lines.append(rest)
     return lines
 
 
