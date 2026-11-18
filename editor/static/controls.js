@@ -123,9 +123,10 @@ export function chips(names, pressed, onToggle, variant = "") {
   }));
 }
 
-function range(label, value, min, max, onChange) {
-  const output = el("span", { class: "range-value", text: `${value}%` });
-  const input = el("input", { type: "range", min, max, step: 5, oninput: () => { output.textContent = `${input.value}%`; },
+// A bar to drag for a number. The figure beside it follows the hand; the map is asked for once the hand lets go.
+function range(label, value, min, max, onChange, step = 5, unit = "%") {
+  const output = el("span", { class: "range-value", text: `${value}${unit}` });
+  const input = el("input", { type: "range", min, max, step, oninput: () => { output.textContent = `${input.value}${unit}`; },
     onchange: () => onChange(Number(input.value)) });
   input.value = value;
   return field(label, el("div", { class: "field-row" }, [input, output]));
@@ -468,8 +469,20 @@ function pageGroup(recipe, options, set) {
 }
 
 // Rebuilds the inspector, keeping which tab is showing. `set` takes {path: value, ...}.
-const NOTE_SIZES = [["small", "小"], ["medium", "中"], ["large", "大"]];
-const NOTE_WIDTHS = [["thin", "細"], ["medium", "中"], ["thick", "粗"]];
+// The notes tab lists one kind of note at a time, each folded to a line until it is opened. Which kind is
+// listed and which note is open are how the user is working, not part of the map.
+const NOTE_TYPE = [6, 72, 1];        // points, as geomaps/notes.py takes them: least, most, the step of the bar
+const NOTE_LINE = [0.3, 12, 0.1];
+const NOTE_PAD = [0, 8, 0.1];        // millimetres
+const NOTE_SHADE = [10, 100, 5];     // per cent
+let noteKind = "text";
+let openNote = null;
+
+/** Lists the kind of the note at `index` and unfolds its settings, at the next rebuild. */
+export function openNoteRow(kind, index) {
+  noteKind = kind;
+  openNote = index;
+}
 
 // A colour to pick, on a line with a word beside it.
 function colourPick(label, value, onChange) {
@@ -477,51 +490,102 @@ function colourPick(label, value, onChange) {
   return el("label", { class: "colour-pick" }, [picker, el("span", { text: label })]);
 }
 
-// The settings of one note, and where it has got to when the map does not show it.
-function noteRow(recipe, place, index, set, actions) {
-  const note = recipe.notes[index];
-  const change = (changes) => set({ notes: withNote(recipe.notes, index, { ...note, ...changes }) });
-  const kind = Object.fromEntries(NOTE_KINDS)[note.type];
+/** What is wrong with where a note lies, if anything: "empty", "gone" (the map does not show it) or "outside"
+ * (it is drawn, and reaches past the map frame or the sheet). `place` is the server's word on it, or null when not known yet. */
+export function noteTrouble(note, place) {
+  if (note.type === "text" && !note.text) return "empty";
+  if (!place) return "";
+  if (!place.drawn) return "gone";
+  return place.outside ? "outside" : "";
+}
+
+const TROUBLE_FLAG = { empty: "沒有文字", gone: "不在畫面裡", outside: "超出範圍" };
+
+function noteFields(note, place, index, change, actions) {
   const fields = [];
   if (note.type === "text") {
     fields.push(field("文字", text(note.text, (v) => change({ text: v }), { maxlength: 120 })),
-      field("大小", select(NOTE_SIZES, note.size, (v) => change({ size: v }))),
+      range("大小", note.size, NOTE_TYPE[0], NOTE_TYPE[1], (v) => change({ size: v }), NOTE_TYPE[2], " 點"),
       check("粗體", note.bold, (v) => change({ bold: v })),
       check("文字後面墊白底", note.backed, (v) => change({ backed: v })));
+    if (note.backed) {
+      fields.push(range("白底留邊", note.pad, NOTE_PAD[0], NOTE_PAD[1], (v) => change({ pad: v }), NOTE_PAD[2], " 公釐"),
+        range("白底深淺（愈大愈不透明）", note.shade, NOTE_SHADE[0], NOTE_SHADE[1], (v) => change({ shade: v }), NOTE_SHADE[2], "%"));
+    }
   } else {
-    fields.push(field("粗細", select(NOTE_WIDTHS, note.width, (v) => change({ width: v }))));
+    fields.push(range("粗細", note.width, NOTE_LINE[0], NOTE_LINE[1], (v) => change({ width: v }), NOTE_LINE[2], " 點"));
     if (note.type === "box" || note.type === "ellipse") fields.push(check("裡面塗上淡淡的顏色", note.filled, (v) => change({ filled: v })));
   }
   fields.push(colourPick("顏色", note.colour, (v) => change({ colour: v })));
-  if (place && !place.drawn) {
-    const empty = note.type === "text" && !note.text;
-    fields.push(el("div", { class: "data-line" }, [
-      el("span", { text: empty ? "還沒有文字，圖上不會出現。" : note.anchor === "map" && !place.points.length ? "世界地圖上不會出現：它是釘在臺灣地圖的位置上的。" : "不在目前的畫面裡。" }),
-      ...(empty ? [] : [el("button", { type: "button", class: "small", text: "移到畫面中央", onclick: () => actions.centreNote(index) })])]));
+  const trouble = noteTrouble(note, place);
+  if (trouble === "empty") fields.push(el("p", { class: "note-warning", text: "還沒有文字，圖上不會出現。" }));
+  if (trouble === "gone") {
+    fields.push(el("div", { class: "data-line note-warning" }, [
+      el("span", { text: note.anchor === "map" && !place.points.length ? "世界地圖上不會出現：它是釘在臺灣地圖的位置上的。" : "不在目前的畫面裡，圖上不會出現。" }),
+      el("button", { type: "button", class: "small", text: "移到畫面中央", onclick: () => actions.centreNote(index) })]));
   }
-  const remove = el("button", { type: "button", class: "note-remove", title: "刪掉這個標註", "aria-label": `刪掉標註 ${index + 1}`,
-    onclick: () => set({ notes: withNote(recipe.notes, index, null) }) }, [el("span", { text: "×", "aria-hidden": "true" })]);
-  const heading = note.type === "text" && note.text ? `${kind}：${note.text}` : kind;
-  return el("section", { class: "group note-row", "data-note": index }, [
-    el("h3", { class: "group-title" }, [el("span", { text: `${index + 1}　${heading}` }), remove]),
-    el("div", { class: "group-body" }, fields)]);
+  if (trouble === "outside") {
+    fields.push(el("div", { class: "data-line note-warning" }, [
+      el("span", { text: note.anchor === "map" ? "有一部分超出地圖的圖框。把它拖進來，或改小一點。" : "有一部分超出紙張，超出的部分印不出來。" }),
+      el("button", { type: "button", class: "small", text: "移到畫面中央", onclick: () => actions.centreNote(index) })]));
+  }
+  return fields;
 }
 
-// The notes tab: buttons that put a new note on the map, and the settings of each note there is.
+// One note: a line with its name, which unfolds into its settings.
+function noteRow(recipe, place, index, nth, set, actions) {
+  const note = recipe.notes[index];
+  const change = (changes) => set({ notes: withNote(recipe.notes, index, { ...note, ...changes }) });
+  const kind = Object.fromEntries(NOTE_KINDS)[note.type];
+  const open = openNote === index;
+  const trouble = noteTrouble(note, place);
+  const name = note.type === "text" ? note.text || "（還沒有文字）" : `${kind} ${nth}`;
+  const swatch = el("span", { class: "note-swatch", "aria-hidden": "true" });
+  swatch.style.background = note.colour;       // through the style object: the page's policy refuses a style written as an attribute
+  const head = el("button", { type: "button", class: "note-head", "aria-expanded": String(open), title: open ? "收起來" : "打開設定",
+    onclick: () => { openNote = open ? null : index; actions.refresh(); } }, [
+    el("span", { class: "note-fold", "aria-hidden": "true" }),
+    swatch,
+    el("span", { class: "note-name", text: name }),
+    ...(trouble ? [el("span", { class: "note-flag", text: TROUBLE_FLAG[trouble] })] : [])]);
+  const remove = el("button", { type: "button", class: "note-remove", title: "刪掉這個標註", "aria-label": `刪掉${name}`,
+    onclick: () => {
+      openNote = openNote === index ? null : openNote !== null && openNote > index ? openNote - 1 : openNote;
+      set({ notes: withNote(recipe.notes, index, null) });
+    } }, [el("span", { text: "×", "aria-hidden": "true" })]);
+  return el("section", { class: "note-row", "data-note": index, "data-open": String(open) }, [
+    el("div", { class: "note-bar" }, [head, remove]),
+    ...(open ? [el("div", { class: "note-fields" }, noteFields(note, place, index, change, actions))] : [])]);
+}
+
+// The notes tab: the kinds of note side by side, and under them the notes of the kind chosen, with a button for one more.
 function notesPanel(recipe, meta, set, actions) {
   const places = Object.fromEntries((meta.notes || []).map((place) => [place.index, place]));
-  const add = el("div", { class: "note-add" }, NOTE_KINDS.map(([kind, label]) =>
-    el("button", { type: "button", class: "note-new", text: `＋${label}`, onclick: () => actions.addNote(kind) })));
-  const hint = recipe.notes.length ? "在圖上拖曳就能移動；拖圓點可以改方向與大小。點一下標註，會跳到它的設定。"
-    : "按上面的按鈕，在圖的中央加上文字、箭頭、線、方框或圓圈，再拖到要的地方。";
+  // Where a note lies is known only of the notes the drawing on screen shows: one changed since has no place yet.
+  const placeOf = (index) => (actions.noteShown(index) ? places[index] : null);
+  const of = (kind) => recipe.notes.map((note, index) => ({ note, index })).filter(({ note }) => note.type === kind);
+  // The note unfolded is known by its place in the list, which Undo can give to another: then nothing is unfolded.
+  if (openNote !== null && recipe.notes[openNote]?.type !== noteKind) openNote = null;
+  const kinds = el("div", { class: "note-kinds", role: "group", "aria-label": "標註的種類" }, NOTE_KINDS.map(([kind, label]) => {
+    const mine = of(kind);
+    const flagged = mine.some(({ note, index }) => ["gone", "outside"].includes(noteTrouble(note, placeOf(index))));
+    return el("button", { type: "button", class: "note-kind", "data-kind": kind, "aria-pressed": String(kind === noteKind),
+      "aria-label": `${label}${mine.length ? `，${mine.length} 個` : ""}${flagged ? "，有的不在畫面裡或超出範圍" : ""}`,
+      title: flagged ? `${label}：有的不在畫面裡或超出範圍` : label, onclick: () => { noteKind = kind; actions.refresh(); } },
+    [el("span", { text: label }), ...(mine.length ? [el("span", { class: "note-count", "data-flagged": String(flagged), text: String(mine.length) })] : [])]);
+  }));
+  const label = Object.fromEntries(NOTE_KINDS)[noteKind];
+  const listed = of(noteKind);
+  const add = el("button", { type: "button", class: "note-new", text: `＋ 新增${label}`, onclick: () => actions.addNote(noteKind) });
+  const hint = listed.length ? "點一列打開它的設定。在圖上拖曳可以移動，拖圓點改方向與大小；點圖上的標註也會跳到這裡。"
+    : `還沒有${label}。按「新增${label}」，它會出現在圖的中央，再拖到要的地方。`;
   const held = recipe.base === "taiwan" ? "放在地圖裡的標註會跟著地圖走：平移、縮放之後還是指著同一個地方。放在圖框外的固定在紙上。"
     : "世界地圖上的標註固定在紙上：平移或縮放之後要自己再拖。";
-  return [add, el("p", { class: "group-note", text: hint }), el("p", { class: "group-note", text: held }),
-    // Where a note lies is known only of the notes the drawing on screen shows: one changed since has no place yet.
-    ...recipe.notes.map((_, index) => noteRow(recipe, actions.noteShown(index) ? places[index] : null, index, set, actions))];
+  return [kinds, add, el("div", { class: "note-list" }, listed.map(({ index }, nth) => noteRow(recipe, placeOf(index), index, nth + 1, set, actions))),
+    el("p", { class: "group-note", text: hint }), el("p", { class: "group-note", text: held })];
 }
 
-// `actions` is what the inspector asks of the page beyond changing the recipe: {importData(), addNote(kind), centreNote(index), noteShown(index)}.
+// `actions` is what the inspector asks of the page beyond changing the recipe: {importData(), addNote(kind), centreNote(index), noteShown(index), refresh()}.
 export function buildControls(form, recipe, options, meta, set, actions) {
   // The rebuild replaces every control, so the one in use is found again by its place in the inspector.
   const focusable = "input, select, textarea, button";

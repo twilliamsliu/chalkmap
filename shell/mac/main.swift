@@ -69,12 +69,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .success(let port):
             guard let editor else { return }
             editor.say(Text.preparingWindow)
-            let checking = launch.snapshot != nil
+            let checking = launch.snapshot != nil && launch.pageTest == nil
             editor.load(port: port, fragment: checking && launch.recipe == nil && !launch.startCard ? "taiwan" : nil)
             (filesToOpen + [launch.recipe].compactMap { $0 }).forEach(editor.open(file:))
             filesToOpen = []
-            if let file = launch.snapshot { check(editor, into: file, startCard: launch.startCard) }
-            if let script = launch.pageTest { pageTest(editor, script) }
+            if let script = launch.pageTest { pageTest(editor, script, picture: launch.snapshot) }
+            else if let file = launch.snapshot { check(editor, into: file, startCard: launch.startCard) }
         }
     }
 
@@ -240,15 +240,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Runs a test script in the page once the page has started, prints what the script returns after
     /// "page-test: ", and quits: with 0 when the script ran to its end, whatever it found. The script waits
-    /// for what it needs itself; one that never ends is stopped.
-    private func pageTest(_ editor: EditorWindow, _ file: URL) {
+    /// for what it needs itself; one that never ends is stopped. With `--check FILE` beside it, a picture of the
+    /// page as the script left it is saved to FILE: a way to look at a state of the page that takes steps to reach.
+    private func pageTest(_ editor: EditorWindow, _ file: URL, picture: URL?) {
         let say: (String) -> Void = { FileHandle.standardOutput.write(($0 + "\n").data(using: .utf8)!) }
         guard let script = try? String(contentsOf: file, encoding: .utf8) else { say("page-test: cannot read \(file.path)"); exit(2) }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.pageTestPatience) { say("page-test: timed out"); exit(3) }
         editor.whenPageIsUp {
             editor.runTest(script) { result in
                 switch result {
-                case .success(let text): say("page-test: \(text)"); exit(0)
+                case .success(let text):
+                    say("page-test: \(text)")
+                    if let picture { editor.snapshot(to: picture) { exit(0) } } else { exit(0) }
                 case .failure(let error): say("page-test: script failed: \(error.localizedDescription) \((error as NSError).userInfo["WKJavaScriptExceptionMessage"] ?? "")"); exit(2)
                 }
             }

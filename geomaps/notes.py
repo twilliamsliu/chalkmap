@@ -13,23 +13,31 @@ from . import sheet
 
 KINDS = ("text", "arrow", "line", "box", "ellipse")
 POINTS_OF = {"text": ("at",), "arrow": ("from", "to"), "line": ("from", "to"), "box": ("from", "to"), "ellipse": ("from", "to")}
-TEXT_SIZES = {"small": 8, "medium": 11, "large": 15}          # points
-LINE_WIDTHS = {"thin": 0.6, "medium": 1.2, "thick": 2.0}      # points
+TEXT_SIZE = (6, 72)                            # points: the smallest and largest type of a text
+LINE_WIDTH = (0.3, 12)                         # points: the thinnest and thickest line
+PAD = (0, 8)                                   # millimetres of backing beside a text
+SHADE = (10, 100)                              # per cent: how solid a text's backing is
+OLD_SIZES = {"small": 8, "medium": 11, "large": 15}           # files saved when a size was one of three names
+OLD_WIDTHS = {"thin": 0.6, "medium": 1.2, "thick": 2.0}
 MOST = 40
 TEXT_MAX = 120
 PAGE_REACH = 2000.0                            # millimetres: no sheet is larger
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 TEXT_COLOUR, SHAPE_COLOUR = "#222222", "#c0392b"
-TEXT_PAD, LINE_HEIGHT = 1.2, 1.45              # millimetres either side of a text; its box's height against its type size
-BACKING, SOFT_FILL = "#ffffffd9", "30"         # what stands behind a text; how solid a filled shape's own colour is
-LATIN, BOLDER = 0.62, 1.1                      # a Latin letter's width against a CJK glyph's in a note; bold type against regular
+RISE, PAD_ABOVE = 1.15, 0.5                    # a line of type's height against its size; the backing above and below it against that beside it
+LINE_BOX = 1.45                                # the height of the box the engine is given for a line of type, against its size: it sets the type from the top
+BACKING, SOFT_FILL = "#ffffff", "30"           # what stands behind a text; how solid a filled shape's own colour is
+# How wide the engine draws a character of a note, against a CJK glyph: measured on its output in Noto Sans TC.
+DIGIT, UPPER, LOWER, SPACE, THIN, NARROW, OTHER = 0.56, 0.64, 0.53, 0.22, 0.28, 0.37, 0.7
+THIN_ONES, NARROW_ONES = ",.:;'!|", "-()[]/"
+BOLDER = 1.06                                  # bold type against regular
 FLAT = 0.2                                     # millimetres: a line that rises or runs less than this is drawn level or upright
 DEFAULTS = {
-    "text": {"text": "", "size": "medium", "colour": TEXT_COLOUR, "bold": False, "backed": True},
-    "arrow": {"colour": SHAPE_COLOUR, "width": "medium"},
-    "line": {"colour": SHAPE_COLOUR, "width": "medium"},
-    "box": {"colour": SHAPE_COLOUR, "width": "medium", "filled": False},
-    "ellipse": {"colour": SHAPE_COLOUR, "width": "medium", "filled": False},
+    "text": {"text": "", "size": 11, "colour": TEXT_COLOUR, "bold": False, "backed": True, "pad": 1.2, "shade": 85},
+    "arrow": {"colour": SHAPE_COLOUR, "width": 1.2},
+    "line": {"colour": SHAPE_COLOUR, "width": 1.2},
+    "box": {"colour": SHAPE_COLOUR, "width": 1.2, "filled": False},
+    "ellipse": {"colour": SHAPE_COLOUR, "width": 1.2, "filled": False},
 }
 
 
@@ -52,6 +60,17 @@ def _choice(value, allowed, what: str):
     if not isinstance(value, str) or value not in allowed:
         raise NoteError(f"標註的{what}：不認得「{value}」")
     return value
+
+
+def _amount(value, limits: tuple, what: str, old: dict | None = None) -> float:
+    """A number between two limits, to one decimal place. `old` are names a file from an earlier version may use instead."""
+    if old and isinstance(value, str) and value in old:
+        value = old[value]
+    low, high = limits
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not (isinstance(value, int) or math.isfinite(value)) or not low <= value <= high:
+        raise NoteError(f"標註的{what}：要是 {low} 到 {high} 的數字")
+    rounded = round(value, 1)
+    return int(rounded) if rounded == int(rounded) else rounded
 
 
 def _flag(value) -> bool:
@@ -79,24 +98,37 @@ def normalize(given) -> list:
             text = merged["text"]
             if not isinstance(text, str) or len(text) > TEXT_MAX or any(not char.isprintable() for char in text):
                 raise NoteError(f"標註的文字：最多 {TEXT_MAX} 個字，不能換行")
-            done.update({"text": text.strip(), "size": _choice(merged["size"], TEXT_SIZES, "字級"),
-                         "bold": _flag(merged["bold"]), "backed": _flag(merged["backed"])})
+            done.update({"text": text.strip(), "size": _amount(merged["size"], TEXT_SIZE, "字級", OLD_SIZES),
+                         "bold": _flag(merged["bold"]), "backed": _flag(merged["backed"]),
+                         "pad": _amount(merged["pad"], PAD, "白底大小"), "shade": _amount(merged["shade"], SHADE, "白底深淺")})
         else:
-            done["width"] = _choice(merged["width"], LINE_WIDTHS, "線條粗細")
+            done["width"] = _amount(merged["width"], LINE_WIDTH, "線條粗細", OLD_WIDTHS)
             if kind in ("box", "ellipse"):
                 done["filled"] = _flag(merged["filled"])
         out.append(done)
     return out
 
 
+def _wide(char: str) -> float:
+    if ord(char) >= sheet.FIRST_WIDE:
+        return 1.0
+    if char == " ":
+        return SPACE
+    if char.isdigit():
+        return DIGIT
+    if char in THIN_ONES:
+        return THIN
+    if char in NARROW_ONES:
+        return NARROW
+    return UPPER if char.isupper() else LOWER if char.islower() else OTHER
+
+
 def text_box(note: dict, at: list) -> sheet.Rect:
-    """The rectangle a text note takes, centred on its point."""
-    points = TEXT_SIZES[note["size"]]
-    # Wider than the sheet's own estimate, which suits small type in lines: capitals and digits take more
-    # than half a square, bold more again, and here the words must stay on their backing.
-    wide = sum(1.0 if ord(char) >= sheet.FIRST_WIDE else LATIN for char in note["text"] or "　") * points * sheet.POINT_MM
-    width = wide * (BOLDER if note["bold"] else 1.0) + 2 * TEXT_PAD
-    height = points * sheet.POINT_MM * LINE_HEIGHT
+    """The rectangle a text note takes with its backing, centred on its point."""
+    points = note["size"]
+    wide = sum(_wide(char) for char in note["text"] or "　") * points * sheet.POINT_MM
+    width = wide * (BOLDER if note["bold"] else 1.0) + 2 * note["pad"]
+    height = points * sheet.POINT_MM * RISE + 2 * note["pad"] * PAD_ABOVE
     return sheet.Rect(at[0] - width / 2, at[1] - height / 2, width, height)
 
 
@@ -106,19 +138,26 @@ def bounds(points: list) -> sheet.Rect:
     return sheet.Rect(min(xs), min(ys), max(max(xs) - min(xs), FLAT), max(max(ys) - min(ys), FLAT))
 
 
+def _inked(note: dict, box: sheet.Rect) -> sheet.Rect:
+    """What a note marks of the sheet: a line is as wide as it is drawn, half of that to either side of where it runs."""
+    half = 0 if note["type"] == "text" else note["width"] * sheet.POINT_MM / 2
+    return sheet.Rect(box.x - half, box.y - half, box.w + 2 * half, box.h + 2 * half)
+
+
 def placed(notes: list, frame: sheet.Rect, to_page, page: sheet.Rect) -> list:
-    """Where each note lies on the sheet: [{"index", "type", "points", "box", "drawn"}], points and box in millimetres.
+    """Where each note lies on the sheet: [{"index", "type", "points", "box", "drawn", "outside"}], points and box in millimetres.
 
     `to_page(lon, lat)` gives a place on the sheet, or is None when the map cannot say (a world map). A note
     held on the map is drawn only while all of it is inside the map frame: the sheet around the map is not
-    the map. One held on the page is drawn while any of it is on the sheet (`page`).
+    the map. One held on the page is drawn while any of it is on the sheet (`page`). `outside` says that a
+    note which is drawn reaches past what holds it (the map frame, or the sheet): large type does, at the frame's edge.
     """
     out = []
     for index, note in enumerate(notes):
         given = [note[name] for name in POINTS_OF[note["type"]]]
         on_map = note["anchor"] == "map"
         if on_map and to_page is None:
-            out.append({"index": index, "type": note["type"], "points": [], "box": None, "drawn": False})
+            out.append({"index": index, "type": note["type"], "points": [], "box": None, "drawn": False, "outside": False})
             continue
         points = [[round(v, 2) for v in to_page(*point)] for point in given] if on_map else given
         box = text_box(note, points[0]) if note["type"] == "text" else bounds(points)
@@ -127,7 +166,8 @@ def placed(notes: list, frame: sheet.Rect, to_page, page: sheet.Rect) -> list:
         if note["type"] == "text" and not note["text"]:
             drawn = False                      # nothing to draw yet; the page still shows where it is
         out.append({"index": index, "type": note["type"], "points": points,
-                    "box": {"x": round(box.x, 2), "y": round(box.y, 2), "w": round(box.w, 2), "h": round(box.h, 2)}, "drawn": drawn})
+                    "box": {"x": round(box.x, 2), "y": round(box.y, 2), "w": round(box.w, 2), "h": round(box.h, 2)}, "drawn": drawn,
+                    "outside": drawn and not sheet.inside(_inked(note, box), frame if on_map else page)})
     return out
 
 
@@ -154,11 +194,14 @@ def draw(paper: sheet.Sheet, notes: list, places: list) -> None:
         note, box = notes[place["index"]], sheet.Rect(**place["box"])
         if note["type"] == "text":
             if note["backed"]:
-                paper.box(box, BACKING, note["colour"] + "00", 0.1)
-            paper.text(note["text"], box, size=TEXT_SIZES[note["size"]], bold=note["bold"], align="center", color=note["colour"])
+                paper.box(box, f"{BACKING}{round(note['shade'] * 255 / 100):02x}", note["colour"] + "00", 0.1)
+            # The type keeps its own box about the note's point, whatever the backing's size: the engine sets a line from its box's top.
+            tall = note["size"] * sheet.POINT_MM * LINE_BOX
+            line = sheet.Rect(box.x, round(place["points"][0][1] - tall / 2, 2), box.w, round(tall, 2))
+            paper.text(note["text"], line, size=note["size"], bold=note["bold"], align="center", color=note["colour"])
         elif note["type"] in ("arrow", "line"):
-            paper.shape("line", box, color=note["colour"], width=LINE_WIDTHS[note["width"]],
+            paper.shape("line", box, color=note["colour"], width=note["width"],
                         **line_look(*place["points"], note["type"] == "arrow"))
         else:
             fill = note["colour"] + (SOFT_FILL if note["filled"] else "00")
-            paper.shape("rectangle" if note["type"] == "box" else "ellipse", box, fill=fill, color=note["colour"], width=LINE_WIDTHS[note["width"]])
+            paper.shape("rectangle" if note["type"] == "box" else "ellipse", box, fill=fill, color=note["colour"], width=note["width"])

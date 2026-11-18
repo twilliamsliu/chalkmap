@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fromLonLat, toLonLat } from "../../editor/static/tm.js";
-import { ground, toMap, held, newNote, dragged, withNote, inFrame } from "../../editor/static/notes.js";
+import { ground, toMap, held, newNote, dragged, withNote, inFrame, under } from "../../editor/static/notes.js";
 
 // The same places as geomaps/tm.py gives them.
 const PLACES = [[121.0, 24.0, 250000.0, 2655023.124963877], [120.957, 23.47, 245607.38082230266, 2596329.8122008666],
@@ -104,4 +104,22 @@ test("a note is replaced or left out of the list without touching the others", (
   assert.deepEqual(withNote(notes, 1, { z: 9 }), [{ a: 1 }, { z: 9 }, { c: 3 }]);
   assert.deepEqual(withNote(notes, 1, null), [{ a: 1 }, { c: 3 }]);
   assert.deepEqual(notes.length, 3);
+});
+
+test("a point is under the smallest box or ellipse the drawing shows there, and under none of the other kinds", () => {
+  const place = (index, type, x, y, w, h, drawn = true) => ({ index, type, drawn, box: { x, y, w, h } });
+  const places = [place(0, "box", 0, 0, 100, 100), place(1, "box", 40, 40, 20, 20), place(2, "ellipse", 60, 0, 40, 20),
+    place(3, "text", 0, 0, 100, 100), place(4, "box", 45, 45, 4, 4, false), { index: 5, type: "box", drawn: false, box: null }];
+  assert.equal(under(places, [50, 50]), 1);          // inside both boxes: the smaller, and not the one that is not drawn
+  assert.equal(under(places, [10, 90]), 0);
+  assert.equal(under(places, [80, 10]), 2);          // the middle of the ellipse, which is smaller than the box around it
+  assert.equal(under(places, [61, 1]), 0);           // the corner of the ellipse's box is not in the ellipse
+  assert.equal(under(places, [150, 50]), null);
+  assert.equal(under([place(0, "text", 0, 0, 10, 10), place(1, "arrow", 0, 0, 10, 10)], [5, 5]), null);
+});
+
+test("a new note has sizes the bars can show", () => {
+  const text = newNote("text", FRAME, ON, 0);
+  assert.deepEqual([text.size, text.pad, text.shade, text.backed], [11, 1.2, 85, true]);
+  assert.equal(newNote("box", FRAME, ON, 0).width, 1.2);
 });

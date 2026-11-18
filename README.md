@@ -59,6 +59,8 @@ looking at the output.
 focus mode, preferences). Each file is run by the Mac shell (`--page-test`) in the editor page itself,
 against this checkout's server; the shell stands aside and the test plays its part. A window comes up
 for each file. `helpers.js` is put in front of every test file.
+With `--check FILE.png` beside `--page-test`, the shell saves a picture of the page as the script left it:
+a way to look at a state of the page that takes steps to reach.
 
 ## Layout
 
@@ -124,7 +126,7 @@ for each file. `helpers.js` is put in front of every test file.
   "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": "#222222"},
   "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0, "colour": "#222222"},
   "counties": {"fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "highlight": []},
-  "notes": [{"type": "text", "anchor": "map", "at": [120.957, 23.47], "text": "玉山", "size": "medium", "colour": "#222222", "bold": false, "backed": true}],
+  "notes": [{"type": "text", "anchor": "map", "at": [120.957, 23.47], "text": "玉山", "size": 11, "colour": "#222222", "bold": false, "backed": true, "pad": 1.2, "shade": 85}],
   "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5, "breaks": [200, 500, 1000, 2000]},
   "contours": {"show": true, "interval": 0, "labels": true},
   "rivers": {"show": true, "tributaries": true, "names": ["淡水河", "基隆河"]}

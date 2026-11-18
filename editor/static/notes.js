@@ -56,12 +56,12 @@ function withPoints(note, points, on) {
 export function newNote(kind, frame, on, count) {
   const shift = (count % 6) * STAGGER_MM;
   const [x, y] = [frame.x + frame.w / 2 + shift, frame.y + frame.h / 2 + shift];
-  if (kind === "text") return withPoints({ type: "text", text: "文字", size: "medium", colour: TEXT_COLOUR, bold: false, backed: true }, [[x, y]], on);
+  if (kind === "text") return withPoints({ type: "text", text: "文字", size: 11, colour: TEXT_COLOUR, bold: false, backed: true, pad: 1.2, shade: 85 }, [[x, y]], on);
   const look = kind === "box" || kind === "ellipse" ? { filled: false } : {};
   const [across, down] = NEW_SPAN;
   // An arrow starts lower left and points up to the right, at the middle; the others are laid about the middle.
   const points = kind === "arrow" ? [[x - across, y + down], [x, y]] : [[x - across / 2, y - down / 2], [x + across / 2, y + down / 2]];
-  return withPoints({ type: kind, colour: SHAPE_COLOUR, width: "medium", ...look }, points, on);
+  return withPoints({ type: kind, colour: SHAPE_COLOUR, width: 1.2, ...look }, points, on);
 }
 
 /** A note after a drag. `points` are where it lay on the sheet (millimetres), `which` the part that was dragged:
@@ -82,6 +82,22 @@ export function dragged(note, points, which, dx, dy, on) {
   const [[x1, y1], [x2, y2]] = moved.length === 2 ? moved : [[0, 0], [SMALLEST_MM, 0]];
   if (Math.hypot(x2 - x1, y2 - y1) < SMALLEST_MM) return note;
   return withPoints(note, moved, on);
+}
+
+/** Which box or ellipse a point of the sheet is in: the index of the smallest one the drawing shows there, or null.
+ * Their insides are left to the map (it is moved by dragging there), so a click inside one is told apart here.
+ * @param {{index: number, type: string, drawn: boolean, box: {x: number, y: number, w: number, h: number}}[]} places the server's word on the notes
+ * @param {number[]} point millimetres */
+export function under(places, [x, y]) {
+  let found = null;
+  for (const place of places) {
+    if (!place.drawn || (place.type !== "box" && place.type !== "ellipse")) continue;
+    const { x: left, y: top, w, h } = place.box;
+    const inside = place.type === "box" ? x >= left && x <= left + w && y >= top && y <= top + h
+      : ((x - left - w / 2) / (w / 2)) ** 2 + ((y - top - h / 2) / (h / 2)) ** 2 <= 1;
+    if (inside && (!found || w * h < found.box.w * found.box.h)) found = place;
+  }
+  return found ? found.index : null;
 }
 
 /** The notes with the one at `index` replaced, or left out when `note` is null. */

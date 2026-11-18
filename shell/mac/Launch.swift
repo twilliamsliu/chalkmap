@@ -44,7 +44,7 @@ enum LaunchError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]] [--page-test SCRIPT.js]"
+        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]] [--page-test SCRIPT.js [--check SNAPSHOT.png]]"
         case .missing(let path): return "找不到必要的檔案：\(path)"
         }
     }

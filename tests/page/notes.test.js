@@ -1,7 +1,14 @@
 // Notes on the map: adding them, dragging them, and their staying on their place when the map moves.
 
-const addButton = (label) => [...document.querySelectorAll("#controls .note-new")].find((button) => button.textContent === `＋${label}`);
+const kindTab = (label) => [...document.querySelectorAll("#controls .note-kind")].find((button) => button.firstChild.textContent === label);
+// The notes tab lists one kind at a time: a new note is added under its kind, and a row is there to use once its kind is listed and it is unfolded.
+const add = (label) => { kindTab(label).click(); document.querySelector("#controls .note-new").click(); };
 const row = (index) => document.querySelector(`#controls [data-note="${index}"]`);
+function unfold(label, index) {
+  kindTab(label).click();
+  if (row(index).dataset.open !== "true") row(index).querySelector(".note-head").click();
+  return row(index);
+}
 const handles = (kind) => [...document.querySelectorAll(`.notes-layer .note-${kind}`)];
 const centre = (node) => { const box = node.getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; };
 function drag(node, dx, dy) {
@@ -17,8 +24,9 @@ const notesNow = async () => (await recipeNow()).notes;
 test("a new text lies in the middle of the map, held on the map", async () => {
   await start("blank");
   $("rail").querySelector('[data-tab="notes"]').click();
-  check(addButton("文字") && addButton("箭頭") && addButton("圓圈"), "the buttons that add notes");
-  addButton("文字").click();
+  check(kindTab("文字") && kindTab("箭頭") && kindTab("線") && kindTab("方框") && kindTab("圓圈"), "a tab for each kind of note");
+  check(kindTab("文字").getAttribute("aria-pressed") === "true" && !document.querySelector("#controls .note-row"), "texts are listed first, and there are none yet");
+  add("文字");
   await drawn();
   const [note] = await notesNow();
   equal([note.type, note.anchor, note.text], ["text", "map", "文字"], "the note");
@@ -27,18 +35,58 @@ test("a new text lies in the middle of the map, held on the map", async () => {
   const [frame, handle] = [$("frame").getBoundingClientRect(), handles("body")[0].getBoundingClientRect()];
   check(Math.abs(handle.left + handle.width / 2 - (frame.left + frame.width / 2)) < 3, "the handle is in the middle of the map");
   await canBe({ undo: true });
+  check(row(0).dataset.open === "true" && kindTab("文字").querySelector(".note-count").textContent === "1", "its settings are unfolded, and its kind counts one");
 });
 
 test("its words, size and look are set in the panel", async () => {
   choose(fieldOf(row(0), "文字"), "玉山 3,952 公尺");
   await drawn();
-  choose(fieldOf(row(0), "大小"), "large");
+  const size = fieldOf(row(0), "大小");
+  equal([size.type, size.min, size.max], ["range", "6", "72"], "the size is a bar to drag, up to large type");
+  choose(size, "15");
   await drawn();
   labelled("粗體", row(0)).click();
   await drawn();
   const [note] = await notesNow();
-  equal([note.text, note.size, note.bold, note.backed], ["玉山 3,952 公尺", "large", true, true], "the note");
-  check(row(0).querySelector(".group-title").textContent.includes("玉山 3,952 公尺"), "the row is named after its words");
+  equal([note.text, note.size, note.bold, note.backed], ["玉山 3,952 公尺", 15, true, true], "the note");
+  check(row(0).querySelector(".note-name").textContent.includes("玉山 3,952 公尺"), "the row is named after its words");
+});
+
+test("the backing behind a text can be made larger and paler, and goes with its switch", async () => {
+  choose(fieldOf(row(0), "白底留邊"), "4");
+  await drawn();
+  choose(fieldOf(row(0), "白底深淺（愈大愈不透明）"), "40");
+  await drawn();
+  const [note] = await notesNow();
+  equal([note.pad, note.shade], [4, 40], "the backing");
+  labelled("文字後面墊白底", row(0)).click();
+  await drawn();
+  check(!fieldOf(row(0), "白底留邊"), "with no backing there is nothing to set of it");
+  labelled("文字後面墊白底", row(0)).click();
+  await drawn();
+  equal([(await notesNow())[0].pad, fieldOf(row(0), "白底留邊").value], [4, "4"], "switched on again, it is as it was set");
+});
+
+test("type made too large for the map frame is said to reach out of it, on the status line and on its row", async () => {
+  choose(fieldOf(row(0), "大小"), "72");
+  await drawn();
+  check(status().includes("超出地圖的圖框"), status());
+  check(row(0).querySelector(".note-flag")?.textContent === "超出範圍", "the row is marked");
+  check(row(0).querySelector(".note-warning")?.textContent.includes("超出地圖的圖框"), "and its settings say what to do");
+  check(kindTab("文字").querySelector(".note-count").dataset.flagged === "true", "so is its kind");
+  $("refresh").click();
+  await drawn();
+  check(!status().includes("超出"), `said once, not at every drawing: ${status()}`);
+  choose(fieldOf(row(0), "大小"), "15");
+  await drawn();
+  check(!row(0).querySelector(".note-flag") && status().includes("紙張"), `made small again, nothing is said: ${status()}`);
+});
+
+test("a row folds to one line and unfolds again", async () => {
+  row(0).querySelector(".note-head").click();
+  check(row(0).dataset.open === "false" && !row(0).querySelector(".note-fields"), "folded");
+  row(0).querySelector(".note-head").click();
+  check(row(0).dataset.open === "true" && fieldOf(row(0), "文字"), "unfolded");
 });
 
 test("dragged on the map, a note moves to where it is dropped, in one step of Undo", async () => {
@@ -70,8 +118,10 @@ test("when the map moves the note stays on its place, and goes when its place le
   await drawn();
   equal((await notesNow())[0].at, held, "the place it is held on has not changed");
   await until(() => handles("body").length === 1 && (Math.abs(where()[0] - before[0]) > 5 || Math.abs(where()[1] - before[1]) > 5), "the handle to have moved with the map");
-  for (let step = 0; step < 4; step += 1) { $("zoom-in").click(); await drawn(); }
+  let said = "";
+  for (let step = 0; step < 4; step += 1) { $("zoom-in").click(); await drawn(); if (status().includes("不在目前的畫面裡")) said = status(); }
   await until(() => handles("body").length === 0, "the handle to go once the place is out of the frame");
+  check(said.includes("玉山 3,952 公尺"), `the status line said so, by its words, at the drawing that lost it: ${said}`);
   check(row(0).textContent.includes("不在目前的畫面裡"), "the panel says where it has got to");
   row(0).querySelector(".data-line button").click();
   await drawn();
@@ -103,7 +153,7 @@ test("dragged right after an Undo, a note lands by the drawing it was dragged on
 test("a note just changed cannot be dragged until the map is drawn again, and says so", async () => {
   const before = (await notesNow())[0].at;
   const server = slowServer();
-  choose(fieldOf(row(0), "大小"), "medium");
+  choose(fieldOf(row(0), "大小"), "12");
   await until(() => server.held() === 1, "the redraw to be on its way");
   drag(handles("body")[0], 40, 0);
   check(status().includes("等圖重畫好再拖"), status());
@@ -113,8 +163,14 @@ test("a note just changed cannot be dragged until the map is drawn again, and sa
 });
 
 test("the map inside a box can still be moved and zoomed", async () => {
-  addButton("方框").click();
+  add("方框");
   await drawn();
+  check(kindTab("方框").getAttribute("aria-pressed") === "true" && row(1).dataset.open === "true" && !row(0), "boxes are listed now, with the new one unfolded");
+  const width = fieldOf(row(1), "粗細");
+  equal([width.type, width.max], ["range", "12"], "a line's width is a bar to drag, up to a heavy line");
+  choose(width, "8");
+  await drawn();
+  equal((await notesNow())[1].width, 8, "the width");
   equal(handles("body").length, 1, "only the text has a body to take hold of: the box has a grip on its edge");
   const grip = handles("middle").slice(-1)[0];
   const scale = $("scale").textContent;
@@ -123,12 +179,25 @@ test("the map inside a box can still be moved and zoomed", async () => {
   await drawn();
   $("zoom-fit").click();
   await drawn();
+});
+
+test("a click inside a box brings its settings forward, as a click on a text does", async () => {
+  unfold("文字", 0);
+  $("rail").querySelector('[data-tab="layers"]').click();
+  const [a, b] = handles("end").slice(-2).map(centre);
+  const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const at = (type) => $("frame").dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, pointerId: 1, bubbles: true }));
+  at("pointerdown");
+  at("pointerup");
+  check(!document.querySelector('#controls .tab-panel[data-tab="notes"]').hidden, "the notes tab");
+  check(kindTab("方框").getAttribute("aria-pressed") === "true" && row(1).dataset.open === "true" && row(1).classList.contains("flash"), "the box's row is unfolded and marked");
+  equal((await notesNow()).length, 2, "and nothing was changed");
   row(1).querySelector(".note-remove").click();
   await drawn();
 });
 
 test("an arrow is dragged by its middle, and turned by its ends", async () => {
-  addButton("箭頭").click();
+  add("箭頭");
   await drawn();
   await until(() => handles("end").length === 2 && handles("middle").length === 1, "its three handles");
   const start = (await notesNow())[1];
@@ -160,7 +229,7 @@ test("dragged off the map onto the margin, a note is held on the page", async ()
 });
 
 test("a box is resized by a corner and can be filled; a note is deleted with its button", async () => {
-  addButton("方框").click();
+  add("方框");
   await drawn();
   const box = (await notesNow())[2];
   drag(handles("end").slice(-1)[0], 40, 40);
@@ -171,6 +240,7 @@ test("a box is resized by a corner and can be filled; a note is deleted with its
   labelled("裡面塗上淡淡的顏色", row(2)).click();
   await drawn();
   equal((await notesNow())[2].filled, true, "filled");
+  kindTab("箭頭").click();
   row(1).querySelector(".note-remove").click();
   await drawn();
   equal((await notesNow()).map((note) => note.type), ["text", "box"], "the arrow is gone, the others keep their order");
@@ -181,8 +251,9 @@ test("on a world map notes are held on the page", async () => {
   choose(fieldOf(group("地圖"), "地圖的範圍") ?? document.querySelector('#controls .tab-panel[data-tab="area"] select'), "world");
   await drawn("the world map");
   $("rail").querySelector('[data-tab="notes"]').click();
-  check(row(1).textContent.includes("世界地圖上不會出現"), "a note held on Taiwan's map says it cannot show here");
-  addButton("圓圈").click();
+  check(status().includes("世界地圖上不會出現") && !status().includes("移回"), `the status line says why it is gone, and offers no way back that is not there: ${status()}`);
+  check(unfold("方框", 1).textContent.includes("世界地圖上不會出現"), "a note held on Taiwan's map says it cannot show here");
+  add("圓圈");
   await drawn();
   const notes = await notesNow();
   equal([notes.length, notes[2].type, notes[2].anchor], [3, "ellipse", "page"], "the new one is held on the page");

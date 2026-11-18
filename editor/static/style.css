@@ -325,12 +325,35 @@ select {
 }
 .note-middle::after { border-radius: 3px; }
 .note-end:hover::after, .note-middle:hover::after, .notes-layer:hover .note-handle::after { opacity: 1; }
-.note-add { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.note-new { cursor: pointer; padding: 0.35em 0.8em; font-size: var(--text-sm); color: var(--accent-text); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; }
-.note-new:hover { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
-.note-row .group-title { display: flex; align-items: center; gap: var(--space-2); }
-.note-row .group-title span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note-remove { margin-left: auto; flex: none; width: 1.5rem; height: 1.5rem; padding: 0; cursor: pointer; color: var(--muted); background: none; border: 0; border-radius: var(--radius-small); }
+/* The notes tab: the kinds side by side, then the notes of one kind, each a line that unfolds into its settings. */
+.note-kinds { display: grid; grid-template-columns: repeat(5, 1fr); padding: 2px; gap: 2px; background: var(--sunken); border-radius: var(--radius); }
+.note-kind { display: flex; align-items: center; justify-content: center; gap: 0.3em; min-width: 0; cursor: pointer; padding: 0.35em 0.2em; font-size: var(--text-sm); color: var(--muted); background: none; border: 0; border-radius: var(--radius-small); }
+.note-kind:hover { color: var(--text); }
+.note-kind:focus-visible { outline-offset: -2px; }
+.note-kind[aria-pressed="true"] { color: var(--text); font-weight: 600; background: var(--panel); box-shadow: 0 1px 2px oklch(20% 0.01 250 / 0.14); }
+.note-count { min-width: 1.5em; padding: 0 0.35em; font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.5; color: var(--soft-text); background: var(--hover); border-radius: 999px; }
+.note-count[data-flagged="true"] { color: var(--on-accent); background: var(--warn); }
+.note-new { width: 100%; cursor: pointer; padding: 0.45em 0.8em; font-size: var(--text-sm); color: var(--accent-text); background: var(--accent-soft); border: 1px dashed var(--accent-line); border-radius: var(--radius); }
+.note-new:hover { color: var(--on-accent); background: var(--accent); border-color: var(--accent); border-style: solid; }
+.tab-panel[data-tab="notes"] { display: grid; gap: 0.6rem; align-content: start; }
+.tab-panel[data-tab="notes"][hidden] { display: none; }
+.note-list { display: grid; gap: 0.3rem; }
+.note-list:empty { display: none; }
+.note-row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.note-row[data-open="true"] { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-soft); }
+.note-bar { display: flex; align-items: center; gap: 0.15rem; padding-right: 0.25rem; }
+.note-head { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5em; cursor: pointer; padding: 0.5em 0.4em 0.5em 0.6em; font-size: var(--text-sm); text-align: left; color: var(--text); background: none; border: 0; border-radius: var(--radius); }
+.note-head:hover { background: var(--hover); }
+.note-head:focus-visible { outline-offset: -2px; }
+.note-fold { flex: none; width: 0.45em; height: 0.45em; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform var(--duration-fast, 150ms); }
+.note-head[aria-expanded="true"] .note-fold { transform: rotate(45deg); }
+.note-swatch { flex: none; width: 0.8em; height: 0.8em; border: 1px solid var(--line-strong); border-radius: 50%; }
+.note-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-row[data-open="true"] .note-name { font-weight: 600; }
+.note-flag { flex: none; margin-left: auto; padding: 0.05em 0.5em; font-size: var(--text-xs); color: var(--warn); border: 1px solid currentColor; border-radius: 999px; }
+.note-fields { display: grid; gap: 0.7rem; padding: 0.6rem 0.7rem 0.75rem; border-top: 1px solid var(--line); }
+.note-warning { margin: 0; font-size: var(--text-sm); color: var(--warn); }
+.note-remove { flex: none; width: 1.6rem; height: 1.6rem; padding: 0; cursor: pointer; color: var(--muted); background: none; border: 0; border-radius: var(--radius-small); }
 .note-remove:hover { color: var(--warn); background: var(--hover); }
 
 /* A text of the sheet being typed where it stands (inline.js). */

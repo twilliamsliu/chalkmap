@@ -1,10 +1,10 @@
 // Notes on the sheet as things to take hold of: over each note the drawing shows, handles to drag it by.
 // The drawing is one picture; a handle dragged moves alone, and the note follows when the map is drawn again.
-import { el, showTab } from "./controls.js";
-import { ground, dragged, newNote, withNote, POINTS_OF, MOST } from "./notes.js";
+import { el, showTab, openNoteRow, noteTrouble } from "./controls.js";
+import { ground, dragged, newNote, withNote, under, POINTS_OF, MOST } from "./notes.js";
 import { dom, s } from "./state.js";
 import { showStatus } from "./status.js";
-import { set } from "./draw.js";
+import { set, showSettings } from "./draw.js";
 import { prefer, markRail } from "./looks.js";
 
 const CLICK_PX = 3;            // a press that moves less than this is a click, not a drag
@@ -21,14 +21,18 @@ export const shown = (index) => Boolean(s.lastGood) && JSON.stringify(s.recipe.n
 const drawnGround = () => ground(s.lastGood, { ...s.meta, view: s.shownView });
 
 // Brings a note's settings forward and marks them, so the eye lands on what was just clicked.
-function select(index) {
+function select(index, takeFocus = true) {
+  const note = s.recipe.notes[index];
+  if (!note) return;
+  openNoteRow(note.type, index);
+  showSettings();
   showTab(dom.form, "notes");
   if (!s.prefs.panelOpen) prefer("panelOpen", true);
   markRail();
   const row = dom.form.querySelector(`[data-note="${index}"]`);
   if (!row) return;
   row.scrollIntoView({ block: "center" });
-  row.querySelector("input[type=text]")?.focus({ preventScroll: true });
+  if (takeFocus) (row.querySelector("input[type=text]") ?? row.querySelector(".note-head")).focus({ preventScroll: true });
   row.classList.remove("flash");
   void row.offsetWidth;        // the mark plays again on a second click
   row.classList.add("flash");
@@ -103,7 +107,45 @@ export function addNote(kind) {
   if (!s.meta.frame) return;
   if (s.recipe.notes.length >= MOST) return showStatus(`標註最多 ${MOST} 個`);
   const note = newNote(kind, s.meta.frame, drawnGround(), s.recipe.notes.length);
+  openNoteRow(kind, s.recipe.notes.length);      // the new one's settings are what is wanted next
   set({ notes: [...s.recipe.notes, note] });
+}
+
+// A click inside a box or ellipse (its inside has no handle: the map there is still to be moved) brings its settings forward.
+let pressed = null;
+dom.frame.addEventListener("pointerdown", (event) => { pressed = event.button === 0 ? { x: event.clientX, y: event.clientY } : null; });
+dom.frame.addEventListener("pointerup", (event) => {
+  const from = pressed;
+  pressed = null;
+  if (!from || s.focused || Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) >= CLICK_PX) return;
+  const [sheet, perMm] = [dom.page.getBoundingClientRect(), Number(dom.page.dataset.perMm)];
+  const index = under(s.meta.notes || [], [(event.clientX - sheet.left) / perMm, (event.clientY - sheet.top) / perMm]);
+  if (index !== null && shown(index)) select(index, false);       // the map keeps the keys: it was the map that was clicked
+});
+
+// What was last said of each note that is out of place, so that it is said once and not at every drawing.
+let warned = new Set();
+
+/** Another map is held: what was said of the last one's notes says nothing of this one's. */
+export function forgetWarnings() { warned = new Set(); }
+
+/** What to tell the user of notes that the drawing just made has put out of place: ones the map no longer shows,
+ * and ones that reach past the map frame or the sheet. Empty when there is nothing new to say. */
+export function noteWarning() {
+  const places = Object.fromEntries((s.meta.notes || []).map((place) => [place.index, place]));
+  const found = s.recipe.notes.map((note, index) => ({ note, place: places[index], trouble: shown(index) ? noteTrouble(note, places[index]) : "" }))
+    .filter(({ trouble }) => trouble === "gone" || trouble === "outside");
+  const keys = new Set(found.map(({ note, trouble }) => `${trouble} ${JSON.stringify(note)}`));
+  const fresh = found.filter(({ note, trouble }) => !warned.has(`${trouble} ${JSON.stringify(note)}`));
+  warned = keys;
+  if (!fresh.length) return "";
+  if (fresh.length > 1) return `有 ${fresh.length} 個標註不在畫面裡或超出範圍。到「標註」看數字變紅的種類。`;
+  const [{ note, place, trouble }] = fresh;
+  const name = note.type === "text" ? `「${note.text}」` : "有一個標註";
+  // A world map cannot show what is held on Taiwan's map: there is no bringing it back to the middle either.
+  if (trouble === "gone" && !place.points.length) return `${name}是釘在臺灣地圖上的，世界地圖上不會出現。`;
+  if (trouble === "gone") return `${name}不在目前的畫面裡，圖上不會出現。到「標註」可以把它移回畫面中央。`;
+  return note.anchor === "map" ? `${name}有一部分超出地圖的圖框。` : `${name}有一部分超出紙張，超出的部分印不出來。`;
 }
 
 /** Brings a note that the map no longer shows back to the middle of the map, keeping its look. */

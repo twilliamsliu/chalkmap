@@ -1,6 +1,6 @@
 // The recipe changing and being drawn: settings applied, Undo and Redo, the request to the server and
 // what comes of it.
-import { buildControls, buildDisplay } from "./controls.js";
+import { buildControls, buildDisplay, openNoteRow } from "./controls.js";
 import { remember, stepBack } from "./history.js";
 import { newJob, cancelJob, waiting } from "./wait.js";
 import { $, dom, s, clone, typing } from "./state.js";
@@ -12,7 +12,7 @@ import { clearGesture } from "./view.js";
 import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
 import { openImporter } from "./import.js";
-import { addNote, centreNote, shown } from "./annotate.js";
+import { addNote, centreNote, shown, noteWarning, forgetWarnings } from "./annotate.js";
 
 const RENDER_DELAY_MS = 250;
 
@@ -43,9 +43,16 @@ export function set(changes) {
   show(next);
 }
 
+let mapShown = -1;             // the map the inspector was last built for
+
 // Everything that shows the recipe's settings: the inspector, and the Display menu.
 export function showSettings() {
-  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown });
+  if (mapShown !== s.mapNumber) {           // another map: which note was unfolded, and what was said of the notes, were about the last one
+    mapShown = s.mapNumber;
+    openNoteRow("text", null);
+    forgetWarnings();
+  }
+  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings });
   buildDisplay(dom.display, s.recipe, set);
   markRail();
 }
@@ -133,7 +140,8 @@ export async function draw() {
     showMessage("");
     const seconds = ((performance.now() - began) / 1000).toFixed(1);
     showScale();
-    showStatus(`已更新　紙張 ${s.meta.page.width} × ${s.meta.page.height} 公釐　出圖 ${seconds} 秒`);
+    // A note the new drawing has put out of place is said in place of the sheet's size, which is known by now.
+    showStatus(`已更新　${noteWarning() || `紙張 ${s.meta.page.width} × ${s.meta.page.height} 公釐　出圖 ${seconds} 秒`}`);
   } catch (error) {
     if (map !== s.mapNumber) return;
     if (error.cancelled && !s.lastGood) return abandon();
