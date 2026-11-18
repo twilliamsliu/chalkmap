@@ -1,7 +1,7 @@
 // Notes on the sheet as things to take hold of: over each note the drawing shows, handles to drag it by.
 // The drawing is one picture; a handle dragged moves alone, and the note follows when the map is drawn again.
 import { el, showTab, openNoteRow, noteTrouble } from "./controls.js";
-import { ground, dragged, newNote, withNote, under, POINTS_OF, MOST } from "./notes.js";
+import { ground, dragged, newNote, withNote, under, KINDS, POINTS_OF, MOST } from "./notes.js";
 import { dom, s } from "./state.js";
 import { showStatus } from "./status.js";
 import { set, showSettings } from "./draw.js";
@@ -100,6 +100,7 @@ export function placeNotes(perMm) {
     }
   }
   layer.replaceChildren(...handles);
+  showAlert();
 }
 
 /** Puts a new note of a kind in the middle of the map. Nothing can be placed before a map is drawn. */
@@ -129,23 +130,47 @@ let warned = new Set();
 /** Another map is held: what was said of the last one's notes says nothing of this one's. */
 export function forgetWarnings() { warned = new Set(); }
 
-/** What to tell the user of notes that the drawing just made has put out of place: ones the map no longer shows,
- * and ones that reach past the map frame or the sheet. Empty when there is nothing new to say. */
-export function noteWarning() {
+// The notes that are out of place in the drawing on screen: ones the map does not show, and ones that reach
+// past the map frame or the sheet. A note changed since that drawing is not known of yet.
+function outOfPlace() {
   const places = Object.fromEntries((s.meta.notes || []).map((place) => [place.index, place]));
-  const found = s.recipe.notes.map((note, index) => ({ note, place: places[index], trouble: shown(index) ? noteTrouble(note, places[index]) : "" }))
+  return s.recipe.notes.map((note, index) => ({ note, index, place: places[index], trouble: shown(index) ? noteTrouble(note, places[index]) : "" }))
     .filter(({ trouble }) => trouble === "gone" || trouble === "outside");
+}
+
+const nameOf = (note) => (note.type === "text" ? `「${note.text}」` : `一個${Object.fromEntries(KINDS)[note.type]}`);
+
+// What is wrong with one note, in a few words (`brief`) or with what can be done about it.
+function said({ note, place, trouble }, brief) {
+  const name = nameOf(note);
+  // A world map cannot show what is held on Taiwan's map: there is no bringing it back to the middle either.
+  if (trouble === "gone" && !place.points.length) return brief ? `${name}在世界地圖上不會出現` : `${name}是釘在臺灣地圖上的，世界地圖上不會出現。`;
+  if (trouble === "gone") return brief ? `${name}不在畫面裡，圖上不會出現` : `${name}不在目前的畫面裡，圖上不會出現。到「標註」可以把它移回畫面中央。`;
+  if (note.anchor === "map") return brief ? `${name}超出地圖的圖框` : `${name}有一部分超出地圖的圖框。`;
+  return brief ? `${name}超出紙張，超出的印不出來` : `${name}有一部分超出紙張，超出的部分印不出來。`;
+}
+
+/** What to tell the user, once, of notes that the drawing just made has put out of place. Empty when there is nothing new to say. */
+export function noteWarning() {
+  const found = outOfPlace();
   const keys = new Set(found.map(({ note, trouble }) => `${trouble} ${JSON.stringify(note)}`));
   const fresh = found.filter(({ note, trouble }) => !warned.has(`${trouble} ${JSON.stringify(note)}`));
   warned = keys;
   if (!fresh.length) return "";
-  if (fresh.length > 1) return `有 ${fresh.length} 個標註不在畫面裡或超出範圍。到「標註」看數字變紅的種類。`;
-  const [{ note, place, trouble }] = fresh;
-  const name = note.type === "text" ? `「${note.text}」` : "有一個標註";
-  // A world map cannot show what is held on Taiwan's map: there is no bringing it back to the middle either.
-  if (trouble === "gone" && !place.points.length) return `${name}是釘在臺灣地圖上的，世界地圖上不會出現。`;
-  if (trouble === "gone") return `${name}不在目前的畫面裡，圖上不會出現。到「標註」可以把它移回畫面中央。`;
-  return note.anchor === "map" ? `${name}有一部分超出地圖的圖框。` : `${name}有一部分超出紙張，超出的部分印不出來。`;
+  return fresh.length > 1 ? `有 ${fresh.length} 個標註不在畫面裡或超出範圍。到「標註」看數字變紅的種類。` : said(fresh[0], false);
+}
+
+/** Says beside the sheet, for as long as it is so, that a note is out of place: the status line says it once, and
+ * the next drawing takes the line. Asked for whenever the drawing or the settings change, so it never outlives its map. */
+export function showAlert() {
+  const found = outOfPlace();
+  dom.noteAlert.hidden = !found.length;
+  if (!found.length) return;
+  const words = found.length > 1 ? `${found.length} 個標註不在畫面裡或超出範圍` : said(found[0], true);
+  dom.noteAlert.replaceChildren(el("span", { text: words }), el("span", { text: "看設定" }));
+  dom.noteAlert.title = `${words}。點一下看它的設定。`;
+  dom.noteAlert.setAttribute("aria-label", dom.noteAlert.title);
+  dom.noteAlert.onclick = () => { const [first] = outOfPlace(); if (first) select(first.index); else showAlert(); };
 }
 
 /** Brings a note that the map no longer shows back to the middle of the map, keeping its look. */

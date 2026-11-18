@@ -254,6 +254,17 @@ select {
   font-size: var(--text-xs); color: var(--muted); background: color-mix(in oklch, var(--panel) 92%, transparent);
   border: 1px solid var(--line); border-radius: 999px;
 }
+/* Notes the map does not show, or that reach out of it: said in the desk's corner, off the sheet in a window of any width, for as long as it is so. */
+.note-alert {
+  position: absolute; top: var(--space-3); left: var(--space-4); z-index: 2; max-width: min(24rem, calc(100% - 2 * var(--space-4)));
+  display: flex; align-items: center; gap: 0.6em; cursor: pointer; padding: 0.4em 0.5em 0.4em 1em; font-size: var(--text-sm); text-align: left;
+  color: var(--text); background: var(--panel); border: 1px solid var(--warn); border-radius: 999px; box-shadow: 0 6px 18px -8px oklch(20% 0.01 250 / 0.45);
+}
+.note-alert[hidden] { display: none; }
+.note-alert::before { content: ""; flex: none; width: 0.55em; height: 0.55em; background: var(--warn); border-radius: 50%; }
+.note-alert span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-alert span:last-child { flex: none; padding: 0.15em 0.8em; font-size: var(--text-xs); font-weight: 600; color: var(--on-accent); background: var(--warn); border-radius: 999px; }
+.note-alert:hover { background: var(--hover); }
 .message {
   position: absolute; inset: auto var(--space-6) var(--space-6); margin: 0; padding: var(--space-3) var(--space-4);
   font-size: var(--text-sm); color: var(--on-accent); background: var(--warn); border-radius: var(--radius);
@@ -365,7 +376,7 @@ select {
 
 /* Focus mode: only the sheet, for checking the finished map or showing it to a class. */
 .work[data-focus="on"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "desk"; }
-.work[data-focus="on"] :is(.toolbar, .inspector, .statusbar, .hint) { display: none; }
+.work[data-focus="on"] :is(.toolbar, .inspector, .statusbar, .hint, .note-alert) { display: none; }
 /* In focus mode a ring follows the pointer, so a class can see where the teacher is pointing. Its colour,
    size and strength are the user's (prefs.js), set on the root as custom properties. */
 :root { --pointer-colour: #e8590c; --pointer-size: 56px; --pointer-strength: 1; }

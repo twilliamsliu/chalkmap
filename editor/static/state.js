@@ -14,7 +14,7 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
   settings: $("settings"), prefTheme: $("pref-theme"), prefSide: $("pref-side"), togglePanel: $("toggle-panel"),
   togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), prefPointer: $("pref-pointer"), focusBar: $("focus-bar"), focusPointer: $("focus-pointer"), focusColour: $("focus-colour"),
   focusSize: $("focus-size"), focusStrength: $("focus-strength"), focusReset: $("focus-reset"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
-  auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
+  auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), noteAlert: $("note-alert"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map") };
 

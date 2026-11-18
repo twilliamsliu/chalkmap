@@ -12,7 +12,7 @@ import { clearGesture } from "./view.js";
 import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
 import { openImporter } from "./import.js";
-import { addNote, centreNote, shown, noteWarning, forgetWarnings } from "./annotate.js";
+import { addNote, centreNote, shown, noteWarning, forgetWarnings, showAlert } from "./annotate.js";
 
 const RENDER_DELAY_MS = 250;
 
@@ -54,6 +54,7 @@ export function showSettings() {
   }
   buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings });
   buildDisplay(dom.display, s.recipe, set);
+  showAlert();
   markRail();
 }
 

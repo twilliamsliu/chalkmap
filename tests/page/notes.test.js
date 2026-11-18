@@ -74,12 +74,30 @@ test("type made too large for the map frame is said to reach out of it, on the s
   check(row(0).querySelector(".note-flag")?.textContent === "超出範圍", "the row is marked");
   check(row(0).querySelector(".note-warning")?.textContent.includes("超出地圖的圖框"), "and its settings say what to do");
   check(kindTab("文字").querySelector(".note-count").dataset.flagged === "true", "so is its kind");
+  const alert = $("note-alert");
+  check(!alert.hidden && alert.textContent.includes("玉山 3,952 公尺") && alert.textContent.includes("超出地圖的圖框"), `it is said over the sheet too: ${alert.textContent}`);
   $("refresh").click();
   await drawn();
-  check(!status().includes("超出"), `said once, not at every drawing: ${status()}`);
+  check(!status().includes("超出"), `the status line says it once, not at every drawing: ${status()}`);
+  check(!alert.hidden && alert.textContent.includes("超出地圖的圖框"), "over the sheet it stays for as long as it is so");
+  $("rail").querySelector('[data-tab="layers"]').click();
+  row(0).querySelector(".note-head").click();
+  alert.click();
+  check(!document.querySelector('#controls .tab-panel[data-tab="notes"]').hidden && row(0).dataset.open === "true", "a click on it brings the note's settings forward");
+  check(alert.getBoundingClientRect().right <= $("page").getBoundingClientRect().left + 40 || alert.getBoundingClientRect().bottom <= $("page").getBoundingClientRect().top + 40,
+    "it lies in the desk's corner, not over the middle of the sheet");
+  // With the preview left as it is, a change that makes the alert untrue takes it away at once: it never waits for a drawing.
+  document.activeElement.blur();           // out of the note's text box, where Undo would be about the typing
+  $("auto-update").click();
+  window.geomapsEditor.run("undo");
+  check(alert.hidden, "gone with the Undo, before anything is drawn");
+  window.geomapsEditor.run("redo");
+  check(!alert.hidden, "and back with the Redo: the picture on screen is of that note again");
+  $("auto-update").click();
+  await drawn();
   choose(fieldOf(row(0), "大小"), "15");
   await drawn();
-  check(!row(0).querySelector(".note-flag") && status().includes("紙張"), `made small again, nothing is said: ${status()}`);
+  check(!row(0).querySelector(".note-flag") && status().includes("紙張") && alert.hidden, `made small again, nothing is said: ${status()}`);
 });
 
 test("a row folds to one line and unfolds again", async () => {
@@ -121,11 +139,13 @@ test("when the map moves the note stays on its place, and goes when its place le
   let said = "";
   for (let step = 0; step < 4; step += 1) { $("zoom-in").click(); await drawn(); if (status().includes("不在目前的畫面裡")) said = status(); }
   await until(() => handles("body").length === 0, "the handle to go once the place is out of the frame");
+  check(!$("note-alert").hidden && $("note-alert").textContent.includes("不在畫面裡"), `said over the sheet, drawings later: ${$("note-alert").textContent}`);
   check(said.includes("玉山 3,952 公尺"), `the status line said so, by its words, at the drawing that lost it: ${said}`);
   check(row(0).textContent.includes("不在目前的畫面裡"), "the panel says where it has got to");
   row(0).querySelector(".data-line button").click();
   await drawn();
   await until(() => handles("body").length === 1, "it is brought back to the middle");
+  check($("note-alert").hidden, "and nothing is said over the sheet any more");
   equal((await notesNow())[0].text, "玉山 3,952 公尺", "with its words");
   $("zoom-fit").click();
   await drawn();
