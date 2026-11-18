@@ -13,6 +13,10 @@ const layer = el("div", { class: "notes-layer" });
 dom.page.append(layer);
 
 let holding = false;           // a handle is being dragged: the handles are not rebuilt under the hand
+let toTell = null;             // {index, note, words}: what to say of a note once the map is drawn with it, when a drag changed how it is held
+// Beside the pointer while a note is dragged: how it will be held if let go here.
+const tag = el("div", { class: "note-tag", hidden: true });
+const HELD = { map: "跟著地圖", page: "固定在紙上" };
 
 // Whether the note at `index` in the recipe is still the one the drawing on screen shows there.
 export const shown = (index) => Boolean(s.lastGood) && JSON.stringify(s.recipe.notes[index]) === JSON.stringify(s.lastGood.notes[index]);
@@ -52,20 +56,44 @@ function hold(handle, place, which) {
     try { handle.setPointerCapture(event.pointerId); } catch { /* a pointer the browser does not know: the drag still works over the handle */ }
     from = { x: event.clientX, y: event.clientY };
   });
+  // The note as it would be if let go with the pointer here.
+  const dropped = (event) => {
+    const perMm = Number(dom.page.dataset.perMm);
+    return dragged(s.recipe.notes[place.index], place.points, which, (event.clientX - from.x) / perMm, (event.clientY - from.y) / perMm, drawnGround(), place.box);
+  };
   handle.addEventListener("pointermove", (event) => {
     if (!from) return;
     for (const one of partners()) one.style.transform = `translate(${event.clientX - from.x}px, ${event.clientY - from.y}px)`;
+    // A world map holds every note on the page: nothing to tell apart. Nor of a press let go where it began, which is a click.
+    if (!drawnGround() || Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) < CLICK_PX) { tag.hidden = true; return; }
+    const [sheet, anchor] = [dom.page.getBoundingClientRect(), dropped(event).anchor];
+    tag.textContent = HELD[anchor];
+    tag.dataset.anchor = anchor;
+    tag.style.left = `${event.clientX - sheet.left}px`;
+    tag.style.top = `${event.clientY - sheet.top}px`;
+    tag.hidden = false;
+    if (!tag.isConnected) layer.append(tag);
   });
   const release = (event) => {
     if (!from) return;
     const [dx, dy] = [event.clientX - from.x, event.clientY - from.y];
+    const perMm = Number(dom.page.dataset.perMm);
+    const usable = event.type === "pointerup" && shown(place.index);
+    const before = s.recipe.notes[place.index];
+    const note = usable ? dropped(event) : null;
     from = null;
     holding = false;
+    tag.hidden = true;
     for (const one of partners()) one.style.transform = "";
-    const perMm = Number(dom.page.dataset.perMm);
-    if (event.type !== "pointerup" || !shown(place.index)) return placeNotes(perMm);         // the pointer was taken away, or the map has changed under it
+    if (!usable) return placeNotes(perMm);         // the pointer was taken away, or the map has changed under it
     if (Math.abs(dx) + Math.abs(dy) < CLICK_PX) return select(place.index);
-    const note = dragged(s.recipe.notes[place.index], place.points, which, dx / perMm, dy / perMm, drawnGround());
+    if (note.anchor !== before.anchor && drawnGround()) {
+      const words = note.anchor === "page" ? "這個標註有一部分在地圖框外，現在固定在紙上，不會跟著地圖移動。整個拖回框內就會再跟著地圖。"
+        : "這個標註整個在地圖框內，現在跟著地圖移動。";
+      toTell = { index: place.index, note: JSON.stringify(note), words };
+    } else {
+      toTell = null;
+    }
     set({ notes: withNote(s.recipe.notes, place.index, note) });
   };
   handle.addEventListener("pointerup", release);
@@ -128,7 +156,7 @@ dom.frame.addEventListener("pointerup", (event) => {
 let warned = new Set();
 
 /** Another map is held: what was said of the last one's notes says nothing of this one's. */
-export function forgetWarnings() { warned = new Set(); }
+export function forgetWarnings() { warned = new Set(); toTell = null; }
 
 // The notes that are out of place in the drawing on screen: ones the map does not show, and ones that reach
 // past the map frame or the sheet. A note changed since that drawing is not known of yet.
@@ -156,6 +184,12 @@ export function noteWarning() {
   const keys = new Set(found.map(({ note, trouble }) => `${trouble} ${JSON.stringify(note)}`));
   const fresh = found.filter(({ note, trouble }) => !warned.has(`${trouble} ${JSON.stringify(note)}`));
   warned = keys;
+  // Said with the drawing that shows the note as the drag left it, and not at all once the note has been changed again or taken back.
+  const told = toTell;
+  const still = told && JSON.stringify(s.recipe.notes[told.index]) === told.note;
+  const drawnSo = still && JSON.stringify(s.lastGood?.notes[told.index]) === told.note;
+  if (!still || drawnSo) toTell = null;
+  if (drawnSo) return told.words;        // the alert beside the sheet says whether it is out of place as well
   if (!fresh.length) return "";
   return fresh.length > 1 ? `有 ${fresh.length} 個標註不在畫面裡或超出範圍。到「標註」看數字變紅的種類。` : said(fresh[0], false);
 }
@@ -177,6 +211,14 @@ export function showAlert() {
 export function centreNote(index) {
   const note = s.recipe.notes[index];
   if (!note || !s.meta.frame) return;
+  // Where the drawing has a place for it, it is moved there as a drag would move it: its size kept, and held by the same rule.
+  const place = (s.meta.notes || []).find((one) => one.index === index);
+  if (place?.points.length && shown(index)) {
+    const frame = s.meta.frame;
+    const [x, y] = [0, 1].map((axis) => place.points.reduce((sum, point) => sum + point[axis], 0) / place.points.length);
+    const moved = dragged(note, place.points, "all", frame.x + frame.w / 2 - x, frame.y + frame.h / 2 - y, drawnGround(), place.box);
+    return set({ notes: withNote(s.recipe.notes, index, moved) });
+  }
   const fresh = newNote(note.type, s.meta.frame, drawnGround(), index);
   set({ notes: withNote(s.recipe.notes, index, { ...note, anchor: fresh.anchor, ...Object.fromEntries(POINTS_OF[note.type].map((name) => [name, fresh[name]])) }) });
 }

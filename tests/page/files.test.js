@@ -9,6 +9,7 @@ test("a file handed over by the shell becomes the map, by its name, with nothing
   await until(() => !onGallery() && !$("wait").open, "the map to be on the workbench");
   equal(status(), "已打開 我的地圖.geomap", "the status");
   await reported({ name: "我的地圖.geomap", edited: false, started: true }, "once opened");
+  await until(() => heard.some((news) => news.kind === "opened"), "the shell to be told of the opening");     // its own message, a moment after the document's
   const opened = heard.filter((news) => news.kind === "opened").slice(-1)[0];
   equal([opened.name, opened.offer], ["我的地圖.geomap", 7], "the shell is told which file it was");
   const recipe = await recipeNow();

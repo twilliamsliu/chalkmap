@@ -120,6 +120,24 @@ test("dragged on the map, a note moves to where it is dropped, in one step of Un
   await drawn();
 });
 
+test("while a note is dragged, a tag by the pointer says how it will be held if let go there", async () => {
+  const node = handles("body")[0];
+  const [x, y] = centre(node);
+  const frame = $("frame").getBoundingClientRect();
+  const at = (type, cx, cy) => node.dispatchEvent(new PointerEvent(type, { clientX: cx, clientY: cy, button: 0, pointerId: 1, bubbles: true }));
+  const tag = () => document.querySelector(".notes-layer .note-tag");
+  at("pointerdown", x, y);
+  at("pointermove", x + 20, y);
+  check(tag() && !tag().hidden && tag().textContent === "跟著地圖", `all of it inside the frame: ${tag()?.textContent}`);
+  // Its middle still inside the frame, its words over the frame's left edge: what can be seen decides, not the point it is set about.
+  at("pointermove", frame.left + node.getBoundingClientRect().width / 2 - 6, y);
+  check(tag().textContent === "固定在紙上", `some of it outside the frame: ${tag().textContent}`);
+  at("pointercancel", x, y);
+  check(!tag() || tag().hidden, "the tag goes when the drag ends");
+  equal((await notesNow())[0].anchor, "map", "a drag that was called off changed nothing");
+  check(row(0).querySelector(".note-held").textContent.startsWith("跟著地圖"), "its settings say how it is held");
+});
+
 test("a press that does not move brings the note's settings forward", async () => {
   $("rail").querySelector('[data-tab="layers"]').click();
   drag(handles("body")[0], 0, 0);
@@ -238,8 +256,11 @@ test("dragged off the map onto the margin, a note is held on the page", async ()
   const [x, y] = centre(handles("body")[0]);
   drag(handles("body")[0], page.left + 20 - x, page.top + 12 - y);
   await drawn();
+  const said = status();                   // before the recipe is asked for, which takes the line
   const note = (await notesNow())[0];
   equal(note.anchor, "page", "held on the page");
+  check(said.includes("現在固定在紙上"), `the status line says that it is held differently now: ${said}`);
+  check(unfold("文字", 0).querySelector(".note-held").textContent.startsWith("固定在紙上"), "and so do its settings");
   check(note.at[0] < 12 && note.at[1] < 12, `in the top-left margin, in millimetres: ${note.at}`);
   $("zoom-in").click();
   await drawn();

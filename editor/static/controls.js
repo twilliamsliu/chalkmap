@@ -501,7 +501,7 @@ export function noteTrouble(note, place) {
 
 const TROUBLE_FLAG = { empty: "沒有文字", gone: "不在畫面裡", outside: "超出範圍" };
 
-function noteFields(note, place, index, change, actions) {
+function noteFields(note, place, index, change, actions, base) {
   const fields = [];
   if (note.type === "text") {
     fields.push(field("文字", text(note.text, (v) => change({ text: v }), { maxlength: 120 })),
@@ -517,6 +517,11 @@ function noteFields(note, place, index, change, actions) {
     if (note.type === "box" || note.type === "ellipse") fields.push(check("裡面塗上淡淡的顏色", note.filled, (v) => change({ filled: v })));
   }
   fields.push(colourPick("顏色", note.colour, (v) => change({ colour: v })));
+  if (base === "taiwan") {
+    const reaching = note.anchor === "map" && noteTrouble(note, place) === "outside";
+    fields.push(el("p", { class: "note-held", "data-anchor": note.anchor, text: reaching ? "跟著地圖：平移縮放時指著同一個地方。現在有一部分超出地圖框。"
+      : note.anchor === "map" ? "跟著地圖：整個在地圖框內，平移縮放時指著同一個地方。" : "固定在紙上：不跟著地圖移動。整個拖進地圖框內就會跟著地圖。" }));
+  }
   const trouble = noteTrouble(note, place);
   if (trouble === "empty") fields.push(el("p", { class: "note-warning", text: "還沒有文字，圖上不會出現。" }));
   if (trouble === "gone") {
@@ -555,7 +560,7 @@ function noteRow(recipe, place, index, nth, set, actions) {
     } }, [el("span", { text: "×", "aria-hidden": "true" })]);
   return el("section", { class: "note-row", "data-note": index, "data-open": String(open) }, [
     el("div", { class: "note-bar" }, [head, remove]),
-    ...(open ? [el("div", { class: "note-fields" }, noteFields(note, place, index, change, actions))] : [])]);
+    ...(open ? [el("div", { class: "note-fields" }, noteFields(note, place, index, change, actions, recipe.base))] : [])]);
 }
 
 // The notes tab: the kinds of note side by side, and under them the notes of the kind chosen, with a button for one more.
@@ -579,7 +584,7 @@ function notesPanel(recipe, meta, set, actions) {
   const add = el("button", { type: "button", class: "note-new", text: `＋ 新增${label}`, onclick: () => actions.addNote(noteKind) });
   const hint = listed.length ? "點一列打開它的設定。在圖上拖曳可以移動，拖圓點改方向與大小；點圖上的標註也會跳到這裡。"
     : `還沒有${label}。按「新增${label}」，它會出現在圖的中央，再拖到要的地方。`;
-  const held = recipe.base === "taiwan" ? "放在地圖裡的標註會跟著地圖走：平移、縮放之後還是指著同一個地方。放在圖框外的固定在紙上。"
+  const held = recipe.base === "taiwan" ? "整個在地圖框內的標註會跟著地圖走：平移、縮放之後還是指著同一個地方。有任何一部分在框外的固定在紙上。拖曳時游標旁會說放開後是哪一種。"
     : "世界地圖上的標註固定在紙上：平移或縮放之後要自己再拖。";
   return [kinds, add, el("div", { class: "note-list" }, listed.map(({ index }, nth) => noteRow(recipe, placeOf(index), index, nth + 1, set, actions))),
     el("p", { class: "group-note", text: hint }), el("p", { class: "group-note", text: held })];

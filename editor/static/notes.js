@@ -33,18 +33,19 @@ export function toMap([x, y], on) {
 }
 
 /** How a note with these points on the sheet is to be held: on the map when the map can say where they are and
- * all of them are inside its frame, else on the page.
+ * all of the note is inside its frame, else on the page. One rule for every kind: what can be seen of it decides.
  * @param {number[][]} points millimetres
  * @param {object | null} on `ground`
+ * @param {number[][]} reach the corners of what the note takes of the sheet, when that is more than its points (a text's words about its one point)
  * @returns {{anchor: "map" | "page", points: number[][]}} */
-export function held(points, on) {
-  if (on && points.every((point) => inFrame(point, on.frame))) return { anchor: "map", points: points.map((point) => toMap(point, on)) };
+export function held(points, on, reach = points) {
+  if (on && [...points, ...reach].every((point) => inFrame(point, on.frame))) return { anchor: "map", points: points.map((point) => toMap(point, on)) };
   return { anchor: "page", points: points.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]) };
 }
 
 // A note with its points replaced by these, given in millimetres of the sheet.
-function withPoints(note, points, on) {
-  const kept = held(points, on);
+function withPoints(note, points, on, reach = points) {
+  const kept = held(points, on, reach);
   return { ...note, anchor: kept.anchor, ...Object.fromEntries(POINTS_OF[note.type].map((name, at) => [name, kept.points[at]])) };
 }
 
@@ -70,8 +71,9 @@ export function newNote(kind, frame, on, count) {
  * @param {number[][]} points
  * @param {"all" | number} which
  * @param {number} dx @param {number} dy millimetres
- * @param {object | null} on `ground` */
-export function dragged(note, points, which, dx, dy, on) {
+ * @param {object | null} on `ground`
+ * @param {{x: number, y: number, w: number, h: number} | null} box what the note took of the sheet before the drag: a text's words and backing */
+export function dragged(note, points, which, dx, dy, on, box = null) {
   const moved = points.map(([x, y], at) => (which === "all" || which === at ? [x + dx, y + dy] : [x, y]));
   if ((note.type === "box" || note.type === "ellipse") && which !== "all") {
     const [fixed, free] = [moved[1 - which], moved[which]];
@@ -81,7 +83,9 @@ export function dragged(note, points, which, dx, dy, on) {
   // An arrow or line pulled down to nothing would be a speck with both handles on one spot: it stays as it was.
   const [[x1, y1], [x2, y2]] = moved.length === 2 ? moved : [[0, 0], [SMALLEST_MM, 0]];
   if (Math.hypot(x2 - x1, y2 - y1) < SMALLEST_MM) return note;
-  return withPoints(note, moved, on);
+  // A text is all of its words, not the one point they are set about: with any of them over the frame's edge it is held on the page.
+  const reach = note.type === "text" && box ? [[box.x + dx, box.y + dy], [box.x + box.w + dx, box.y + box.h + dy]] : moved;
+  return withPoints(note, moved, on, reach);
 }
 
 /** Which box or ellipse a point of the sheet is in: the index of the smallest one the drawing shows there, or null.

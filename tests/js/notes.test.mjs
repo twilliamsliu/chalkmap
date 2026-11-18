@@ -123,3 +123,14 @@ test("a new note has sizes the bars can show", () => {
   assert.deepEqual([text.size, text.pad, text.shade, text.backed], [11, 1.2, 85, true]);
   assert.equal(newNote("box", FRAME, ON, 0).width, 1.2);
 });
+
+test("a text is held on the map only while all of its words are inside the frame, not just the point they are set about", () => {
+  const text = { type: "text", anchor: "map", at: [121.0, 24.0], text: "玉山國家公園" };
+  const box = { x: 40, y: 117, w: 40, h: 6 };           // its words about [60, 120]
+  assert.equal(dragged(text, [[60, 120]], "all", -25, 0, ON, box).anchor, "map");         // the words reach to 15: inside the frame, which begins at 10
+  const over = dragged(text, [[60, 120]], "all", -35, 0, ON, box);                        // the point is at 25, inside; the words begin at 5
+  assert.deepEqual([over.anchor, over.at], ["page", [25, 120]]);
+  assert.equal(dragged(text, [[60, 120]], "all", -35, 0, ON).anchor, "map");              // with no word on how large it is, its point decides
+  assert.equal(held([[60, 120]], ON, [[5, 117], [45, 123]]).anchor, "page");
+  assert.equal(held([[60, 120]], null, [[40, 117], [80, 123]]).anchor, "page");           // a world map holds everything on the page
+});
