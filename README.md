@@ -100,12 +100,12 @@ a way to look at a state of the page that takes steps to reach.
 | `editor/help.md` | The help a shell shows from its Help menu |
 | `shell/mac/` | The Mac application shell: splash, window, menu bar, open, save and print panels, recent files |
 | `packaging/` | `build_mac.py` builds the Mac application; `make_icon.swift` drew `AppIcon.icns`; the install notes |
+| `prep/territory.py` | One-off data preparation: counties split by region (main island, Penghu, Kinmen, Matsu), with population joined on |
 | `prep/world.py` | One-off data preparation: Natural Earth countries with Traditional Chinese names |
 | `prep/dem.py` | One-off data preparation: the ministry's 20 m elevation model with heights rounded to whole metres |
 | `LICENSE`, `NOTICE` | Apache-2.0, and the copyright and palette credits |
 | `DATA-SOURCES.md` | Every bundled data set: agency, edition, licence, checksum, what was done to it |
 | `packaging/licenses/python/` | Licence texts of the libraries compiled into the bundled Python |
-| `spikes/` | Scripts from the feasibility check. Superseded by `geomaps/`; kept for the record |
 
 ## The recipe
 

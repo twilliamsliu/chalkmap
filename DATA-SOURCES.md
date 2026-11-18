@@ -42,7 +42,7 @@ the files is covered. If no clear yes arrives before a public release, the river
 
 | Bundled file | Made by | Change | SHA-256 of the bundled file |
 |---|---|---|---|
-| `county_regions.geojson` | `spikes/prep_territory.py` | Counties split by region (main island, Penghu, Kinmen, Matsu and the outlying islands); population and density joined on by county name | `c56c1fdf05ed7df07a967edea8ed82e0f1fddbf0971d09b34744bdfa43632ecb` |
+| `county_regions.geojson` | `prep/territory.py` | Counties split by region (main island, Penghu, Kinmen, Matsu and the outlying islands); population and density joined on by county name | `c56c1fdf05ed7df07a967edea8ed82e0f1fddbf0971d09b34744bdfa43632ecb` |
 | `dem_20m.tif` | `prep/dem.py` | Heights rounded to whole metres and stored as 16-bit integers; grid and extent unchanged | `3e15eda00d3fdf45b0604d39a261520754119bd5cedd1b57eca5387018948ae2` |
 | `riverpoly.shp`, `riverlin.shp` | unpacked only | None. Rivers are cut to the map's area, and channels of the same name merged, when a map is drawn | `15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d`, `67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743` |
 | `countries.geojson` | `prep/world.py` | Traditional Chinese names and a continent added. Names come from the ministry's table, from Natural Earth where the table has none, and a few are set by hand to what a Taiwan classroom uses | `231838a441d1b1e98fb77a3b9cd62e2351ddddfb7ad2283af9198fab84ddc819` |

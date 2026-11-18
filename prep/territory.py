@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Split county multipolygons into territory regions so a map can show or hide each one.
 
-Spike for the feasibility check. Reads the GeoJSON exported from the NLSC county shapefile and
+    python3 prep/territory.py COUNTIES.geojson POPULATION.csv OUT.geojson
+
+Reads the GeoJSON exported from the NLSC county shapefile and
 the county population table; writes one feature per (county, region) with the density joined.
 """
 import csv
