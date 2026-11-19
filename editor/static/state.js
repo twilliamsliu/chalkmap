@@ -16,7 +16,8 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
   focusSize: $("focus-size"), focusStrength: $("focus-strength"), focusReset: $("focus-reset"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), noteAlert: $("note-alert"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
-  undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map") };
+  undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map"),
+  welcome: $("welcome"), tour: $("tour") };
 
 // The browser's storage, or a stand-in that keeps nothing when storage is turned off.
 export const storage = (() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => {} }; } })();

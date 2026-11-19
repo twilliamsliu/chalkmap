@@ -32,6 +32,7 @@ enum Text {
     static let notPrinted = "沒有列印"
     static let help = "「地理出圖」使用說明"
     static let notices = "資料來源與授權"
+    static let terms = "使用條款"
     static let cannotShowText = "這份說明打不開"
     static let notText = "檔案的內容不是文字。"
     static func unsaved(_ name: String?) -> String { name.map { "要儲存對「\($0)」所做的更動嗎？" } ?? "要儲存這張還沒命名的圖嗎？" }
@@ -54,6 +55,7 @@ enum LaunchError: Error, CustomStringConvertible {
 struct Launch {
     static let developmentPython = "/usr/bin/python3"
     static let resourcesVariable = "GEOMAPS_RESOURCES"          // read by geomaps/paths.py
+    static let stateVariable = "GEOMAPS_STATE"                  // likewise: where what the user has said once and for all is kept
 
     let python: URL
     let server: URL
@@ -67,6 +69,16 @@ struct Launch {
 
     /// The help text, which lies beside the server so that every shell shows the same one.
     var help: URL { server.deletingLastPathComponent().appendingPathComponent("help.md") }
+    /// The terms of use, beside the help; the page asks for them to be agreed to, and this shows them again.
+    var terms: URL { server.deletingLastPathComponent().appendingPathComponent("terms.md") }
+
+    /// A check of a build (`--check`) agrees to the terms itself, so it keeps what the user has said in a folder of its own:
+    /// it never answers for the user, and a machine where they have not yet agreed checks the same as any other.
+    static func checking(_ environment: [String: String], _ snapshot: URL?) -> [String: String] {
+        guard snapshot != nil else { return environment }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("geomaps-check-\(UUID().uuidString)")
+        return environment.merging([stateVariable: folder.path]) { _, ours in ours }
+    }
 
     /// Installed (`resources` is the application's resources folder): everything is inside the application.
     /// Development (`resources` is nil, the program is a bare file): the caller says where the server is.
@@ -81,16 +93,18 @@ struct Launch {
             let python = resources.appendingPathComponent("python/bin/python3")
             let server = resources.appendingPathComponent("app/editor/server.py")
             for needed in [server, python] where !exists(needed.path) { return .failure(.missing(needed.path)) }
-            let settings = environment.merging([resourcesVariable: resources.path]) { _, ours in ours }
+            let settings = checking(environment.merging([resourcesVariable: resources.path]) { _, ours in ours }, snapshot)
             return .success(Launch(python: python, server: server, pythonOptions: isolated + compiledElsewhere(),
                                    environment: settings, installed: true, snapshot: snapshot, recipe: recipe, startCard: startCard))
         }
         guard let server = value(after: "--server", in: arguments) else { return .failure(.usage) }
         let python = value(after: "--python", in: arguments) ?? developmentPython
         for path in [server, python] where !exists(path) { return .failure(.missing(path)) }
-        var launch = Launch(python: URL(fileURLWithPath: python), server: URL(fileURLWithPath: server),
-                            pythonOptions: isolated, environment: environment, installed: false, snapshot: snapshot, recipe: recipe, startCard: startCard)
-        launch.pageTest = value(after: "--page-test", in: arguments).map { URL(fileURLWithPath: $0) }
+        let pageTest = value(after: "--page-test", in: arguments).map { URL(fileURLWithPath: $0) }
+        var launch = Launch(python: URL(fileURLWithPath: python), server: URL(fileURLWithPath: server), pythonOptions: isolated,
+                            environment: pageTest == nil ? checking(environment, snapshot) : environment,
+                            installed: false, snapshot: snapshot, recipe: recipe, startCard: startCard)
+        launch.pageTest = pageTest
         return .success(launch)
     }
 

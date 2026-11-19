@@ -15,6 +15,8 @@ import { focus, bindFocus } from "./focus.js";
 import { prefer, applyPrefs, openSettings, bindLooks } from "./looks.js";
 import { saveRecipe, recipeSaved, exportAs, printMap, openRecipe, rememberPicture, fillResolution } from "./files.js";
 import { bindImporter } from "./import.js";
+import { bindTour, startTour } from "./tour.js";
+import { bindWelcome, askForTerms, whenAgreed } from "./welcome.js";
 
 const menus = [dom.exportMenu, dom.displayMenu];       // the toolbar's drop-down menus
 
@@ -26,7 +28,7 @@ function bindControls() {
   dom.fresh.addEventListener("click", () => { if (allowed().fresh) browse(); });      // the map stays behind it: nothing to ask
   dom.backToMap.addEventListener("click", backToMap);
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || document.querySelector("dialog[open]") || menus.some((menu) => menu.open)) return;
+    if (event.key !== "Escape" || document.querySelector("dialog[open]") || !dom.tour.hidden || menus.some((menu) => menu.open)) return;
     if (s.browsing && s.started) backToMap();
     else if (s.focused) focus(false);
   });
@@ -68,6 +70,7 @@ function bindControls() {
     travel(event.shiftKey ? stepForward : stepBack);
   });
   dom.open.addEventListener("change", (event) => { const [file] = event.target.files; if (file) openRecipe(file.name, file.text()); event.target.value = ""; });
+  $("settings-tour").addEventListener("click", () => { dom.settings.close(); if (allowed().tour) startTour(); });
   dom.exportPng.addEventListener("click", () => exportAs("png"));
   dom.exportPdf.addEventListener("click", () => exportAs("pdf"));
 }
@@ -82,7 +85,7 @@ function bindHost() {
     exportPng: [press(dom.exportPng), "export"], exportPdf: [press(dom.exportPdf), "export"], print: [printMap, "export"],
     refresh: [press(dom.refresh), "refresh"], zoomIn: [press($("zoom-in")), "view"], zoomOut: [press($("zoom-out")), "view"],
     zoomFit: [press($("zoom-fit")), "view"], settings: [openSettings, "settings"],
-    togglePanel: [() => prefer("panelOpen", !s.prefs.panelOpen), "panel"], focus: [() => focus(!s.focused), "focus"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
+    togglePanel: [() => prefer("panelOpen", !s.prefs.panelOpen), "panel"], focus: [() => focus(!s.focused), "focus"], tour: [startTour, "tour"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
   window.geomapsEditor = Object.freeze({
     zoomBy: (factor) => { if (allowed().view && Number.isFinite(factor) && factor > 0) nudge({ zoom: factor }); },
     say: (text) => showStatus(String(text)),
@@ -95,11 +98,12 @@ function bindHost() {
       if (allowed()[need]) act();
       else if (need === "export") showStatus(exportBlocked());
     },
-    openRecipe: (name, text, offer) => {
+    // A file opened before the terms are agreed to (from the Finder, at launch) is opened once they are.
+    openRecipe: (name, text, offer) => whenAgreed(() => {
       if (!allowed().open) return showStatus(`正在忙，沒有打開 ${name}。等這一步完成後再開一次。`);
       const open = () => openRecipe(String(name), String(text), Number.isInteger(offer) ? offer : null);
       if (mayLeave(open)) open();
-    },
+    }),
     // The shell's answer to "unsaved": the changes are saved or given up, so do what was waiting; or it was cancelled.
     proceed: () => { const action = s.afterLeaving; s.afterLeaving = null; if (action) action(); },
     stay: () => { s.afterLeaving = null; },
@@ -135,6 +139,8 @@ async function start() {
   bindFocus();
   bindLooks();
   bindImporter();
+  bindTour();
+  bindWelcome();
   bindControls();
   browse();
   showScale();
@@ -152,6 +158,7 @@ async function start() {
     if (direct === "world") set(baseChanges("world", s.options));
     begin();
   }
+  await askForTerms();
 }
 
 start();

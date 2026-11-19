@@ -10,8 +10,12 @@ class DevelopmentTest(unittest.TestCase):
     def test_everything_is_in_the_workspace(self):
         p = paths.resolve({}, HOME, WORKSPACE, "darwin")
         self.assertFalse(p.installed)
-        for path in (p.engine, p.font_home, p.cache, p.counties, p.world, p.elevation, p.river_channels):
+        for path in (p.engine, p.font_home, p.cache, p.counties, p.world, p.elevation, p.river_channels, p.state):
             self.assertIn(WORKSPACE, path.parents)
+
+    def test_the_state_folder_can_be_put_elsewhere(self):
+        # The page tests give each file a folder of its own, so each starts as a first launch would.
+        self.assertEqual(paths.resolve({paths.STATE_VARIABLE: "/tmp/x"}, HOME, WORKSPACE, "darwin").state, Path("/tmp/x"))
 
 
 class InstalledTest(unittest.TestCase):
@@ -28,6 +32,8 @@ class InstalledTest(unittest.TestCase):
         # The application may be read-only, and replacing it for an update must not lose anything.
         p = paths.resolve(self.ENV, HOME, WORKSPACE, "darwin")
         self.assertNotIn(Path(self.ENV[paths.RESOURCES_VARIABLE]), p.cache.parents)
+        self.assertEqual(p.state, HOME / "Library" / "Application Support" / paths.APP_FOLDER)
+        self.assertTrue(p.state != p.cache and p.cache not in p.state.parents)        # emptying the cache keeps it
         self.assertEqual(p.cache, HOME / "Library/Application Support" / paths.APP_FOLDER / "cache")
 
     def test_windows_uses_local_app_data_and_an_exe(self):

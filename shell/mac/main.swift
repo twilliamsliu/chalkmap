@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         switch item.action {
         case RecentMenu.clear: return !recent.files.isEmpty
         case #selector(showHelp(_:)): return launch.map { FileManager.default.fileExists(atPath: $0.help.path) } ?? false
+        case #selector(showTerms(_:)): return launch.map { FileManager.default.fileExists(atPath: $0.terms.path) } ?? false
         case #selector(showNotices(_:)), #selector(revealLicences(_:)): return notices != nil
         default: break
         }
@@ -125,6 +126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showHelp(_ sender: Any?) {
         if let file = launch?.help { showText(file, Text.help) }
+    }
+
+    @objc func showTerms(_ sender: Any?) {
+        if let file = launch?.terms { showText(file, Text.terms) }
     }
 
     @objc func showNotices(_ sender: Any?) {
@@ -200,6 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         editor.heard = { say("page: \($0.prefix(400))") }
         let beside = file.deletingPathExtension().appendingPathExtension("splash.png")
         if let picture = editor.splashPicture() { try? picture.write(to: beside) }
+        // The terms come up first, as on any first launch; the check answers them in its own folder (Launch.checking).
+        after(2) { editor.press("terms-accept") }
+        after(3) { editor.press("tour-later") }
         if startCard {
             return after(4) {
                 say(document())

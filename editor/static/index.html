@@ -154,7 +154,10 @@
     <div class="field"><span class="field-label">專注模式的游標</span><div id="pref-pointer" class="segments" role="group" aria-label="專注模式的游標"></div></div>
     <div class="field"><span class="field-label">介面的字體大小</span><div id="pref-text" class="segments" role="group" aria-label="介面的字體大小"></div></div>
     <p class="settings-note">這些只記在這台電腦上，不會存進地圖檔。</p>
-    <button type="button" id="close-settings" class="primary settings-done">完成</button>
+    <div class="settings-foot">
+      <button type="button" id="settings-tour" class="plain-button">重看導覽</button>
+      <button type="button" id="close-settings" class="primary settings-done">完成</button>
+    </div>
   </dialog>
 
   <dialog id="importer" class="settings importer" aria-labelledby="importer-title">
@@ -186,6 +189,50 @@
     <p class="wait-line" role="status"><span class="wait-stage"></span> <span class="wait-seconds" aria-hidden="true"></span></p>
     <button type="button" class="wait-cancel">取消</button>
   </dialog>
+
+  <!-- The first time: the terms to agree to, then whether to be shown round. -->
+  <dialog id="welcome" class="welcome" aria-labelledby="welcome-title">
+    <div id="welcome-terms" class="welcome-stage">
+      <h2 id="welcome-title" class="welcome-title">歡迎使用地理出圖</h2>
+      <p class="welcome-lead">開始之前，請讀完下面的使用條款。</p>
+      <div id="terms-text" class="terms-text" tabindex="0" aria-label="使用條款"></div>
+      <p id="terms-problem" class="welcome-problem" role="alert" hidden></p>
+      <div class="welcome-foot">
+        <button type="button" id="terms-decline" class="plain-button">不同意</button>
+        <button type="button" id="terms-accept" class="primary">同意並開始使用</button>
+      </div>
+    </div>
+    <div id="welcome-declined" class="welcome-stage" hidden>
+      <h2 id="welcome-declined-title" class="welcome-title">需要同意條款才能使用</h2>
+      <p class="welcome-lead">沒有同意，這個程式就不能使用。可以關掉這個分頁，或回去再讀一次。</p>
+      <div class="welcome-foot"><button type="button" id="terms-again" class="primary">回到使用條款</button></div>
+    </div>
+    <div id="welcome-tour" class="welcome-stage" hidden>
+      <h2 id="welcome-tour-title" class="welcome-title">要先看一下怎麼用嗎？</h2>
+      <p class="welcome-lead">大約兩分鐘，帶你看過選範本、移動地圖、修改文字、加標註和匯出。導覽只是看，不會改到任何東西，隨時可以按 Esc 離開。</p>
+      <p id="tour-again-hint" class="settings-note"></p>
+      <div class="welcome-foot">
+        <button type="button" id="tour-later" class="plain-button">先自己逛</button>
+        <button type="button" id="tour-now" class="primary">開始導覽</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- The guided tour: the page dimmed but for what is being shown, and a card that says what it is. -->
+  <div id="tour" class="tour" hidden>
+    <div id="tour-hole" class="tour-hole" aria-hidden="true"></div>
+    <section id="tour-card" class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
+      <p id="tour-count" class="tour-count"></p>
+      <h2 id="tour-title" class="tour-title"></h2>
+      <p id="tour-text" class="tour-text"></p>
+      <div class="tour-foot">
+        <button type="button" id="tour-skip" class="quiet">結束導覽</button>
+        <span class="tool-space"></span>
+        <button type="button" id="tour-back" class="plain-button">上一步</button>
+        <button type="button" id="tour-next" class="primary">下一步</button>
+      </div>
+    </section>
+  </div>
 
   <script type="module" src="/static/app.js"></script>
 </body>

@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from geomaps import catalog, classify, contours, outlines, prepare, recipe, render, templates, translate          # noqa: E402
 from geomaps import engine                                     # noqa: E402
 from geomaps.engine import Cancelled, EngineError              # noqa: E402
+from editor import terms                                       # noqa: E402
 
 HOST, DEFAULT_PORT = "127.0.0.1", 8765
 PORTS_TRIED = 20                               # ports after the default tried when it is taken by something else
@@ -168,6 +169,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, {"stage": watch.stage if watch else ""})
         if path == "/api/options":
             return self._json(HTTPStatus.OK, options(catalog.load(), getattr(self.server, "hosted", False)))
+        if path == "/api/terms":
+            version, text = terms.read()
+            return self._json(HTTPStatus.OK, {**terms.status(catalog.PATHS.state, version), "text": text})
         if path.startswith(THUMBNAILS):
             return self._thumbnail(path.removeprefix(THUMBNAILS))
         name = "index.html" if path == "/" else path.removeprefix("/static/")
@@ -201,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._cancel()
         if path == "/api/outlines":
             return self._outlines()
+        if path == "/api/terms":
+            return self._agree()
         if path not in ("/api/render", "/api/export"):
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         watch = None
@@ -248,6 +254,21 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             engine.WATCH.reset(token)
             ENGINE.release()
+
+    def _agree(self) -> None:
+        """The user agrees to the terms: only to the version they were shown, which must be the version there is now."""
+        try:
+            given = self._body().get("version")
+        except ValueError as error:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
+        version, text = terms.read()
+        if isinstance(given, bool) or given != version:
+            return self._json(HTTPStatus.CONFLICT, {"error": "條款已經更新，請重新閱讀"})
+        try:
+            return self._json(HTTPStatus.OK, terms.accept(catalog.PATHS.state, version, text, VERSION))
+        except OSError as error:
+            log.exception("could not record the agreement")
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"無法記下同意紀錄：{error.strerror or error}"})
 
     def _outlines(self) -> None:
         """Where each county of a map of Taiwan lies on its sheet, for the page's pointer. A world map has none."""

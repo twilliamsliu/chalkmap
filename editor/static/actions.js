@@ -45,6 +45,8 @@ export function syncActions() {
 
 // What may be done at this moment. The buttons, a shell's menus and its commands all follow this.
 export function allowed() {
+  // The terms are not yet agreed to, or the tour is showing the page round: nothing may be done from a menu or a key.
+  if (dom.welcome.open || !dom.tour.hidden) return {};
   // The settings dialog is in front: nothing behind it may be changed from a menu or a key.
   if (dom.settings.open) return { settings: true };
   if (document.querySelector("dialog.importer[open]")) return {};      // the figures being brought in are settled first
@@ -52,6 +54,6 @@ export function allowed() {
   const steady = s.started && !s.browsing && !s.opening && !s.exporting;            // the recipe may be changed now
   return { fresh: s.started && !s.browsing && !working, open: !working, save: s.started && !working, export: !exportBlocked(),
     refresh: steady && !working, view: steady && Boolean(s.meta.view), settings: true, panel: s.started && !s.browsing && !s.focused,
-    focus: s.started && !s.browsing,
+    focus: s.started && !s.browsing, tour: !working,
     undo: steady && (typing() || s.history.past.length > 0), redo: steady && (typing() || s.history.future.length > 0) };
 }

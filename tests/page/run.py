@@ -10,6 +10,7 @@ around this repo (engine, fonts, data) and the Swift compiler. A window comes up
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,8 +18,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
+sys.path.insert(0, str(REPO))
+from editor import terms                                       # noqa: E402
+from geomaps import paths                                      # noqa: E402
 SHELL_SOURCES = sorted((REPO / "shell" / "mac").glob("*.swift"))
 MARK = "page-test: "
+FIRST_LAUNCH = "// page-test: first launch"        # a test file that begins so starts with the terms not agreed to
 FILE_PATIENCE_SECONDS = 480
 
 
@@ -35,9 +40,15 @@ def run_file(program: Path, file: Path, folder: Path) -> list:
     script = folder / f"{file.stem}.js"
     script.write_text((HERE / "helpers.js").read_text(encoding="utf-8") + "\n" + file.read_text(encoding="utf-8")
                       + "\nreturn await runTests();\n", encoding="utf-8")
+    # Each file has its own folder for what the user has said once and for all, as on a computer of its own.
+    state = folder / f"{file.stem}-state"
+    if not file.read_text(encoding="utf-8").startswith(FIRST_LAUNCH):
+        version, text = terms.read()
+        terms.accept(state, version, text, "page-test")
     try:
         done = subprocess.run([str(program), "--server", str(REPO / "editor" / "server.py"), "--page-test", str(script)],
-                              capture_output=True, text=True, timeout=FILE_PATIENCE_SECONDS)
+                              capture_output=True, text=True, timeout=FILE_PATIENCE_SECONDS,
+                              env={**os.environ, paths.STATE_VARIABLE: str(state)})
     except subprocess.TimeoutExpired:
         return [{"name": "(the whole file)", "ok": False, "why": f"not finished after {FILE_PATIENCE_SECONDS} seconds"}]
     said = next((line[len(MARK):] for line in done.stdout.splitlines() if line.startswith(MARK)), None)

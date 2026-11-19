@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
 
-from editor import server
+from editor import server, terms
+from geomaps import paths
 
 SERVER = Path(server.__file__)
 
@@ -16,8 +19,10 @@ SERVER = Path(server.__file__)
 class GuardTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
+        cls.state = tempfile.TemporaryDirectory()
         cls.process = subprocess.Popen([sys.executable, str(SERVER), "--hosted"], stdin=subprocess.PIPE,
-                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       env={**os.environ, paths.STATE_VARIABLE: cls.state.name})
         cls.port = int(cls.process.stdout.readline().decode().strip().rsplit(" ", 1)[1])
 
     @classmethod
@@ -26,6 +31,7 @@ class GuardTest(unittest.TestCase):
         cls.process.wait()
         for stream in (cls.process.stdin, cls.process.stdout):
             stream.close()
+        cls.state.cleanup()
 
     def ask(self, method: str, path: str, headers: dict | None = None, body: bytes | None = None) -> tuple:
         """(status, headers, body) of a request sent with exactly these headers: no Host unless one is given."""
@@ -85,6 +91,20 @@ class GuardTest(unittest.TestCase):
             status, _, _ = self.ask("POST", "/api/render", {**self.posting, **extra}, body)
             self.assertEqual(status, 400, (extra, body[:20]))
         self.assertEqual(self.ask("GET", "/api/version", self.own)[0], 200)        # and it is still there to answer
+
+    def test_the_terms_are_agreed_to_only_as_they_are_now_and_only_by_its_own_page(self) -> None:
+        version, _ = terms.read()
+        get = lambda: json.loads(self.ask("GET", "/api/terms", self.own)[2])
+        self.assertFalse(get()["accepted"])
+        body = lambda v: json.dumps({"version": v}).encode()
+        self.assertEqual(self.ask("POST", "/api/terms", {**self.posting, "Origin": "http://evil.example"}, body(version))[0], 403)
+        for stale in (version + 1, version - 1, str(version), True, None):
+            self.assertEqual(self.ask("POST", "/api/terms", self.posting, body(stale))[0], 409, stale)
+        self.assertFalse(get()["accepted"])
+        status, _, answer = self.ask("POST", "/api/terms", self.posting, body(version))
+        self.assertEqual((status, json.loads(answer)["accepted"]), (200, True))
+        self.assertTrue(get()["accepted"])
+        self.assertTrue((Path(self.state.name) / terms.RECORD).exists())
 
 
 if __name__ == "__main__":

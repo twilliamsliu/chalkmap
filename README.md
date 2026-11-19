@@ -98,6 +98,8 @@ a way to look at a state of the page that takes steps to reach.
 | `editor/static/thumbs.js` | Small pictures of the recent files, kept in the browser's storage |
 | `editor/static/history.js` | Undo and Redo: the recipes before each change |
 | `editor/help.md` | The help a shell shows from its Help menu |
+| `editor/terms.md`, `terms.py` | The terms of use (their first line numbers them) and the record of agreeing to them, kept in the user's own folder (`GEOMAPS_STATE` puts it elsewhere) |
+| `editor/static/welcome.js`, `tour.js` | The terms asked for on a first launch, and the guided tour; `tests/page/tour.test.js` walks the tour and fails when a step has nothing to show |
 | `shell/mac/` | The Mac application shell: splash, window, menu bar, open, save and print panels, recent files |
 | `packaging/` | `build_mac.py` builds the Mac application; `make_icon.swift` drew `AppIcon.icns`; the install notes |
 | `prep/territory.py` | One-off data preparation: counties split by region (main island, Penghu, Kinmen, Matsu), with population joined on |

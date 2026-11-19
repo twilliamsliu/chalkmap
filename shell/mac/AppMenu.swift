@@ -3,7 +3,7 @@ import AppKit
 /// What the menus can ask of the editor page. The raw value is the command's name on the page
 /// (`geomapsEditor.run` in editor/static/app.js); `needs` is the page's word for what must be allowed.
 enum EditorCommand: String, CaseIterable {
-    case new, open, save, saveAs, exportPng, exportPdf, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit, settings, togglePanel, focus
+    case new, open, save, saveAs, exportPng, exportPdf, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit, settings, togglePanel, focus, tour
 
     var needs: String {
         switch self {
@@ -18,6 +18,7 @@ enum EditorCommand: String, CaseIterable {
         case .settings: return "settings"
         case .togglePanel: return "panel"
         case .focus: return "focus"
+        case .tour: return "tour"
         }
     }
 }
@@ -110,6 +111,9 @@ enum AppMenu {
         NSApp.windowsMenu = window.submenu
         let help = submenu("輔助說明", [
             item(Text.help, #selector(AppDelegate.showHelp(_:)), "?"),
+            editor("導覽", .tour, ""),
+            .separator(),
+            item(Text.terms, #selector(AppDelegate.showTerms(_:))),
             item(Text.notices, #selector(AppDelegate.showNotices(_:))),
             .separator(),
             item("在 Finder 顯示授權檔案", #selector(AppDelegate.revealLicences(_:))),

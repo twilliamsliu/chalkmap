@@ -278,6 +278,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             printSheet(news)
         case "reveal":
             if let file = lastExport { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        case "quit":                                            // the terms were not agreed to: the program closes
+            NSApp.terminate(nil)
         case "openRecent":
             if let index = news["index"] as? Int, recent.files.indices.contains(index) { open(file: recent.files[index]) }
         case "unsaved":                                         // a new map or another file was asked for over unsaved changes

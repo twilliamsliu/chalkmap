@@ -44,6 +44,7 @@ final class TextWindows {
     static func styled(_ markdown: String) -> NSAttributedString {
         let whole = NSMutableAttributedString()
         for raw in markdown.split(separator: "\n", omittingEmptySubsequences: true) {
+            if raw.hasPrefix("<!--") { continue }                // a note for the program, such as the terms' version
             let set = line(String(raw))
             let paragraph = NSMutableParagraphStyle()
             paragraph.paragraphSpacingBefore = set.above
