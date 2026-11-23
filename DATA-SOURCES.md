@@ -1,7 +1,10 @@
 # Data sources
 
-The repository carries no map data. The packaged application bundles the files below, taken from
-the workspace's `data/work/`. Every government data set here is released under Taiwan's
+The repository carries no map data. The packaged application bundles the county boundaries, the
+population figures and the world's countries, taken from the workspace's `data/work/`. The elevation
+model and the rivers are **not bundled**: a teacher downloads them from the agencies and adds them in
+the program (圖資管理), which checks and, for the elevation model, converts them on the teacher's own
+computer (`geomaps/packs.py`). The program never downloads anything. Every government data set here is released under Taiwan's
 **Open Government Data License, version 1.0**（政府資料開放授權條款－第 1 版,
 <https://data.gov.tw/license>）, which is compatible with CC BY 4.0 and requires attribution, also on
 anything derived from the data. Data set pages are at `https://data.gov.tw/dataset/<number>`.
@@ -15,11 +18,23 @@ not legal advice.
 |---|---|---|---|---|
 | `territory/county_regions.geojson` | 內政部國土測繪中心 | 直轄市、縣市界線(TWD97經緯度) (7442) | 1140318 (18 March 2025) | OGDL 1.0 |
 | the same file, population fields | 國家發展委員會, from 內政部 statistics | 1-1 土地面積、戶數、人口數、人口密度、年齡結構及扶養比例 (6326) | figures for the end of 2024 | OGDL 1.0 |
-| `dem/dem_20m.tif`, `.tfw` | 內政部地政司 | 2026年版全臺灣20公尺網格數值地形模型DTM資料 (178729) | 2026 | OGDL 1.0 |
-| `rivers/riverpoly.*` | 經濟部水利署 | 河川河道 (25781) | files dated October 2020 | OGDL 1.0, see the note below |
-| `rivers/riverlin.*` | 經濟部水利署 | 河川支流 (25780) | files dated October 2020 | OGDL 1.0, see the note below |
 | `world/countries.geojson` | Natural Earth | 1:50m Admin 0 – Countries | 5.1.2 | public domain |
 | the same file, Chinese names | 外交部 | 外交部全球資訊網地區與國家中英文名稱對照表 (106680) | downloaded 14 November 2026 | OGDL 1.0 |
+
+## What a teacher adds
+
+The program tells the teacher which data set to search for and which file to download. It takes the
+zip as downloaded, the unpacked folder, or the .tif; it recognises the files by what they are, checks
+them (layout, coordinate system, coverage, text encoding, sizes) and keeps them in the user's own
+folder (`~/Library/Application Support/GeoTeacherMaps/packs/`). The editions below are the ones it knows
+by checksum; another edition that passes the checks may be used after the teacher is told it is not
+verified, and the map's source line then gives that file's date.
+
+| Added as | Agency | Data set (data.gov.tw number) | Known edition | Licence |
+|---|---|---|---|---|
+| 地形 (`elevation/dem_20m.tif`, `.tfw`) | 內政部地政司 | 2026年版全臺灣20公尺網格數值地形模型DTM資料 (178729) | 2026 | OGDL 1.0 |
+| 河川 – 河道 (`river-channels/riverpoly.*`) | 經濟部水利署 | 河川河道 (25781) | files dated October 2020 | OGDL 1.0, see the note below |
+| 河川 – 支流 (`river-tributaries/riverlin.*`) | 經濟部水利署 | 河川支流 (25780) | files dated October 2020 | OGDL 1.0, see the note below |
 
 **What each edition means.** The county boundaries' 1140318 and the elevation model's 2026 are the
 agencies' own edition marks. The population figures are for the end of 2024. The elevation model's
@@ -40,7 +55,8 @@ from the data, and treats a use without it as never licensed.
 **Rivers.** Both river data sets are listed under the open licence, but their descriptions also say
 the data is "for government agencies and for private bodies, groups and academic units commissioned
 by them". The author wrote to the Water Resources Agency on 16 November 2026 to ask whether bundling
-the files is covered. If no clear yes arrives before a public release, the rivers will be replaced.
+the files is covered. No answer has come yet, so the program does not carry them: a teacher downloads
+them, and whether their use falls within the description is for the teacher to judge.
 
 ## Downloads and checksums
 
@@ -56,16 +72,17 @@ the files is covered. If no clear yes arrives before a public release, the river
 
 ## What was done to each
 
-| Bundled file | Made by | Change | SHA-256 of the bundled file |
+| File | Made by | Change | SHA-256 of the result |
 |---|---|---|---|
 | `county_regions.geojson` | `prep/territory.py` | Counties split by region (main island, Penghu, Kinmen, Matsu and the outlying islands); population and density joined on by county name | `c56c1fdf05ed7df07a967edea8ed82e0f1fddbf0971d09b34744bdfa43632ecb` |
-| `dem_20m.tif` | `prep/dem.py` | Heights rounded to whole metres and stored as 16-bit integers; grid and extent unchanged | `3e15eda00d3fdf45b0604d39a261520754119bd5cedd1b57eca5387018948ae2` |
-| `riverpoly.shp`, `riverlin.shp` | unpacked only | None. Rivers are cut to the map's area, and channels of the same name merged, when a map is drawn | `15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d`, `67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743` |
+| `dem_20m.tif` (made when added) | `geomaps/elevation.py` | Heights rounded to whole metres and stored as 16-bit integers; grid and extent unchanged | `3e15eda00d3fdf45b0604d39a261520754119bd5cedd1b57eca5387018948ae2` |
+| `riverpoly.shp`, `riverlin.shp` (when added) | unpacked only | None. Rivers are cut to the map's area, and channels of the same name merged, when a map is drawn | `15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d`, `67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743` |
 | `countries.geojson` | `prep/world.py` | Traditional Chinese names and a continent added. Names come from the ministry's table, from Natural Earth where the table has none, and a few are set by hand to what a Taiwan classroom uses | `231838a441d1b1e98fb77a3b9cd62e2351ddddfb7ad2283af9198fab84ddc819` |
 
 ## Attribution
 
-A map carries a source line for each data set drawn on it (`SOURCE_*` in `geomaps/catalog.py`). The
+A map carries a source line for each data set drawn on it (`SOURCE_*` in `geomaps/catalog.py`; for
+the data a teacher adds, `geomaps/packs.py` gives the edition that was added). The
 application's `licenses/NOTICE.md` carries the full attribution in the form the licence asks for:
 
 ```

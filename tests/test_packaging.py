@@ -43,5 +43,35 @@ class InfoPlistTest(unittest.TestCase):
         self.assertIn(f'RECIPE_EXTENSION = "{build_mac.RECIPE_EXTENSION}"', page)
 
 
+class AddedDataTest(unittest.TestCase):
+    """The elevation model and the rivers are the teacher's own downloads: nothing of them goes into the application."""
+
+    def test_the_data_copied_in_is_the_programs_own(self):
+        self.assertEqual(sorted(build_mac.DATA.values()), ["territory", "world"])
+        self.assertFalse(any(name.startswith(build_mac.ADDED_DATA_NAMES) for name in map(lambda p: Path(p).name, build_mac.DATA)))
+
+    def test_no_prepared_layer_of_added_data_is_kept(self):
+        self.assertFalse(any(kind.startswith(build_mac.ADDED_DATA_NAMES) for kind in build_mac.PREPARED_KINDS))
+
+    def test_templates_are_drawn_with_no_data_added(self):
+        self.assertIn("NeedsPacks", build_mac.DRAW_TEMPLATES)
+        self.assertIn('"GEOMAPS_PACKS"', Path(build_mac.__file__).read_text(encoding="utf-8"))
+
+    def test_a_file_made_from_added_data_is_found(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            resources = Path(folder)
+            (resources / "data/prepared").mkdir(parents=True)
+            (resources / "data/prepared/area_1.geojson").write_text("{}")
+            self.assertEqual(build_mac.shipped_added_data(resources), [])
+            (resources / "data/prepared/channels_1.geojson").write_text("{}")
+            self.assertEqual(build_mac.shipped_added_data(resources), ["data/prepared/channels_1.geojson"])
+
+    def test_takes_data_dropped_on_its_icon_without_claiming_it(self):
+        data = build_mac.info_plist("1.0")["CFBundleDocumentTypes"][1]
+        self.assertEqual(data["LSHandlerRank"], "None")
+        self.assertEqual(set(data["LSItemContentTypes"]), {"public.zip-archive", "public.tiff", "public.folder"})
+
+
 if __name__ == "__main__":
     unittest.main()

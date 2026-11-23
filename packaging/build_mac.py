@@ -37,7 +37,9 @@ ENGINE = WORKSPACE / "tools/rustgis-cli-0.6.0-macos-aarch64"
 FONTS = WORKSPACE / "fonts/src"
 FONT_FOLDERS = ["noto-sans-tc", "noto-serif-tc", "lxgw-wenkai-tc", "jf-openhuninn", "iansui"]
 WORK = WORKSPACE / "data/work"
-# Run as the installed program: draws every template's small picture, which also prepares the layers it needs.
+# Run as the installed program, with no data sets added: draws the small picture of every template that
+# needs none, which also prepares the layers it needs. A template that draws the elevation model or the
+# rivers gets no picture: they are the teacher's own downloads, and nothing made from them is shipped.
 DRAW_TEMPLATES = """
 import sys
 from pathlib import Path
@@ -46,15 +48,15 @@ from geomaps import catalog, templates
 cat = catalog.load()
 world = catalog.load_world().codes if catalog.WORLD_FILE.exists() else []
 for template in templates.offered(cat, world):
-    templates.thumbnail(template["id"], cat, world, Path(sys.argv[2]), sys.argv[3])
+    try:
+        templates.thumbnail(template["id"], cat, world, Path(sys.argv[2]), sys.argv[3])
+    except templates.NeedsPacks:
+        pass
 """
-PREPARED_KINDS = ("area_", "world_", "graticule_", "contours_", "channels_", "tributaries_")   # not names_: those depend on the view
-# Source under data/work, and where it goes under Resources/data. Matches geomaps.paths.
-DATA = {
-    "territory/county_regions.geojson": "territory", "world/countries.geojson": "world",
-    "dem/taiwan/dem_20m.tif": "dem", "dem/taiwan/dem_20m.tfw": "dem",
-    **{f"rivers/{stem}.{ext}": "rivers" for stem in ("riverpoly", "riverlin") for ext in ("shp", "shx", "dbf", "prj", "cpg")},
-}
+PREPARED_KINDS = ("area_", "world_", "graticule_")   # not names_ (they depend on the view), nor anything of the added data sets
+# Source under data/work, and where it goes under Resources/data. Matches geomaps.paths. The elevation model
+# and the rivers are not here: a teacher downloads them and adds them (geomaps/packs.py).
+DATA = {"territory/county_regions.geojson": "territory", "world/countries.geojson": "world"}
 # Parts of the Python runtime the editor never imports: its test suite, Tk, IDLE, pip, C headers.
 PYTHON_UNUSED = ["include", "share", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "bin/python3*-config",
                  "lib/python3.*/test", "lib/python3.*/idlelib", "lib/python3.*/tkinter", "lib/python3.*/turtledemo",
@@ -105,9 +107,6 @@ NOTICE = """# 地理出圖 {version}
 
 - 內政部國土測繪中心 [2025] [直轄市、縣市界線(TWD97經緯度)，1140318 版]
 - 國家發展委員會 [2024] [1-1 土地面積、戶數、人口數、人口密度、年齡結構及扶養比例，2024 年底資料]（原始統計：內政部）
-- 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]
-- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（見下方「河川圖資的授權」）
-- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（見下方「河川圖資的授權」）
 - 外交部 [2026] [外交部全球資訊網地區與國家中英文名稱對照表，2026 年 11 月下載]
 
 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。
@@ -116,6 +115,17 @@ NOTICE = """# 地理出圖 {version}
 
 本程式畫出的每一張地圖，下方都印有所用圖資的提供機關與版本，以及「依政府資料開放授權條款第 1 版利用」的字樣。
 這一行不能關掉：條款要求由開放資料做成的衍生物也要標示來源。把地圖再放進講義、簡報或網頁時，請保留這一行。
+
+### 使用者自己加裝的資料（不隨程式散布）
+
+地形（數值地形模型）與河川（河道、支流）的圖資**不包含在這個應用程式裡**。使用者自行從機關網站下載後，在「圖資管理」加裝；
+本程式只在使用者的電腦上讀取、檢查與轉換，不會散布這些資料，也不會連上網路下載。
+
+- 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]（資料集 178729）
+- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 25781，見下方「河川圖資的授權」）
+- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（資料集 25780，見下方「河川圖資的授權」）
+
+上面是本程式認得的版本。加裝其他版本時，地圖下方的資料來源會印出實際加裝的版本或檔案日期。
 
 ### 各份資料的年份是什麼意思
 
@@ -136,6 +146,7 @@ NOTICE = """# 地理出圖 {version}
 兩份河川資料集在政府資料開放平臺上標示為「政府資料開放授權條款－第 1 版」，但資料集說明另外寫著
 「用以提供各政府機關及受政府機關委託計畫之民間機構、團體或學術單位使用」。兩者並不一致。
 作者已於 2026 年 11 月 16 日去函經濟部水利署詢問，這一版發行時尚未收到答覆。
+因此本程式不附河川資料；是否符合資料集說明的使用對象，請使用者自行判斷。
 
 ### 其他
 
@@ -144,12 +155,13 @@ NOTICE = """# 地理出圖 {version}
 ### 本程式做過的加工
 
 - 縣市界線：依地區（臺灣本島、澎湖、金門、馬祖等）拆開，並加上人口數與人口密度欄位。
-- 數值地形模型：高度四捨五入為整數公尺，格網與範圍不變。
-- 河川河道、河川支流：檔案未修改；出圖時才裁切，並把同名的河道合併。
+- 數值地形模型（使用者加裝時，在使用者的電腦上）：高度四捨五入為整數公尺，格網與範圍不變。
+- 河川河道、河川支流（使用者加裝時）：檔案未修改；出圖時才裁切，並把同名的河道合併。
 - 世界各國：加上中文國名與所屬洲別。國名依外交部對照表，表中沒有的沿用 Natural Earth 的中文名。
   下列六個是本程式自行設定的課堂慣用稱呼，不是外交部對照表或 Natural Earth 的用語：臺灣（TWN）、中國（CHN）、南韓（KOR）、北韓（PRK）、美國（USA）、英國（GBR）。
   錫亞琴冰川（KAS，爭議地區）不標名稱。國界依 Natural Earth 的畫法，它以各地實際管轄的現況為準。
-- 為了加快第一次出圖，應用程式裡附有幾個範本預先算好的圖層（行政區、等高線、河道、支流）與範本縮圖，都是由上列圖資依上述方式做出來的衍生物。
+- 為了加快第一次出圖，應用程式裡附有幾個範本預先算好的行政區圖層與範本縮圖，都是由上列隨程式附上的圖資依上述方式做出來的衍生物。
+  需要地形或河川的範本，縮圖是在使用者加裝後才在使用者的電腦上畫出來的。
 
 ## 聲明
 
@@ -198,16 +210,27 @@ def add_drawn(resources: Path, version: str) -> None:
     """Draws each template once with the bundle's own data, and keeps what that leaves behind.
 
     The small pictures go to data/thumbnails, so the first screen of a new installation shows them at once.
-    The layers cut for the templates (rivers and contours take the engine up to half a minute) go to
-    data/prepared, so a template opens in a couple of seconds the first time too. Both are named as the
+    The layers cut for the templates go to data/prepared, so a template opens at once the first time too.
+    Templates that draw the elevation model or the rivers are passed over (see DRAW_TEMPLATES). Both are named as the
     installed program will name them (geomaps.templates, geomaps.prepare): it runs here as if installed.
     """
     with tempfile.TemporaryDirectory(prefix="geomaps-build-") as cache:
+        # A packs folder of its own, empty: the builder's own added data must not end up in the application.
         subprocess.run([sys.executable, "-c", DRAW_TEMPLATES, str(REPO), str(resources / "data/thumbnails"), version], check=True,
-                       env={**os.environ, "GEOMAPS_RESOURCES": str(resources), "GEOMAPS_CACHE": cache})
+                       env={**os.environ, "GEOMAPS_RESOURCES": str(resources), "GEOMAPS_CACHE": cache,
+                            "GEOMAPS_PACKS": str(Path(cache) / "no-packs")})
         for file in sorted(Path(cache).glob("*.geojson")):
             if file.name.startswith(PREPARED_KINDS):
                 copy(file, resources / "data/prepared" / file.name)
+
+
+# Names of files made from the elevation model or the rivers, which must never be in the application.
+ADDED_DATA_NAMES = ("dem_", "riverpoly", "riverlin", "contours_", "raw_contours_", "channels_", "tributaries_")
+
+
+def shipped_added_data(resources: Path) -> list:
+    """Files under the application's data made from the data sets a teacher adds: there must be none."""
+    return sorted(str(f.relative_to(resources)) for f in (resources / "data").rglob("*") if f.name.startswith(ADDED_DATA_NAMES))
 
 
 def info_plist(version: str) -> dict:
@@ -292,6 +315,8 @@ def build(runtime: Path, out: Path) -> Path:
     for source, folder in DATA.items():
         copy(WORK / source, resources / "data" / folder / Path(source).name)
     add_drawn(resources, version)
+    if shipped_added_data(resources):
+        sys.exit(f"the application would carry data the teacher adds: {shipped_added_data(resources)}")
     (resources / "licenses/NOTICE.md").write_text(NOTICE.format(version=version, python=python_version), encoding="utf-8")
 
     compile_shell(contents / "MacOS" / EXECUTABLE)

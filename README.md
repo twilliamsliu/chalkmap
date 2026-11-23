@@ -15,6 +15,18 @@ python3 editor/server.py          # then open http://127.0.0.1:8765/
 
 Standard library only, Python 3.9 or later; nothing to install. The server listens on 127.0.0.1 only.
 
+The elevation model and the rivers are not part of the program: a teacher downloads them from the
+agencies and adds them (圖資管理, `geomaps/packs.py`). For a development workspace, add the
+downloads kept in `data/raw/` once:
+
+```sh
+python3 prep/packs.py add ../data/raw/dem/taiwan_20m_2026.zip ../data/raw/rivers/riverpoly.zip ../data/raw/rivers/rivertrib.zip
+python3 prep/packs.py status
+```
+
+They go to the workspace's `data/packs/` (`GEOMAPS_PACKS` puts them elsewhere). Without them the
+editor works, and the contours and rivers say what to add.
+
 ## Run it as a Mac application
 
 In development, against this checkout:
@@ -34,9 +46,11 @@ To build the application a teacher installs (`地理出圖.app` and a zip of it,
 python3 packaging/build_mac.py --python PATH/TO/unpacked-python-build-standalone
 ```
 
-It compiles the shell, puts Python, the engine, the fonts and the data inside, draws each template once
-(for its small picture, and to carry the layers that drawing prepares), declares `.geomap`
-files as the application's own, and seals the result with an ad hoc signature (no developer
+It compiles the shell, puts Python, the engine, the fonts and the program's own data inside (the
+counties, population and countries; never the elevation model or the rivers, which the build checks),
+draws each template that needs only those once (for its small picture, and to carry the layers that
+drawing prepares), declares `.geomap` files as the application's own, takes zips, .tifs and folders
+dropped on its icon as data to add, and seals the result with an ad hoc signature (no developer
 identity). Add `--check OUT.png` when starting the built program from a terminal
 (`地理出圖.app/Contents/MacOS/GeoTeacherMaps --check OUT.png`) to have it draw a map, save a picture
 of its window and quit. `packaging/安裝說明-Mac.md` is what the teacher reads.
@@ -56,7 +70,9 @@ conversion, contour tracing, sheet layout and the translation helpers. Drawing i
 looking at the output.
 
 `tests/page/` holds the page's flows (starting a map, templates, undo, waiting and calling off, files,
-focus mode, preferences). Each file is run by the Mac shell (`--page-test`) in the editor page itself,
+focus mode, preferences, adding data). A file whose text has `// page-test: no data packs` starts with
+no data sets added and a cache of its own; `packs.test.js` then adds the river zips from `data/raw/` as
+the shell would hand them over. Each file is run by the Mac shell (`--page-test`) in the editor page itself,
 against this checkout's server; the shell stands aside and the test plays its part. A window comes up
 for each file. `helpers.js` is put in front of every test file.
 With `--check FILE.png` beside `--page-test`, the shell saves a picture of the page as the script left it:
@@ -79,7 +95,9 @@ a way to look at a state of the page that takes steps to reach.
 | `geomaps/contours.py` | Contour lines traced from the 20 m elevation GeoTIFF (marching squares) |
 | `geomaps/tm.py` | TWD97 TM2 to and from longitude and latitude |
 | `geomaps/catalog.py` | Data files, fonts, palettes, counties and regions |
-| `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing under way, `/api/outlines` |
+| `geomaps/packs.py`, `intake.py` | The data sets a teacher adds (elevation model, rivers): reading a zip, .tif or folder, checking, converting, keeping them with a manifest, all or nothing |
+| `geomaps/elevation.py` | The ministry's 20 m elevation model rewritten as whole metres in 16-bit integers, as the contour tracer reads it |
+| `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing or an adding under way, `/api/outlines`, `/api/packs` (and `/add`, `/remove`) |
 | `editor/static/` | The page, as ES modules. `app.js` starts it and ties the controls and a shell's commands to the rest; `controls.js` builds the tabbed inspector |
 | `editor/static/state.js` | The page's elements and everything that changes while it is up, in one object every other module works on |
 | `editor/static/draw.js`, `stage.js` | A recipe changing and being drawn, with Undo and Redo; the first screen and the workbench, starting and replacing a map |
@@ -97,6 +115,7 @@ a way to look at a state of the page that takes steps to reach.
 | `editor/static/inline.js` | Typing the title or subtitle where it stands on the map |
 | `editor/static/thumbs.js` | Small pictures of the recent files, kept in the browser's storage |
 | `editor/static/history.js` | Undo and Redo: the recipes before each change |
+| `editor/static/packs.js` | The data dialog (where to download each data set, adding, removing), locked templates, and the note beside a map that draws data not added |
 | `editor/help.md` | The help a shell shows from its Help menu |
 | `editor/terms.md`, `terms.py` | The terms of use (their first line numbers them) and the record of agreeing to them, kept in the user's own folder (`GEOMAPS_STATE` puts it elsewhere) |
 | `editor/static/welcome.js`, `tour.js` | The terms asked for on a first launch, and the guided tour; `tests/page/tour.test.js` walks the tour and fails when a step has nothing to show |
@@ -104,9 +123,10 @@ a way to look at a state of the page that takes steps to reach.
 | `packaging/` | `build_mac.py` builds the Mac application; `make_icon.swift` drew `AppIcon.icns`; the install notes |
 | `prep/territory.py` | One-off data preparation: counties split by region (main island, Penghu, Kinmen, Matsu), with population joined on |
 | `prep/world.py` | One-off data preparation: Natural Earth countries with Traditional Chinese names |
-| `prep/dem.py` | One-off data preparation: the ministry's 20 m elevation model with heights rounded to whole metres |
+| `prep/dem.py` | `geomaps/elevation.py` from the command line |
+| `prep/packs.py` | Adding, listing and removing the data sets from the command line (`data/packs/` in development) |
 | `LICENSE`, `NOTICE` | Apache-2.0, and the copyright and palette credits |
-| `DATA-SOURCES.md` | Every bundled data set: agency, edition, licence, checksum, what was done to it |
+| `DATA-SOURCES.md` | Every data set, bundled or added by the teacher: agency, edition, licence, checksum, what was done to it |
 | `packaging/licenses/python/` | Licence texts of the libraries compiled into the bundled Python |
 
 ## The recipe
@@ -143,7 +163,7 @@ a way to look at a state of the page that takes steps to reach.
 ## Licence and data
 
 The code is under the Apache License 2.0 (`LICENSE`, `NOTICE`). The repository holds no map data;
-`DATA-SOURCES.md` lists what the packaged application bundles and under which terms.
+`DATA-SOURCES.md` lists what the packaged application bundles, what a teacher adds, and under which terms.
 
 ## Known gaps
 
