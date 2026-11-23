@@ -10,8 +10,20 @@ class DevelopmentTest(unittest.TestCase):
     def test_everything_is_in_the_workspace(self):
         p = paths.resolve({}, HOME, WORKSPACE, "darwin")
         self.assertFalse(p.installed)
-        for path in (p.engine, p.font_home, p.cache, p.counties, p.world, p.elevation, p.river_channels, p.state):
+        for path in (p.engine, p.font_home, p.cache, p.counties, p.world, p.elevation, p.river_channels, p.state, p.packs):
             self.assertIn(WORKSPACE, path.parents)
+
+    def test_added_data_sets_are_in_the_packs_folder(self):
+        p = paths.resolve({}, HOME, WORKSPACE, "darwin")
+        self.assertEqual(p.packs, WORKSPACE / "data" / "packs")
+        self.assertEqual(p.elevation, p.packs / "elevation" / "dem_20m.tif")
+        self.assertEqual(p.river_channels, p.packs / "river-channels" / "riverpoly.shp")
+        self.assertEqual(p.river_tributaries, p.packs / "river-tributaries" / "riverlin.shp")
+
+    def test_the_packs_folder_can_be_put_elsewhere(self):
+        # The page tests start some files with no data sets added, and some with them.
+        p = paths.resolve({paths.PACKS_VARIABLE: "/tmp/none"}, HOME, WORKSPACE, "darwin")
+        self.assertEqual((p.packs, p.elevation.parents[1]), (Path("/tmp/none"), Path("/tmp/none")))
 
     def test_the_state_folder_can_be_put_elsewhere(self):
         # The page tests give each file a folder of its own, so each starts as a first launch would.
@@ -25,8 +37,17 @@ class InstalledTest(unittest.TestCase):
         p = paths.resolve(self.ENV, HOME, WORKSPACE, "darwin")
         root = Path(self.ENV[paths.RESOURCES_VARIABLE])
         self.assertTrue(p.installed)
-        for path in (p.engine, p.font_home, p.counties, p.world, p.elevation, p.river_channels, p.river_tributaries):
+        for path in (p.engine, p.font_home, p.counties, p.world):
             self.assertIn(root, path.parents)
+
+    def test_added_data_sets_are_kept_with_the_users_files(self):
+        # The elevation model and the rivers are the teacher's own downloads: an update must not lose them.
+        p = paths.resolve(self.ENV, HOME, WORKSPACE, "darwin")
+        own = HOME / "Library" / "Application Support" / paths.APP_FOLDER
+        self.assertEqual(p.packs, own / "packs")
+        for path in (p.elevation, p.river_channels, p.river_tributaries):
+            self.assertIn(p.packs, path.parents)
+        self.assertNotIn(p.cache, p.packs.parents)                 # emptying the cache keeps them
 
     def test_nothing_is_written_inside_the_application(self):
         # The application may be read-only, and replacing it for an update must not lose anything.

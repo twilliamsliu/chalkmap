@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import catalog, recipe as recipes, render
+from . import catalog, packs, recipe as recipes, render
 
 THUMBNAIL_DPI = 40                             # an A4 sheet comes out about 330 pixels wide
 PLAIN = {"fill": "plain"}
@@ -33,26 +33,37 @@ class UnknownTemplate(KeyError):
     """No template has that id."""
 
 
+class NeedsPacks(Exception):
+    """The template draws a data set the teacher has not added: its picture is not drawn without it."""
+
+
 def offered(cat: catalog.Catalog, world_codes: list) -> list:
-    """The templates that can be drawn here, each with its complete recipe. World maps need the world's data."""
-    return [{"id": key, "name": name, "note": note, "recipe": recipes.normalize(changes, cat, world_codes)}
-            for key, name, note, changes in TEMPLATES if changes.get("base") != "world" or world_codes]
+    """The templates that can be drawn here, each with its complete recipe and the data sets it needs
+    (`geomaps.packs`), added or not. World maps need the world's data."""
+    found = [{"id": key, "name": name, "note": note, "recipe": recipes.normalize(changes, cat, world_codes)}
+             for key, name, note, changes in TEMPLATES if changes.get("base") != "world" or world_codes]
+    return [{**t, "needs": packs.needs(t["recipe"])} for t in found]
 
 
 def thumbnail_file(template: dict, folder: Path, version: str) -> Path:
-    """Where a template's picture is kept. The name changes with the recipe and the program's version, so a
-    picture is never shown for a template that has since changed."""
-    mark = hashlib.sha256(json.dumps([version, template["recipe"]], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+    """Where a template's picture is kept. The name changes with the recipe, the program's version and the
+    editions of the data sets it draws, so a picture is never shown for a template that has since changed."""
+    editions = [packs.source_line(catalog.PACKS_FOLDER, pack) for pack in template.get("needs", [])]
+    mark = hashlib.sha256(json.dumps([version, template["recipe"], *([editions] if editions else [])],
+                                     ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
     return folder / f"{template['id']}-{mark}.png"
 
 
 def thumbnail(template_id: str, cat: catalog.Catalog, world_codes: list, folder: Path, version: str, draw=render.render,
               shipped: Path | None = None) -> Path:
     """The picture of a template: the one that came with the application (in `shipped`) if there is one, else
-    drawn into `folder` the first time it is asked for. Raises UnknownTemplate."""
+    drawn into `folder` the first time it is asked for. Raises UnknownTemplate, and NeedsPacks for a
+    template whose data sets are not all added: no picture of the agencies' data comes with the program."""
     template = next((t for t in offered(cat, world_codes) if t["id"] == template_id), None)
     if template is None:
         raise UnknownTemplate(template_id)
+    if not all(packs.available(catalog.PACKS_FOLDER, pack) for pack in template["needs"]):
+        raise NeedsPacks(template_id)
     if shipped and thumbnail_file(template, shipped, version).exists():
         return thumbnail_file(template, shipped, version)
     file = thumbnail_file(template, folder, version)

@@ -194,7 +194,7 @@ class SourcesTest(unittest.TestCase):
         licence = catalog.SOURCE_OPEN_LICENCE
         self.assertEqual(translate.sources_of(self._recipe()), [catalog.SOURCE_BOUNDARY, licence])
         self.assertEqual(translate.sources_of(self._recipe(fill="density", contours=True, rivers=True)),
-                         [catalog.SOURCE_BOUNDARY, catalog.SOURCE_POPULATION, catalog.SOURCE_ELEVATION, catalog.SOURCE_RIVERS, licence])
+                         [catalog.SOURCE_BOUNDARY, catalog.SOURCE_POPULATION, catalog.source_elevation(), catalog.source_rivers(), licence])
         # The word on the licence follows the open data and comes before what is not under it.
         self.assertEqual(translate.sources_of({"base": "world"}), [catalog.SOURCE_WORLD_NAMES, licence, catalog.SOURCE_WORLD_BORDERS])
         self.assertIn("政府資料開放授權條款第 1 版", licence)

@@ -6,7 +6,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from . import paths
+from . import packs, paths
 
 PATHS = paths.resolve(dict(os.environ), Path.home(), Path(__file__).resolve().parents[2])
 CLI = PATHS.engine
@@ -18,6 +18,7 @@ COUNTIES_FILE = PATHS.counties
 ELEVATION_FILE = PATHS.elevation
 RIVER_CHANNELS_FILE = PATHS.river_channels
 RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
+PACKS_FOLDER = PATHS.packs                    # the data sets the teacher has added (geomaps.packs)
 
 # The engine's family name, and what the editor calls it.
 FONTS = {"Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "LXGW WenKai TC": "霞鶩文楷",
@@ -53,9 +54,18 @@ MAIN_RIVERS = ["淡水河", "基隆河", "新店溪", "大漢溪", "景美溪", 
 SOURCE_BOUNDARY = "行政界：內政部國土測繪中心（2025 年 3 月版）"
 DENSITY_TITLE, VALUES_TITLE = "人口密度（人／平方公里）", "數值"       # a legend's title when the recipe gives none
 SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
-SOURCE_ELEVATION = "高程：內政部地政司 20 公尺網格數值地形模型（2026 年版）"
-# The agency gives the river files no edition and no year of survey: the date is that of the files it serves.
-SOURCE_RIVERS = "河川：經濟部水利署（2020 年 10 月檔）"
+
+
+def source_elevation() -> str:
+    """The elevation model's source line, with the edition of the one the teacher added."""
+    return packs.source_line(PACKS_FOLDER, "elevation")
+
+
+def source_rivers() -> str:
+    """The rivers' source line. The agency gives the river files no edition and no year of survey: the date
+    is that of the files it serves."""
+    return packs.source_line(PACKS_FOLDER, "rivers")
+
 
 SOURCE_WORLD_BORDERS = "國界：Natural Earth 5.1.2 版（公有領域）"
 SOURCE_WORLD_NAMES = "國名：外交部（2026 年）"

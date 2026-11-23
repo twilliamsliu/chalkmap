@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from geomaps import catalog, templates
 
@@ -31,6 +32,11 @@ class OfferedTest(unittest.TestCase):
         self.assertEqual(by_id["region"]["area"]["counties"], ["臺北市", "新北市", "基隆市"])
         self.assertEqual((by_id["world"]["base"], by_id["world"]["page"]["orientation"]), ("world", "landscape"))
         self.assertTrue(by_id["contours"]["contours"]["show"] and by_id["rivers"]["rivers"]["show"])
+
+    def test_each_template_says_which_added_data_sets_it_draws(self):
+        needs = {t["id"]: t["needs"] for t in templates.offered(CAT, WORLD)}
+        self.assertEqual((needs["rivers"], needs["contours"], needs["region"]), (["rivers"], ["elevation"], ["elevation", "rivers"]))
+        self.assertEqual({key for key, value in needs.items() if not value}, {"density", "blank", "grey", "world"})
 
     def test_world_maps_are_left_out_without_the_worlds_data(self):
         self.assertNotIn("world", [t["id"] for t in templates.offered(CAT, [])])
@@ -75,6 +81,14 @@ class ThumbnailTest(unittest.TestCase):
         self.assertEqual(found, made)
         self.assertEqual(len(self.drawn), 1)
         self.assertFalse((self.folder / "cache").exists())
+
+    def test_no_picture_is_drawn_of_a_data_set_not_added(self):
+        # No picture of the agencies' rivers or heights comes with the program, or is drawn without them.
+        with mock.patch.object(catalog, "PACKS_FOLDER", self.folder / "no-packs"):
+            with self.assertRaises(templates.NeedsPacks):
+                templates.thumbnail("rivers", CAT, WORLD, self.folder, "1.0", self._draw)
+            templates.thumbnail("blank", CAT, WORLD, self.folder, "1.0", self._draw)
+        self.assertEqual([title for title, _ in self.drawn], ["臺灣縣市填充圖"])
 
     def test_an_unknown_template_is_refused(self):
         with self.assertRaises(templates.UnknownTemplate):

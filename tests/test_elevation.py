@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from geomaps import contours, tm
-from prep import dem
+from geomaps import elevation as dem
 
 WEST, NORTH, PIXEL = 250000.0, 2700000.0, 20.0
 

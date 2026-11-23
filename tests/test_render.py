@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from geomaps import render
 
@@ -25,6 +26,32 @@ class ResolutionTest(unittest.TestCase):
     def test_every_preview_choice_fits_the_largest_page(self):
         for dpi in render.PREVIEW_CHOICES:
             self.assertEqual(render.check_resolution(dpi, render.PREVIEW_CHOICES, A2), dpi)
+
+
+class MissingDataTest(unittest.TestCase):
+    """A layer whose data set the teacher has not added is not drawn, and the page is told, but kept."""
+
+    def test_the_layer_is_left_out_and_named(self):
+        import tempfile
+        from unittest import mock
+        from geomaps import catalog, translate
+        seen = {}
+
+        def build(recipe, cat, out, dpi):
+            seen["rivers"] = recipe["rivers"]["show"]
+            return translate.Job([], [], {})
+
+        def run(data, commands):
+            out.write_bytes(b"png")
+            return []
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "map.png"
+            with mock.patch.object(catalog, "PACKS_FOLDER", Path(folder) / "none"), \
+                    mock.patch.object(translate, "build", build), mock.patch.object(render.engine, "run", run):
+                result = render.render({"rivers": {"show": True}}, out, 72)
+        self.assertFalse(seen["rivers"])
+        self.assertEqual(result["meta"]["missingPacks"], ["rivers"])
+        self.assertTrue(result["recipe"]["rivers"]["show"])
 
 
 if __name__ == "__main__":

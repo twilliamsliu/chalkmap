@@ -22,12 +22,32 @@ CONTOUR_MARGIN = 0.01                         # degrees read beyond the area, so
 def _stamp(source: Path) -> list:
     """What changes when a source file is replaced, so files prepared from the old one are not reused.
 
-    An installed copy's sources never change under it, and their times do not survive being packed: there
-    the name, the size and the program's version stand for the file, so what was prepared when it was built
-    is found again, and nothing prepared by an earlier version (whose data may have differed) is.
+    An installed copy's own sources never change under it, and their times do not survive being packed:
+    there the name, the size and the program's version stand for the file, so what was prepared when it was
+    built is found again, and nothing prepared by an earlier version (whose data may have differed) is. A
+    data set the teacher added is written on this computer, so its time says when it was replaced.
     """
     stat = source.stat()
-    return [source.name, stat.st_size, catalog.VERSION] if catalog.PATHS.installed else [source.name, stat.st_mtime_ns, stat.st_size]
+    shipped = catalog.PATHS.installed and catalog.PACKS_FOLDER not in source.parents
+    return [source.name, stat.st_size, catalog.VERSION] if shipped else [source.name, stat.st_mtime_ns, stat.st_size]
+
+
+# The prepared files made from each added data set (`geomaps.packs`), by the first part of their names.
+KINDS_OF_PART = {"elevation": ("contours", "raw_contours"), "river-channels": ("channels",), "river-tributaries": ("tributaries",)}
+
+
+def forget(parts: list) -> int:
+    """Removes the prepared files made from these parts of the added data sets, once they are replaced or
+    removed: they would never be found again, and the contours of a whole island are large. Gives how many."""
+    kinds = {kind for part in parts for kind in KINDS_OF_PART.get(part, ())}
+    if not kinds or not catalog.CACHE.exists():
+        return 0
+    gone = 0
+    for file in catalog.CACHE.glob("*.geojson"):
+        if file.name.rsplit("_", 1)[0] in kinds:
+            file.unlink(missing_ok=True)
+            gone += 1
+    return gone
 
 
 def _path(kind: str, sources: list, *parts) -> Path:

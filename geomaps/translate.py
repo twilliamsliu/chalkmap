@@ -256,8 +256,8 @@ def sources_of(recipe: dict) -> list:
     own = recipe["counties"]["fill"] == "density" and recipe["data"]["source"] == "density"
     return [catalog.SOURCE_BOUNDARY,
             *([catalog.SOURCE_POPULATION] if own else []),
-            *([catalog.SOURCE_ELEVATION] if recipe["contours"]["show"] else []),
-            *([catalog.SOURCE_RIVERS] if recipe["rivers"]["show"] else []),
+            *([catalog.source_elevation()] if recipe["contours"]["show"] else []),
+            *([catalog.source_rivers()] if recipe["rivers"]["show"] else []),
             catalog.SOURCE_OPEN_LICENCE,
             *([] if own else data_sources(recipe))]
 

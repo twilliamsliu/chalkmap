@@ -53,6 +53,28 @@ class CachePathTest(unittest.TestCase):
         os.utime(self.source, (1, 1))
         self.assertEqual(before, prepare._path("k", [self.source], "a"))
 
+    def test_installed_an_added_data_set_is_known_by_its_time(self):
+        # A teacher's data set is written on this computer: replacing it must not reuse what was made from the old one.
+        import os
+        self.installed(Path(self.folder.name) / "prepared")
+        added = Path(self.folder.name) / "packs" / "river-channels" / "riverpoly.shp"
+        added.parent.mkdir(parents=True)
+        added.write_text("one")
+        with mock.patch.object(catalog, "PACKS_FOLDER", added.parents[1]):
+            before = prepare._path("channels", [added], "a")
+            os.utime(added, (1, 1))
+            self.assertNotEqual(before, prepare._path("channels", [added], "a"))
+
+    def test_what_was_made_from_a_replaced_data_set_is_forgotten(self):
+        catalog.CACHE.mkdir(parents=True)
+        names = ["contours_aaa.geojson", "raw_contours_bbb.geojson", "channels_ccc.geojson", "tributaries_ddd.geojson",
+                 "area_eee.geojson", "outlines_fff.geojson"]
+        for name in names:
+            (catalog.CACHE / name).write_text("{}")
+        self.assertEqual(prepare.forget(["elevation"]), 2)
+        self.assertEqual(prepare.forget(["river-channels", "river-tributaries"]), 2)
+        self.assertEqual(sorted(f.name for f in catalog.CACHE.iterdir()), ["area_eee.geojson", "outlines_fff.geojson"])
+
     def test_installed_another_version_shares_nothing_prepared(self):
         # A release may change a data file without changing its size: nothing made from the old one may be used.
         self.installed(Path(self.folder.name) / "prepared")

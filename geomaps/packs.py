@@ -1,0 +1,569 @@
+"""The data sets a teacher adds: the elevation model and the rivers, downloaded from the agencies.
+
+The program does not carry them and does not download them. A teacher downloads each from the agency
+(the data set's name and number are below, and shown in the program) and gives the program the zip,
+the .tif or the unpacked folder. It is read (`geomaps.intake`), checked, converted where needed, and
+kept in the packs folder, one folder for each part, with a manifest saying what it came from.
+
+Adding is all or nothing: the files are put together in a staging folder beside the real one and take
+its place only when every check has passed, so a run that is called off, fails or is cut short by the
+computer stopping leaves what was there before. `tidy` clears what such a run left behind.
+
+A pack is what a layer needs: the contours need the elevation model, the rivers need both their parts.
+"""
+from __future__ import annotations
+
+import codecs
+import contextlib
+import errno
+import fcntl
+import hashlib
+import json
+import math
+import os
+import shutil
+import struct
+import tempfile
+import threading
+import time
+import zipfile
+import zlib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from . import elevation, intake
+from .intake import IntakeError
+
+FORMAT = 1                                     # of the manifest; another number is not read
+MANIFEST = "manifest.json"
+STAGING, OLD = ".staging-", ".old-"
+COPY_BLOCK = 8 << 20
+MARGIN_BYTES = 100 << 20                       # left free on the disk beyond what adding needs
+MAIN_ISLAND = (153_000.0, 2_422_000.0, 352_000.0, 2_799_000.0)     # TWD97 TM2 metres: west, south, east, north
+TM2_AROUND_TAIWAN = (-200_000.0, 2_000_000.0, 700_000.0, 3_200_000.0)
+ELEVATION_COVERS = 0.95                        # of the main island, or contours would stop at a county's edge
+RIVERS_COVER = 0.5
+PIXEL_RANGE = (5.0, 100.0)                     # metres a cell of an elevation model may be
+DBF_READ_BYTES = 64 << 20                      # of a table's records read to see that its names are UTF-8
+UTF8_NAMES = ("utf-8", "utf8")
+SMALL_FILES = {"source.tfw", "prj", "cpg"}     # a few lines of text: a large one is not the agency's
+SMALL_LIMIT = 1 << 20
+EARLIEST_YEAR = 1995                           # a file dated before this has no real date (a zip's empty date is 1980)
+LOCK = ".lock"
+GB = 1 << 30
+
+
+class Busy(IntakeError):
+    """Another copy of the program is adding or removing data in the same folder."""
+
+
+@dataclass(frozen=True)
+class Part:
+    id: str                                    # also the name of its folder
+    kind: str                                  # what `intake` calls it
+    title: str                                 # what a teacher calls it
+    dataset: str                               # the agency's name for the data set
+    number: str                                # its number on data.gov.tw
+    agency: str
+    download: str                              # which of the data set's files to download
+    files: tuple                               # its files in its folder, from `intake`'s names; the first is read
+    limit: int                                 # bytes its largest file may be
+    known: dict                                # checksum of the downloaded file that says the edition -> the edition
+
+
+@dataclass(frozen=True)
+class Pack:
+    id: str
+    name: str
+    used_for: str
+    parts: tuple
+    source: str                                # the source line, before the edition
+    default_edition: str                       # printed when nothing is added (a test, or a map not drawn)
+
+
+PARTS = {p.id: p for p in (
+    Part("elevation", "elevation", "數值地形模型", "全臺灣20公尺網格數值地形模型DTM資料", "178729", "內政部地政司",
+         "「不分幅」全臺的 GeoTIFF（zip，約 250 MB）", ("dem_20m.tif", "dem_20m.tfw"), 2 * GB,
+         {"f05912e2233b40497c1b9d7f469893f668823f72005a949e9634ce69303d0e3f": "2026 年版"}),
+    Part("river-channels", "channels", "河道", "河川河道", "25781", "經濟部水利署", "SHP 格式（zip，約 20 MB）",
+         ("riverpoly.shp", "riverpoly.shx", "riverpoly.dbf", "riverpoly.prj", "riverpoly.cpg"), 512 << 20,
+         {"15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d": "2020 年 10 月檔"}),
+    Part("river-tributaries", "tributaries", "支流", "河川支流", "25780", "經濟部水利署", "SHP 格式（zip，約 20 MB）",
+         ("riverlin.shp", "riverlin.shx", "riverlin.dbf", "riverlin.prj", "riverlin.cpg"), 512 << 20,
+         {"67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743": "2020 年 10 月檔"}),
+)}
+PART_OF_KIND = {p.kind: p for p in PARTS.values()}
+PACKS = {p.id: p for p in (
+    Pack("elevation", "地形", "等高線", ("elevation",), "高程：內政部地政司 20 公尺網格數值地形模型", "2026 年版"),
+    Pack("rivers", "河川", "河川與河名", ("river-channels", "river-tributaries"), "河川：經濟部水利署", "2020 年 10 月檔"),
+)}
+LAYER_PACKS = (("contours", "elevation"), ("rivers", "rivers"))      # a recipe's layer -> the pack it needs
+
+_verified: dict = {}                           # (part, what its files look like on disk) -> whether their checksums match
+_verified_lock = threading.Lock()
+
+
+# --- What is there -------------------------------------------------------------------------------
+
+def manifest_of(folder: Path, part_id: str) -> dict | None:
+    """The part's manifest, or None when it is not added or the manifest cannot be read."""
+    try:
+        manifest = json.loads((folder / part_id / MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(manifest, dict) and manifest.get("format") == FORMAT and manifest.get("part") == part_id \
+        and isinstance(manifest.get("files"), dict) and isinstance(manifest.get("source"), dict)
+    return manifest if ok else None
+
+
+def _looks(folder: Path, part_id: str, manifest: dict) -> tuple | None:
+    """(name, size, time) of each file the manifest lists, or None when one is gone or another size."""
+    looks = []
+    for name, entry in sorted(manifest["files"].items()):
+        try:
+            stat = (folder / part_id / name).stat()
+        except OSError:
+            return None
+        if not isinstance(entry, dict) or stat.st_size != entry.get("size"):
+            return None
+        looks.append((name, stat.st_size, stat.st_mtime_ns))
+    return tuple(looks)
+
+
+def part_status(folder: Path, part_id: str) -> dict:
+    """{"id", "state": "missing" | "ok" | "broken", "edition", "verified", "added", "problem"} of one part."""
+    part = PARTS[part_id]
+    here = folder / part_id
+    base = {"id": part_id, "title": part.title, "dataset": part.dataset, "number": part.number, "agency": part.agency,
+            "download": part.download}
+    if not here.exists():
+        return {**base, "state": "missing"}
+    manifest = manifest_of(folder, part_id)
+    if manifest is None:
+        return {**base, "state": "broken", "problem": "加裝紀錄讀不出來"}
+    if not set(part.files) <= set(manifest["files"]):
+        return {**base, "state": "broken", "problem": "加裝紀錄不完整"}
+    looks = _looks(folder, part_id, manifest)
+    if looks is None:
+        return {**base, "state": "broken", "problem": "有檔案不見了或被改過"}
+    with _verified_lock:
+        checked = _verified.get((part_id, looks))
+    if checked is False:
+        return {**base, "state": "broken", "problem": "檔案內容和加裝時不一樣"}
+    return {**base, "state": "ok", "edition": manifest.get("edition", ""), "verified": manifest.get("verified") is True,
+            "added": manifest.get("added", "")}
+
+
+def verify(folder: Path, part_id: str) -> bool:
+    """Reads every file of an added part and compares its checksum with the manifest's. Remembered until
+    the files change, so `part_status` can say a part is broken without reading it again."""
+    manifest = manifest_of(folder, part_id)
+    looks = manifest and _looks(folder, part_id, manifest)
+    if not looks:
+        return False
+    try:
+        ok = all(sha256_of(folder / part_id / name) == entry.get("sha256") for name, entry in manifest["files"].items())
+    except OSError:                            # replaced or removed while being read: the next look will tell
+        return False
+    with _verified_lock:
+        _verified[(part_id, looks)] = ok
+    return ok
+
+
+def verify_all(folder: Path) -> None:
+    for part_id in PARTS:
+        if (folder / part_id).exists():
+            verify(folder, part_id)
+
+
+def pack_status(folder: Path, pack_id: str) -> dict:
+    pack = PACKS[pack_id]
+    parts = [part_status(folder, part_id) for part_id in pack.parts]
+    return {"id": pack_id, "name": pack.name, "usedFor": pack.used_for, "available": all(p["state"] == "ok" for p in parts),
+            "parts": parts}
+
+
+def statuses(folder: Path) -> list:
+    return [pack_status(folder, pack_id) for pack_id in PACKS]
+
+
+def available(folder: Path, pack_id: str) -> bool:
+    return all(part_status(folder, part_id)["state"] == "ok" for part_id in PACKS[pack_id].parts)
+
+
+def source_line(folder: Path, pack_id: str) -> str:
+    """What a map credits for a pack: the agency, and the edition of what was added."""
+    pack = PACKS[pack_id]
+    editions = [(PARTS[p].title, (manifest_of(folder, p) or {}).get("edition")) for p in pack.parts]
+    labels = [label for _, label in editions if label]
+    if not labels:
+        return f"{pack.source}（{pack.default_edition}）"
+    if len(set(labels)) == 1:
+        return f"{pack.source}（{labels[0]}）"
+    return f"{pack.source}（{'、'.join(f'{title} {label}' for title, label in editions if label)}）"
+
+
+def needs(recipe: dict) -> list:
+    """The packs a recipe's layers need, whether or not they are added."""
+    if recipe.get("base") == "world":
+        return []
+    return [pack for layer, pack in LAYER_PACKS if recipe.get(layer, {}).get("show")]
+
+
+def drawable(recipe: dict, folder: Path) -> tuple:
+    """(the recipe as it can be drawn here, the packs it needs that are not added). A layer whose pack is
+    missing is left out of the drawing; the recipe itself keeps it, so it comes back once the pack is added."""
+    missing = [pack for pack in needs(recipe) if not available(folder, pack)]
+    drawn = dict(recipe)
+    for layer, pack in LAYER_PACKS:
+        if pack in missing:
+            drawn[layer] = {**recipe[layer], "show": False}
+    return drawn, missing
+
+
+# --- Adding ----------------------------------------------------------------------------------------
+
+@dataclass
+class Outcome:
+    """What a run of `add` did, source by source. Shown to the teacher; `changed` says which parts to forget prepared files of."""
+    added: list = field(default_factory=list)        # [{"part", "title", "edition", "verified", "source"}]
+    already: list = field(default_factory=list)      # [{"part", "title", "edition", "source"}]
+    unverified: list = field(default_factory=list)   # [{"part", "title", "edition", "source"}]: asked before using
+    problems: list = field(default_factory=list)     # [{"source", "error"}]
+
+    @property
+    def changed(self) -> list:
+        return [entry["part"] for entry in self.added]
+
+    def as_json(self) -> dict:
+        return {"added": self.added, "already": self.already, "unverified": self.unverified, "problems": self.problems}
+
+
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(COPY_BLOCK), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _free_bytes(folder: Path) -> int:
+    probe = folder
+    while not probe.exists():
+        probe = probe.parent
+    return shutil.disk_usage(probe).free
+
+
+def _gb(size: int) -> str:
+    return f"{max(size / GB, 0.1):.1f} GB"
+
+
+def _read_error(error: Exception, what: str) -> IntakeError:
+    if isinstance(error, OSError) and not isinstance(error, (zipfile.BadZipFile, EOFError)):
+        if error.errno == errno.ENOSPC:
+            return IntakeError("磁碟空間不夠，沒辦法加裝。")
+        return IntakeError(f"讀不到{what}的檔案：{error.strerror or error}")
+    if isinstance(error, NotImplementedError):
+        return IntakeError(f"{what}的壓縮檔用了程式不支援的壓縮方式。請用機關網站上原本的檔案，不要重新壓縮。")
+    return IntakeError(f"{what}的檔案不完整或損壞，請重新下載。")
+
+
+READ_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, OSError)
+
+
+def _copy(member: intake.Member, target: Path, limit: int, step: Callable[[str], None], what: str) -> str:
+    """Copies one file out of a source, and gives its checksum. Stops at `limit` bytes. `step` is called
+    outside the reading, so what it raises (a call to stop) is never taken for a fault of the file."""
+    digest, done = hashlib.sha256(), 0
+    try:
+        source, out = member.open(), open(target, "wb")
+    except READ_ERRORS as error:
+        raise _read_error(error, what) from error
+    with source, out:
+        while True:
+            try:
+                block = source.read(COPY_BLOCK)
+                if block:
+                    out.write(block)
+            except READ_ERRORS as error:
+                raise _read_error(error, what) from error
+            if not block:
+                break
+            done += len(block)
+            if done > limit:
+                raise IntakeError(f"{what}的檔案比機關提供的大很多，不像是原本的資料。")
+            digest.update(block)
+            step(f"讀取{what}" + (f" {min(99, 100 * done // member.size)}%" if member.size else ""))
+    return digest.hexdigest()
+
+
+def _covered(bounds: tuple, area: tuple) -> float:
+    """How much of `area` (west, south, east, north) the box `bounds` covers, 0 to 1."""
+    west, south = max(bounds[0], area[0]), max(bounds[1], area[1])
+    east, north = min(bounds[2], area[2]), min(bounds[3], area[3])
+    if east <= west or north <= south:
+        return 0.0
+    return (east - west) * (north - south) / ((area[2] - area[0]) * (area[3] - area[1]))
+
+
+def _inside(bounds: tuple, area: tuple) -> bool:
+    return area[0] <= bounds[0] < bounds[2] <= area[2] and area[1] <= bounds[1] < bounds[3] <= area[3]
+
+
+def _check_elevation(staging: Path) -> None:
+    try:
+        with open(staging / "source.tif", "rb") as f:
+            width, height, _ = elevation.source_layout(f, "source.tif")
+    except (elevation.SourceError, OSError) as error:
+        raise IntakeError("這個 .tif 不是程式能用的高程檔：要的是內政部「不分幅」全臺、32 位元浮點數的 GeoTIFF。") from error
+    try:
+        a, _, _, e, west, north = (float(v) for v in (staging / "source.tfw").read_text(encoding="ascii").split())
+    except (ValueError, UnicodeDecodeError, OSError) as error:
+        raise IntakeError("高程檔的 .tfw（記錄位置用的）讀不出來，請重新下載。") from error
+    if not all(math.isfinite(v) for v in (a, e, west, north)):
+        raise IntakeError("高程檔的 .tfw（記錄位置用的）內容不對，請重新下載。")
+    if not (PIXEL_RANGE[0] <= a <= PIXEL_RANGE[1] and abs(e + a) < 1e-6):
+        raise IntakeError("這個高程檔的網格大小不對（要正方形的網格，例如內政部的 20 公尺網格）。")
+    bounds = (west, north - height * a, west + width * a, north)
+    if not _covered(bounds, MAIN_ISLAND) >= ELEVATION_COVERS:
+        raise IntakeError("這個高程檔只涵蓋一部分的臺灣（例如單一縣市或圖幅）。請下載「不分幅」全臺的那一個。")
+
+
+def _check_shapefile(found: intake.Found, staging: Path, title: str) -> None:
+    prj = (staging / "prj").read_text(encoding="utf-8", errors="replace").upper()
+    twd97 = "TWD97" in prj or "TWD_1997" in prj or "TWD 1997" in prj           # not TWD67, about 800 m off
+    if not twd97 or "TRANSVERSE_MERCATOR" not in prj or "121" not in prj:
+        raise IntakeError(f"{title}的座標系統不是 TWD97 二度分帶（TM2），程式畫不了。")
+    header = found.shapefile
+    if header.records <= 0:
+        raise IntakeError(f"{title}的檔案裡沒有任何資料。")
+    if not _inside(header.bounds, TM2_AROUND_TAIWAN) or not _covered(header.bounds, MAIN_ISLAND) >= RIVERS_COVER:
+        raise IntakeError(f"{title}的範圍不在臺灣本島，或只有一小部分。")
+    cpg = staging / "cpg"
+    if cpg.exists():
+        encoding = cpg.read_text(encoding="ascii", errors="replace").strip().casefold()
+        if encoding not in UTF8_NAMES:
+            raise IntakeError(f"{title}的文字編碼是「{encoding}」，程式只讀得懂 UTF-8 的河名。")
+    else:
+        _check_utf8(staging / "dbf", header, title)
+        cpg.write_text("UTF-8", encoding="ascii")
+
+
+def _check_utf8(dbf: Path, header: intake.Shapefile, title: str) -> None:
+    """Without a .cpg, the names are taken for UTF-8 only if every text column of every record (up to a
+    limit) reads as UTF-8. A name the table cut short in the middle of a character is not held against it."""
+    texts = [(sum(c[2] for c in header.columns[:i]) + 1, c[2]) for i, c in enumerate(header.columns) if c[1] == "C"]
+    length = header.record_length
+    if length <= 1 or header.header_length <= 0 or sum(c[2] for c in header.columns) + 1 != length:
+        raise IntakeError(f"{title}的屬性表讀不出來，可能是檔案損壞，請重新下載。")
+    with open(dbf, "rb") as f:
+        f.seek(header.header_length)
+        records = f.read(min(DBF_READ_BYTES // length, max(header.records, 1)) * length)
+    if not records:
+        raise IntakeError(f"{title}的屬性表沒有資料。")
+    for at in range(0, len(records) - length + 1, length):
+        for start, width in texts:
+            value = records[at + start:at + start + width].rstrip(b" \0")
+            decoder = codecs.getincrementaldecoder("utf-8")("strict")
+            try:
+                decoder.decode(value, final=False)      # an unfinished last character is the table's cut, not another encoding
+            except UnicodeDecodeError as error:
+                raise IntakeError(f"{title}的河名不是 UTF-8 編碼，程式讀不懂。") from error
+
+
+def _date_label(date: tuple | None) -> str:
+    return f"{date[0]} 年 {date[1]} 月檔" if date and date[0] >= EARLIEST_YEAR else "版次不明"
+
+
+def _write_manifest(staging: Path, part: Part, source: intake.Source, found: intake.Found, digests: dict, sha: str,
+                    edition: str, verified: bool, app_version: str) -> None:
+    files = {name: {"size": (staging / name).stat().st_size, "sha256": sha256_of(staging / name)}
+             for name in part.files if (staging / name).exists()}
+    manifest = {"format": FORMAT, "part": part.id, "edition": edition, "verified": verified,
+                "source": {"name": source.label, "file": found.key.name, "sha256": sha, "date": found.key.date, "files": digests},
+                "files": files, "added": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "appVersion": app_version}
+    (staging / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _swap(staging: Path, final: Path) -> None:
+    """Puts the staging folder in the part's place; what was there is kept aside until the new one is in."""
+    for file in staging.iterdir():            # on the disk before the folder takes the part's place
+        with open(file, "rb") as f:
+            os.fsync(f.fileno())
+    old = final.with_name(OLD + final.name)
+    shutil.rmtree(old, ignore_errors=True)
+    if final.exists():
+        final.rename(old)
+    try:
+        staging.rename(final)
+    except OSError:
+        if old.exists() and not final.exists():
+            old.rename(final)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def tidy(folder: Path) -> None:
+    """Clears what a run cut short left behind: staging folders, and a part set aside but not replaced."""
+    if not folder.exists():
+        return
+    for child in folder.iterdir():
+        if child.name.startswith(STAGING):
+            shutil.rmtree(child, ignore_errors=True)
+        elif child.name.startswith(OLD):
+            final = folder / child.name[len(OLD):]
+            if final.exists():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                with contextlib.suppress(OSError):
+                    child.rename(final)
+
+
+def _add_part(part: Part, found: intake.Found, source: intake.Source, folder: Path, accept_unverified: bool,
+              step: Callable[[str], None], app_version: str) -> tuple:
+    """("added" | "already" | "unverified", entry) for one part. Raises IntakeError when it cannot be used."""
+    if found.key.size > part.limit:
+        raise IntakeError(f"{part.title}的檔案比機關提供的大很多，不像是原本的資料。")
+    if any(m.size > SMALL_LIMIT for name, m in found.files.items() if name in SMALL_FILES):
+        raise IntakeError(f"{part.title}的說明檔大得不正常，不像是機關提供的資料。")
+    needed = sum(m.size for m in found.files.values()) * (2 if part.kind == "elevation" else 1) + MARGIN_BYTES
+    if _free_bytes(folder) < needed:
+        raise IntakeError(f"磁碟空間不夠：加裝{part.title}需要約 {_gb(needed)}，目前只剩 {_gb(_free_bytes(folder))}。")
+    folder.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f"{STAGING}{part.id}-", dir=folder))
+    try:
+        digests = {name: _copy(member, staging / name, SMALL_LIMIT if name in SMALL_FILES else part.limit, step, part.title)
+                   for name, member in found.files.items()}
+        sha = digests["source.tif" if part.kind == "elevation" else "shp"]
+        step(f"檢查{part.title}")
+        if part.kind == "elevation":
+            _check_elevation(staging)
+        else:
+            _check_shapefile(found, staging, part.title)
+        edition = part.known.get(sha)
+        verified = edition is not None
+        edition = edition or _date_label(found.key.date)
+        entry = {"part": part.id, "title": part.title, "edition": edition, "source": source.label}
+        current = manifest_of(folder, part.id)
+        # The same download again: every file the same, not only the one that names the edition.
+        if current and current["source"].get("files") == digests and part_status(folder, part.id)["state"] == "ok":
+            return "already", entry
+        if not verified and not accept_unverified:
+            return "unverified", entry
+        if part.kind == "elevation":
+            _convert_elevation(staging, part, step)
+        else:
+            stem = Path(part.files[0]).stem
+            for ext in digests.keys() | ({"cpg"} if (staging / "cpg").exists() else set()):
+                (staging / ext).rename(staging / f"{stem}.{ext}")
+        _write_manifest(staging, part, source, found, digests, sha, edition, verified, app_version)
+        step(f"放好{part.title}")
+        _swap(staging, folder / part.id)
+        return "added", {**entry, "verified": verified}
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def _convert_elevation(staging: Path, part: Part, step: Callable[[str], None]) -> None:
+    def progress(done: int, rows: int) -> None:
+        step(f"轉換{part.title} {100 * done // rows}%")
+    try:
+        elevation.convert(staging / "source.tif", staging / part.files[0], progress, hash_source=False)
+    except elevation.SourceError as error:
+        raise IntakeError("高程檔讀不完整或格式不對，請重新下載「不分幅」全臺的檔案。") from error
+    except OSError as error:
+        if error.errno == errno.ENOSPC:
+            raise IntakeError("磁碟空間不夠，沒辦法加裝。") from error
+        raise IntakeError(f"轉換{part.title}時寫入失敗：{error.strerror or error}") from error
+    (staging / "source.tif").unlink()
+    (staging / "source.tfw").unlink()
+
+
+@contextlib.contextmanager
+def _locked(folder: Path):
+    """Holds the packs folder for this process: another copy of the program (or prep/packs.py) adding at
+    the same time would clear this one's staging folder as left behind."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with open(folder / LOCK, "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise Busy("另一個「地理出圖」正在加裝或移除圖資，請等它完成。") from error
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+# Faults of a source's files that the checks above do not name: told as a problem with that source.
+SOURCE_FAULTS = (OSError, zlib.error, NotImplementedError, struct.error, ValueError, MemoryError, EOFError)
+
+
+def add(sources: list, folder: Path, step: Callable[[str], None], app_version: str,
+        accept_unverified: bool = False) -> Outcome:
+    """Adds the data sets found in `sources` (paths to zips, .tifs or folders), each source on its own:
+    one that cannot be used is a problem in the outcome and does not stop the others.
+
+    `step(what is being done)` is called often; whatever it raises (a call to stop) ends the run, and
+    nothing half-done is left. Editions the program does not know are not added unless `accept_unverified`:
+    they come back in `unverified`, for the teacher to be asked.
+    """
+    outcome, taken = Outcome(), set()
+    try:
+        with _locked(folder):
+            tidy(folder)
+            for path in sources:
+                _add_source(Path(path), folder, step, app_version, accept_unverified, outcome, taken)
+    except Busy as error:
+        outcome.problems.append({"source": "", "error": str(error)})
+    return outcome
+
+
+def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_version: str, accept_unverified: bool,
+                outcome: Outcome, taken: set) -> None:
+    lists = {"added": outcome.added, "already": outcome.already, "unverified": outcome.unverified}
+    try:
+        with intake.open_source(path) as source:
+            step(f"讀取「{source.label}」")
+            for found in intake.recognise(source):
+                part = PART_OF_KIND[found.kind]
+                if part.id in taken:            # the other parts in this source still go in
+                    outcome.problems.append({"source": path.name, "error": f"{part.title}這次給了兩份，只用了第一份。"})
+                    continue
+                try:
+                    what, entry = _add_part(part, found, source, folder, accept_unverified, step, app_version)
+                except IntakeError as error:
+                    outcome.problems.append({"source": path.name, "error": str(error)})
+                    continue
+                taken.add(part.id)
+                lists[what].append(entry)
+    except IntakeError as error:
+        outcome.problems.append({"source": path.name, "error": str(error)})
+    except SOURCE_FAULTS as error:
+        outcome.problems.append({"source": path.name, "error": f"讀「{path.name}」時出了問題，可能是檔案損壞，請重新下載。（{type(error).__name__}）"})
+
+
+def remove(folder: Path, pack_id: str) -> list:
+    """Removes a pack's parts. Gives the parts that were there. Raises Busy when another copy is adding."""
+    removed = []
+    if not folder.exists():
+        return removed
+    with _locked(folder):
+        for part_id in PACKS[pack_id].parts:
+            here = folder / part_id
+            if here.exists():
+                aside = Path(tempfile.mkdtemp(prefix=f"{STAGING}{part_id}-", dir=folder))
+                here.rename(aside / part_id)   # out of the way at once; a stopped run's leftover is a staging folder
+                shutil.rmtree(aside, ignore_errors=True)
+                removed.append(part_id)
+    return removed
+
+
+def tidy_if_free(folder: Path) -> None:
+    """`tidy`, unless another copy of the program is adding: then what looks left behind is its work."""
+    try:
+        with _locked(folder):
+            tidy(folder)
+    except Busy:
+        pass

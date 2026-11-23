@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import catalog, engine, recipe as recipes, translate
+from . import catalog, engine, packs, recipe as recipes, translate
 
 PREVIEW_DPI, EXPORT_DPI = 150, 300
 # What the editor offers: dots per inch, and what to call each.
@@ -34,13 +34,17 @@ def check_resolution(dpi, choices: dict, page: dict, vector: bool = False) -> in
 def render(given: dict, out: Path, dpi: int, cat: catalog.Catalog | None = None) -> dict:
     """Draws the recipe to `out` (.png or .pdf). Returns {"recipe": normalized, "meta": ..., "notes": [...]}.
 
+    A layer whose data set the teacher has not added is left out of the drawing, and named in the meta's
+    "missingPacks"; the recipe given back keeps it, so it is drawn again once the data set is added.
     Raises RecipeError for a recipe that cannot be drawn and EngineError when the engine fails.
     """
     cat = cat or catalog.load()
     normalized = recipes.normalize(given, cat, catalog.load_world().codes if catalog.WORLD_FILE.exists() else [])
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
-    job = translate.build(normalized, cat, out, dpi)
+    drawn, missing = packs.drawable(normalized, catalog.PACKS_FOLDER)
+    job = translate.build(drawn, cat, out, dpi)
+    job.meta["missingPacks"] = missing
     engine.stage(STAGE_DRAWING)
     notes = engine.run(job.data, job.commands)
     if not out.exists():
