@@ -24,6 +24,8 @@ from geomaps import paths                                      # noqa: E402
 SHELL_SOURCES = sorted((REPO / "shell" / "mac").glob("*.swift"))
 MARK = "page-test: "
 FIRST_LAUNCH = "// page-test: first launch"        # a test file that begins so starts with the terms not agreed to
+NO_PACKS = "// page-test: no data packs"           # a test file with this line starts with no data sets added, and a cache of its own
+WORKSPACE = REPO.parent
 FILE_PATIENCE_SECONDS = 480
 
 
@@ -38,8 +40,14 @@ def shell(folder: Path) -> Path:
 def run_file(program: Path, file: Path, folder: Path) -> list:
     """The results of one test file: [{"name", "ok", "why"?}]. A file that could not be run is one failed result."""
     script = folder / f"{file.stem}.js"
-    script.write_text((HERE / "helpers.js").read_text(encoding="utf-8") + "\n" + file.read_text(encoding="utf-8")
-                      + "\nreturn await runTests();\n", encoding="utf-8")
+    # Where the agencies' downloads are, for a test that adds data as a teacher would.
+    places = json.dumps({"raw": str(WORKSPACE / "data" / "raw"), "repo": str(REPO)})
+    script.write_text(f"const PAGE_TEST_DATA = {places};\n" + (HERE / "helpers.js").read_text(encoding="utf-8") + "\n"
+                      + file.read_text(encoding="utf-8") + "\nreturn await runTests();\n", encoding="utf-8")
+    text = file.read_text(encoding="utf-8")
+    env = {**os.environ, paths.STATE_VARIABLE: str(folder / f"{file.stem}-state")}
+    if NO_PACKS in text:
+        env |= {paths.PACKS_VARIABLE: str(folder / f"{file.stem}-packs"), paths.CACHE_VARIABLE: str(folder / f"{file.stem}-cache")}
     # Each file has its own folder for what the user has said once and for all, as on a computer of its own.
     state = folder / f"{file.stem}-state"
     if not file.read_text(encoding="utf-8").startswith(FIRST_LAUNCH):
@@ -47,8 +55,7 @@ def run_file(program: Path, file: Path, folder: Path) -> list:
         terms.accept(state, version, text, "page-test")
     try:
         done = subprocess.run([str(program), "--server", str(REPO / "editor" / "server.py"), "--page-test", str(script)],
-                              capture_output=True, text=True, timeout=FILE_PATIENCE_SECONDS,
-                              env={**os.environ, paths.STATE_VARIABLE: str(state)})
+                              capture_output=True, text=True, timeout=FILE_PATIENCE_SECONDS, env=env)
     except subprocess.TimeoutExpired:
         return [{"name": "(the whole file)", "ok": False, "why": f"not finished after {FILE_PATIENCE_SECONDS} seconds"}]
     said = next((line[len(MARK):] for line in done.stdout.splitlines() if line.startswith(MARK)), None)

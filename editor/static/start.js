@@ -1,6 +1,6 @@
 // Setting a map up from scratch (the last card of the gallery): a few coarse choices, then one button to
 // draw. Nothing is drawn until then, so the first picture already looks like what the user had in mind.
-import { el, chips, check, select, field, PRESETS, baseChanges } from "./controls.js";
+import { el, chips, check, select, field, PRESETS, baseChanges, packAdded } from "./controls.js";
 
 const CONTENTS = [["density", "人口密度"], ["plain", "只要底圖"], ["none", "空白填充圖"]];
 
@@ -16,6 +16,16 @@ function step(number, title, children) {
   ]);
 }
 
+// A layer to tick, or, when its data set is not added, a switch that cannot be turned on and says why.
+function layerCheck(label, packName, pack, checked, options, onChange) {
+  const box = check(label, checked && packAdded(options, pack), onChange);
+  if (packAdded(options, pack)) return box;
+  box.querySelector("input").disabled = true;
+  box.title = `要先在「圖資管理」加裝${packName}的圖資`;
+  box.append(el("span", { class: "check-note", text: `（要先加裝${packName}圖資）` }));
+  return box;
+}
+
 function taiwanSteps(recipe, options, set) {
   const all = options.taiwanCounties.map((c) => c.name);
   const drawn = recipe.area.counties;
@@ -29,8 +39,8 @@ function taiwanSteps(recipe, options, set) {
     step("3", "圖上要有什麼", [
       field("縣市底色", select(CONTENTS, recipe.counties.fill, (v) => set({ "counties.fill": v }))),
       el("div", { class: "checks" }, [
-        check("等高線", recipe.contours.show, (v) => set({ "contours.show": v })),
-        check("河川", recipe.rivers.show, (v) => set({ "rivers.show": v })),
+        layerCheck("等高線", "地形", "elevation", recipe.contours.show, options, (v) => set({ "contours.show": v })),
+        layerCheck("河川", "河川", "rivers", recipe.rivers.show, options, (v) => set({ "rivers.show": v })),
         check("縣市名稱", recipe.counties.labels !== "none", (v) => set({ "counties.labels": v ? "name" : "none" })),
       ]),
     ]),

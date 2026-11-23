@@ -416,9 +416,13 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     // MARK: Adding data (the elevation model, the rivers: geomaps/packs.py)
 
     /// Whether a file handed over is data to add rather than a map: a zip, a .tif, or a folder.
+    /// A map's own extension wins; a package (an application, a photo library) is not a folder of data.
     static func isData(_ file: URL) -> Bool {
-        if dataExtensions.contains(file.pathExtension.lowercased()) { return true }
-        return (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && file.pathExtension.lowercased() != "app"
+        let kind = file.pathExtension.lowercased()
+        if recipeExtensions.contains(kind) { return false }
+        if dataExtensions.contains(kind) { return true }
+        let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        return values?.isDirectory == true && values?.isPackage != true
     }
 
     /// Files from the system or a drop: maps are opened, data is added.

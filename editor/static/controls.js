@@ -311,8 +311,24 @@ function countiesGroup(recipe, options, meta, set, actions) {
   return group("縣市", layer.fill === "density" ? coloured : layer.fill === "plain" ? "單一底色" : "空白填充圖", body);
 }
 
-function contoursGroup(recipe, options, meta, set) {
+// Whether a data set the teacher adds (geomaps/packs.py) is there. Options from before there were any say nothing: then it is.
+export const packAdded = (options, id) => options.packs?.find((pack) => pack.id === id)?.available ?? true;
+
+// A layer whose data set is not added: why it is not drawn, and the way to add it. A recipe that asks for it keeps asking.
+function notAdded(layer, what, packName, onAdd, turnOff) {
+  return [
+    // A map that asks for the layer may be told to stop asking; one that does not cannot ask without the data.
+    ...(layer.show ? [check(`顯示${what}`, true, (v) => { if (!v) turnOff(); })] : []),
+    el("p", { class: "group-note", text: layer.show
+      ? `這張圖要畫${what}，但還沒加裝${packName}的圖資，所以暫時不會畫出來。加裝之後就會出現。`
+      : `要畫${what}，先加裝${packName}的圖資（自己從機關網站下載，程式會說明去哪裡下載）。` }),
+    el("button", { type: "button", class: "plain-button group-action", text: "圖資管理⋯", onclick: onAdd }),
+  ];
+}
+
+function contoursGroup(recipe, options, meta, set, actions) {
   const layer = recipe.contours;
+  if (!packAdded(options, "elevation")) return group("等高線", "未加裝圖資", notAdded(layer, "等高線", "地形", () => actions.openPacks?.(["elevation"]), () => set({ "contours.show": false })));
   const intervals = [["0", "自動"], ...options.intervals.map((i) => [String(i), `${i} 公尺`])];
   const body = [check("顯示等高線", layer.show, (v) => set({ "contours.show": v }))];
   if (layer.show) {
@@ -323,8 +339,9 @@ function contoursGroup(recipe, options, meta, set) {
   return group("等高線", hint, body);
 }
 
-function riversGroup(recipe, meta, set) {
+function riversGroup(recipe, options, meta, set, actions) {
   const layer = recipe.rivers;
+  if (!packAdded(options, "rivers")) return group("河川", "未加裝圖資", notAdded(layer, "河川", "河川", () => actions.openPacks?.(["rivers"]), () => set({ "rivers.show": false })));
   const body = [check("顯示河川", layer.show, (v) => set({ "rivers.show": v }))];
   if (layer.show) {
     body.push(check("顯示支流", layer.tributaries, (v) => set({ "rivers.tributaries": v })));
@@ -600,7 +617,7 @@ export function buildControls(form, recipe, options, meta, set, actions) {
   const panels = {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
     layers: world ? [worldLayerGroup(recipe, options, set)]
-      : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set), riversGroup(recipe, meta, set)],
+      : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set, actions), riversGroup(recipe, options, meta, set, actions)],
     text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
     notes: notesPanel(recipe, meta, set, actions),
     page: [pageGroup(recipe, options, set)],

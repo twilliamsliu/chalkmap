@@ -17,6 +17,7 @@ import { saveRecipe, recipeSaved, exportAs, printMap, openRecipe, rememberPictur
 import { bindImporter } from "./import.js";
 import { bindTour, startTour } from "./tour.js";
 import { bindWelcome, askForTerms, whenAgreed } from "./welcome.js";
+import { bindPacks, openPacks, addData } from "./packs.js";
 
 const menus = [dom.exportMenu, dom.displayMenu];       // the toolbar's drop-down menus
 
@@ -85,7 +86,8 @@ function bindHost() {
     exportPng: [press(dom.exportPng), "export"], exportPdf: [press(dom.exportPdf), "export"], print: [printMap, "export"],
     refresh: [press(dom.refresh), "refresh"], zoomIn: [press($("zoom-in")), "view"], zoomOut: [press($("zoom-out")), "view"],
     zoomFit: [press($("zoom-fit")), "view"], settings: [openSettings, "settings"],
-    togglePanel: [() => prefer("panelOpen", !s.prefs.panelOpen), "panel"], focus: [() => focus(!s.focused), "focus"], tour: [startTour, "tour"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
+    togglePanel: [() => prefer("panelOpen", !s.prefs.panelOpen), "panel"], focus: [() => focus(!s.focused), "focus"], tour: [startTour, "tour"],
+    packs: [() => openPacks(), "packs"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
   window.geomapsEditor = Object.freeze({
     zoomBy: (factor) => { if (allowed().view && Number.isFinite(factor) && factor > 0) nudge({ zoom: factor }); },
     say: (text) => showStatus(String(text)),
@@ -103,6 +105,14 @@ function bindHost() {
       if (!allowed().open) return showStatus(`正在忙，沒有打開 ${name}。等這一步完成後再開一次。`);
       const open = () => openRecipe(String(name), String(text), Number.isInteger(offer) ? offer : null);
       if (mayLeave(open)) open();
+    }),
+    // Files and folders to add data from: dropped on the window or the icon, or chosen in the shell's panel.
+    // Before the terms are agreed to, they wait for it.
+    addData: (paths) => whenAgreed(() => {
+      if (!Array.isArray(paths)) return;
+      const given = paths.filter((path) => typeof path === "string");
+      if (allowed().packs) addData(given);
+      else showStatus("正在忙，沒有加裝圖資。等這一步完成後再拖一次。");
     }),
     // The shell's answer to "unsaved": the changes are saved or given up, so do what was waiting; or it was cancelled.
     proceed: () => { const action = s.afterLeaving; s.afterLeaving = null; if (action) action(); },
@@ -141,6 +151,7 @@ async function start() {
   bindImporter();
   bindTour();
   bindWelcome();
+  bindPacks();
   bindControls();
   browse();
   showScale();

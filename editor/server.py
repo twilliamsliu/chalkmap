@@ -333,7 +333,7 @@ class Handler(BaseHTTPRequestHandler):
             watch = JOBS.open(payload.get("job"))
             sources = source_paths(payload.get("paths"))
             if not ADDING.acquire(blocking=False):
-                return self._json(HTTPStatus.CONFLICT, {"error": "正在加裝另一份圖資，請等它完成"})
+                return self._json(HTTPStatus.CONFLICT, {"error": "正在加裝或移除圖資，請等它完成"})
             try:
                 take_turn(watch)
                 try:
@@ -367,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(pack, str) or pack not in packs.PACKS:
                 raise ValueError("no such data set")
             if not ADDING.acquire(blocking=False):
-                return self._json(HTTPStatus.CONFLICT, {"error": "正在加裝圖資，請等它完成再移除"})
+                return self._json(HTTPStatus.CONFLICT, {"error": "正在加裝或移除圖資，請等它完成"})
             try:
                 take_turn(engine.Watch())
                 try:

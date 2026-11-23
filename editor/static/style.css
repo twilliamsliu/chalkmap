@@ -293,9 +293,14 @@ select {
   font-size: var(--text-xs); color: var(--muted); background: color-mix(in oklch, var(--panel) 92%, transparent);
   border: 1px solid var(--line); border-radius: 999px;
 }
-/* Notes the map does not show, or that reach out of it: said in the desk's corner, off the sheet in a window of any width, for as long as it is so. */
-.note-alert {
+/* Notes the map does not show, or that reach out of it, and layers whose data is not added: said in the desk's corner,
+   off the sheet in a window of any width, for as long as it is so. */
+.desk-alerts {
   position: absolute; top: var(--space-3); left: var(--space-4); z-index: 2; max-width: min(24rem, calc(100% - 2 * var(--space-4)));
+  display: grid; justify-items: start; gap: var(--space-2); pointer-events: none;
+}
+.note-alert {
+  pointer-events: auto; max-width: 100%;
   display: flex; align-items: center; gap: 0.6em; cursor: pointer; padding: 0.4em 0.5em 0.4em 1em; font-size: var(--text-sm); text-align: left;
   color: var(--text); background: var(--panel); border: 1px solid var(--warn); border-radius: 999px; box-shadow: 0 6px 18px -8px oklch(20% 0.01 250 / 0.45);
 }
@@ -304,6 +309,54 @@ select {
 .note-alert span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-alert span:last-child { flex: none; padding: 0.15em 0.8em; font-size: var(--text-xs); font-weight: 600; color: var(--on-accent); background: var(--warn); border-radius: 999px; }
 .note-alert:hover { background: var(--hover); }
+.pack-alert { border-color: var(--accent-line); }
+.pack-alert::before { background: var(--accent); }
+.pack-alert span:last-child { background: var(--accent-deep); }
+
+/* The data sets to add (packs.js). Where to download each is text a teacher may want to copy. */
+.packs { width: 36rem; }
+.packs-lead b { color: var(--text); font-weight: 600; }
+.packs-list { display: grid; gap: var(--space-3); }
+.pack { display: grid; gap: var(--space-2); padding: 0.8rem 0.95rem; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.pack[data-state="ok"] { border-color: var(--accent-line); }
+.pack[data-state="broken"] { border-color: var(--warn); }
+.pack-head { display: flex; align-items: baseline; gap: var(--space-2); }
+.pack-name { margin: 0; font-size: 1rem; font-weight: 650; }
+.pack-use { font-size: var(--text-xs); color: var(--muted); }
+.pack-badge { margin-left: auto; padding: 0.1em 0.7em; font-size: var(--text-xs); font-weight: 600; border-radius: 999px; color: var(--soft-text); background: var(--sunken); }
+.pack[data-state="ok"] .pack-badge { color: var(--on-accent); background: var(--accent); }
+.pack[data-state="partial"] .pack-badge { color: var(--accent-text); background: var(--accent-soft); }
+.pack[data-state="broken"] .pack-badge { color: var(--on-accent); background: var(--warn); }
+.pack-remove { font-size: var(--text-xs); }
+.pack-remove[data-armed] { color: var(--warn); font-weight: 600; }
+.pack-parts { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.pack-part { display: grid; gap: 0.15rem; }
+.pack-part + .pack-part { padding-top: var(--space-2); border-top: 1px dashed var(--line); }
+.pack-part-head { display: flex; gap: var(--space-2); align-items: baseline; font-size: var(--text-sm); }
+.pack-part-name { font-weight: 600; }
+.pack-part-state { color: var(--muted); }
+.pack-part[data-state="ok"] .pack-part-state { color: var(--accent-text); }
+.pack-part[data-state="broken"] .pack-part-state { color: var(--warn); }
+.pack-where { margin: 0; font-size: var(--text-xs); line-height: 1.55; color: var(--soft-text); cursor: text; -webkit-user-select: text; user-select: text; }
+.pack-where b { font-weight: 600; color: var(--text); }
+.packs-result { display: grid; gap: 0.3rem; }
+.packs-result:empty { display: none; }
+.packs-line { margin: 0; font-size: var(--text-sm); }
+.packs-line[data-kind="good"] { color: var(--accent-text); font-weight: 600; }
+.packs-line[data-kind="bad"] { color: var(--warn); }
+.packs-line[data-kind="info"] { color: var(--soft-text); }
+.packs-question { display: grid; gap: var(--space-2); padding: 0.7rem 0.85rem; font-size: var(--text-sm); background: var(--accent-soft); border-radius: var(--radius-small); }
+.packs-question p { margin: 0; }
+.packs-question-buttons { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.group-note { margin: 0; font-size: var(--text-xs); line-height: 1.55; color: var(--soft-text); }
+.group-action { justify-self: start; }
+.check-note { font-size: var(--text-xs); color: var(--muted); }
+/* A template whose data is not added: a plain sheet with what it needs, instead of a picture of the agencies' data. */
+.template-locked { position: relative; gap: var(--space-2); align-content: center; }
+.template-sheet { width: 6.6rem; height: 9.3rem; background: linear-gradient(160deg, transparent 58%, var(--line) 58% 61%, transparent 61%),
+  linear-gradient(20deg, transparent 64%, var(--line) 64% 66.5%, transparent 66.5%), var(--paper); box-shadow: 0 1px 4px oklch(20% 0.01 250 / 0.18); opacity: 0.75; }
+.template-locked[data-wide] .template-sheet { width: 11rem; height: 7.8rem; }
+.template-needs { position: absolute; bottom: 0.7rem; padding: 0.2em 0.8em; font-size: var(--text-xs); font-weight: 600; color: var(--accent-text); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: 999px; }
 .message {
   position: absolute; inset: auto var(--space-6) var(--space-6); margin: 0; padding: var(--space-3) var(--space-4);
   font-size: var(--text-sm); color: var(--on-accent); background: var(--warn); border-radius: var(--radius);

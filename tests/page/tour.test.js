@@ -58,9 +58,9 @@ test("the tour goes round the first screen, opens the sample, and round the map,
     if (at === "done") break;
     seen.push(await next(at, at === "paper" ? 90000 : undefined));
   }
-  equal(seen, ["templates", "paper", "sheet", "title", "panel", "notes", "display", "export", "sources", "done"], "the steps");
+  equal(seen, ["templates", "packs", "paper", "sheet", "title", "panel", "notes", "display", "export", "sources", "done"], "the steps");
   equal($("tour").dataset.skipped, "", "no step was passed over");
-  check($("tour-count").textContent === "10／10" && $("tour-next").textContent === "完成", "the count and the last button");
+  check($("tour-count").textContent === "11／11" && $("tour-next").textContent === "完成", "the count and the last button");
   check(!onGallery() && s_started(), "the sample map is open");
   $("tour-next").click();
   await until(() => !tourUp(), "the tour to end");

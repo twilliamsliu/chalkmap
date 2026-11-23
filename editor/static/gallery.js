@@ -5,6 +5,15 @@ import { el } from "./controls.js";
 const TURNS = [["portrait", "直式"], ["landscape", "橫式"]];
 const RETRY_MS = 8000;
 
+// A template whose data sets are not added has no picture (none of the agencies' data comes with the
+// program): its card says what to add instead, and its picture is drawn once they are.
+function lockedPicture(template, missing) {
+  const wide = template.recipe.page.width > template.recipe.page.height;
+  return el("span", { class: "template-picture template-locked", "data-wide": wide }, [
+    el("span", { class: "template-sheet", "aria-hidden": "true" }),
+    el("span", { class: "template-needs", text: `需要加裝${missing}圖資` })]);
+}
+
 function picture(template) {
   const image = el("img", { src: `/api/thumbnail/${encodeURIComponent(template.id)}`, alt: "", loading: "lazy", draggable: "false" });
   // The first launch draws each picture as it is asked for: until then the card shows a blank sheet.
@@ -34,18 +43,28 @@ export function segments(holder, choices, value, onPick) {
   for (const button of holder.children) button.setAttribute("aria-pressed", String(button.dataset.choice === value));
 }
 
-// Fills the wall. `state` is {chosen, recipe}; `actions` is {choose(id), start(id), custom(), set(changes)}.
-// The cards are built once, so their pictures are not fetched again each time a choice changes.
-export function buildGallery(dom, state, options, actions) {
+// Fills the wall. `state` is {chosen, recipe}; `actions` is {choose(id), start(id), custom(), set(changes)};
+// `missing(template)` is the names of the data sets it needs that are not added, or "".
+// The cards are built once, so their pictures are not fetched again each time a choice changes; a card
+// whose data sets were added or removed since gets its picture or its note anew.
+export function buildGallery(dom, state, options, actions, missing = () => "") {
   if (!dom.grid.childElementCount) {
     dom.grid.replaceChildren(
-      ...options.templates.map((t) => card(t.id, t.name, t.note, picture(t), actions)),
+      ...options.templates.map((t) => card(t.id, t.name, t.note, missing(t) ? lockedPicture(t, missing(t)) : picture(t), actions)),
       el("button", { type: "button", class: "template", onclick: actions.custom },
         [el("span", { class: "template-picture" }, [el("span", { class: "template-plus", text: "＋", "aria-hidden": "true" })]),
           el("span", { class: "template-name", text: "從頭自己設定" }), el("span", { class: "template-note", text: "一步一步選範圍與內容" })]));
   }
   for (const button of dom.grid.querySelectorAll("[data-template]")) {
     button.setAttribute("aria-pressed", String(button.dataset.template === state.chosen));
+    const template = options.templates.find((t) => t.id === button.dataset.template);
+    const needs = template ? missing(template) : "";
+    if (button.dataset.locked !== String(Boolean(needs))) {
+      if (button.dataset.locked !== undefined) button.firstElementChild.replaceWith(needs ? lockedPicture(template, needs) : picture(template));
+      button.dataset.locked = String(Boolean(needs));
+    } else if (needs) {
+      button.querySelector(".template-needs").textContent = `需要加裝${needs}圖資`;
+    }
   }
   const page = state.recipe.page;
   segments(dom.paperSize, Object.keys(options.pages).map((key) => [key, key.toUpperCase()]), page.size, (v) => actions.set({ "page.size": v }));

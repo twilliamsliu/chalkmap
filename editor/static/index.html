@@ -20,6 +20,8 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>選擇範本</button>
       <button type="button" id="open-from-gallery" class="side-item">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14V13H2z"/></svg>打開地圖檔⋯</button>
+      <button type="button" id="open-packs-gallery" class="side-item">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 12.5 5.6 6l2.6 4 1.7-2.4 4.3 4.9z"/><path d="M2 14.2h12"/></svg>圖資管理</button>
       <div id="recent" class="side-recent" hidden>
         <h2 class="side-heading">最近的地圖</h2>
         <div id="recent-list" class="side-list"></div>
@@ -97,7 +99,10 @@
         <div id="spots" class="spots"></div>
       </div>
       <p id="hint" class="hint">拖曳平移．滾輪或兩指縮放．點圖上的標題、圖例可直接改</p>
-      <button type="button" id="note-alert" class="note-alert" hidden></button>
+      <div class="desk-alerts">
+        <button type="button" id="note-alert" class="note-alert" hidden></button>
+        <button type="button" id="pack-alert" class="note-alert pack-alert" hidden></button>
+      </div>
       <p id="message" class="message" role="alert" hidden></p>
       <span id="pointer" class="pointer" aria-hidden="true" hidden></span>
       <form id="focus-bar" class="focus-bar" aria-label="專注模式的游標" hidden>
@@ -180,6 +185,19 @@
     <div class="importer-foot">
       <button type="button" id="import-cancel" class="plain-button">取消</button>
       <button type="button" id="import-apply" class="primary" disabled>套用到地圖</button>
+    </div>
+  </dialog>
+
+  <!-- The data sets a teacher downloads and adds: the elevation model and the rivers (geomaps/packs.py). -->
+  <dialog id="packs" class="settings packs" aria-labelledby="packs-title">
+    <h2 id="packs-title" class="settings-title">圖資管理</h2>
+    <p class="settings-note packs-lead">地形和河川的圖資不隨程式附上，要自己從機關的網站下載；程式不會連上網路。
+      到「政府資料開放平臺」（data.gov.tw）用下面的資料集名稱或編號搜尋，下載後把檔案<b>拖進這個視窗</b>，或按「選擇檔案⋯」。zip 不用先解壓縮。</p>
+    <div id="packs-list" class="packs-list"></div>
+    <div id="packs-result" class="packs-result" role="status" aria-live="polite"></div>
+    <div class="settings-foot">
+      <button type="button" id="packs-choose" class="plain-button">選擇檔案⋯</button>
+      <button type="button" id="packs-done" class="primary settings-done">完成</button>
     </div>
   </dialog>
 

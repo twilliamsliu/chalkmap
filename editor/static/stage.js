@@ -13,6 +13,13 @@ import { set, showSettings, draw } from "./draw.js";
 import { placePage } from "./page.js";
 import { clearGesture } from "./view.js";
 import { pointer } from "./focus.js";
+import { lockedOf, missingOf, namesOf, openPacks } from "./packs.js";
+
+const START_WORDS = "開始";
+const ADD_FIRST_WORDS = "加裝圖資⋯";
+
+// The template picked, when it draws a data set that is not added: then Start says where to add it.
+const lockedChoice = () => (s.customising ? [] : lockedOf(s.options.templates.find((t) => t.id === s.chosen)));
 
 // The first screen as it stands: the wall of templates, or the step-by-step form.
 export function showStart() {
@@ -21,7 +28,18 @@ export function showStart() {
   $("show-templates").setAttribute("aria-current", String(!s.customising));
   dom.backToMap.hidden = !s.started;         // with a map held, this screen was only come to for a look
   if (s.customising) buildStart(dom.start, s.draft, s.options, set, begin);
-  else buildGallery(dom, { chosen: s.chosen, recipe: s.draft }, s.options, { choose, start: (id) => { choose(id); begin(); }, custom, set });
+  else buildGallery(dom, { chosen: s.chosen, recipe: s.draft }, s.options, { choose, start: (id) => { choose(id); begin(); }, custom, set },
+    (template) => namesOf(lockedOf(template)));
+  const locked = lockedChoice();
+  dom.startTemplate.textContent = locked.length ? ADD_FIRST_WORDS : START_WORDS;
+  // Said under the wall while a locked template is picked; cleared only if it was this that said it.
+  if (locked.length) {
+    dom.galleryStatus.textContent = `這張範本要畫${namesOf(locked)}，要先加裝${namesOf(locked)}的圖資。按「${ADD_FIRST_WORDS}」看要去哪裡下載。`;
+    dom.galleryStatus.dataset.locked = "true";
+  } else if (dom.galleryStatus.dataset.locked) {
+    dom.galleryStatus.textContent = "";
+    delete dom.galleryStatus.dataset.locked;
+  }
   buildRecent(dom.recentHolder, dom.recentList, (s.options.hosted ? s.recent : []).map(({ name, key }) => ({ name, picture: pictureOf(storage, key) })),
     (index) => tellHost("openRecent", { index, ask: ++s.asks }, true));
 }
@@ -60,6 +78,9 @@ export function showStage() {
 // Makes the recipe picked on the first screen the map. With a map already held, that one is replaced:
 // asked about first if it has unsaved changes.
 export function begin() {
+  // A map of data not added would be drawn without it: the teacher is shown where to get it instead.
+  const needed = s.browsing ? (s.customising ? missingOf(s.draft) : lockedChoice()) : [];
+  if (needed.length) return openPacks(needed);
   const replace = () => {
     if (!s.browsing) return;     // a second press of the button, or the answer to a question asked before something else happened
     resetMap();

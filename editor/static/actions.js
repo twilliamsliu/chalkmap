@@ -50,10 +50,13 @@ export function allowed() {
   // The settings dialog is in front: nothing behind it may be changed from a menu or a key.
   if (dom.settings.open) return { settings: true };
   if (document.querySelector("dialog.importer[open]")) return {};      // the figures being brought in are settled first
+  // More data may be added from the menu while the data dialog is up. Not while a file is exported or opened:
+  // that waits in the same card in front of everything, and the two would take it from each other.
+  if (dom.packs.open) return { packs: !s.adding && !s.exporting && !s.opening };
   const working = s.running || s.queued || s.exporting || s.opening;
   const steady = s.started && !s.browsing && !s.opening && !s.exporting;            // the recipe may be changed now
   return { fresh: s.started && !s.browsing && !working, open: !working, save: s.started && !working, export: !exportBlocked(),
     refresh: steady && !working, view: steady && Boolean(s.meta.view), settings: true, panel: s.started && !s.browsing && !s.focused,
-    focus: s.started && !s.browsing, tour: !working,
+    focus: s.started && !s.browsing, tour: !working, packs: !s.adding && !s.exporting && !s.opening,
     undo: steady && (typing() || s.history.past.length > 0), redo: steady && (typing() || s.history.future.length > 0) };
 }

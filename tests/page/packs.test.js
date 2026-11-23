@@ -1,0 +1,95 @@
+// page-test: no data packs
+// Adding the data sets a teacher downloads (geomaps/packs.py), on a computer that has none yet: the
+// templates that need them, the dialog that says where to get them, adding the agencies' own zips as the
+// shell hands them over, a file that is no data, removing, and a map that asks for data not added.
+const RIVERS = [`${PAGE_TEST_DATA.raw}/rivers/riverpoly.zip`, `${PAGE_TEST_DATA.raw}/rivers/rivertrib.zip`];
+const ADDING_PATIENCE_MS = 60000;
+const RIVERS_DRAWN_PATIENCE_MS = 150000;      // the whole island's rivers are cut the first time: about half a minute, after their pictures
+const card = (id) => document.querySelector(`[data-template="${id}"]`);
+const packState = (id) => $("packs").querySelector(`[data-pack="${id}"]`)?.dataset.state;
+const result = () => $("packs-result").textContent;
+
+test("templates of data not added are locked, with no picture of it", async () => {
+  await until(() => window.geomapsEditor && card("density"), "the first screen");
+  for (const id of ["rivers", "contours", "region"]) {
+    equal(card(id).dataset.locked, "true", `${id} locked`);
+    check(!card(id).querySelector("img"), `${id} has no picture`);
+  }
+  for (const id of ["density", "blank", "grey"]) equal(card(id).dataset.locked, "false", `${id} locked`);
+  check(card("region").textContent.includes("地形和河川"), `the region template names both: ${card("region").textContent}`);
+});
+
+test("a locked template's Start shows where to get its data, and starts nothing", async () => {
+  card("rivers").click();
+  equal($("start-template").textContent, "加裝圖資⋯", "the Start button");
+  check($("gallery-status").textContent.includes("河川"), "the line under the wall");
+  $("start-template").click();
+  await until(() => $("packs").open, "the data dialog");
+  check(onGallery() && $("work").hidden, "nothing was started");
+  equal([packState("elevation"), packState("rivers")], ["missing", "missing"], "both missing");
+  const text = $("packs").textContent;
+  for (const number of ["178729", "25781", "25780"]) check(text.includes(number), `data set ${number} is named`);
+  check(result().includes("河川"), `says what was come for: ${result()}`);
+  card("density").click();
+  equal($("start-template").textContent, "開始", "a template with its data starts as before");
+});
+
+test("the agency's river zips, handed over by the shell, unlock their template", async () => {
+  window.geomapsEditor.addData(RIVERS);
+  await until(() => packState("rivers") === "ok", "the rivers to be added", ADDING_PATIENCE_MS);
+  check(result().includes("已加裝河道") && result().includes("已加裝支流"), `said what was added: ${result()}`);
+  await until(() => !$("wait").open, "the waiting card to go");
+  equal(card("rivers").dataset.locked, "false", "the rivers template");
+  equal(card("region").dataset.locked, "true", "the region template still needs the elevation model");
+  check(card("rivers").querySelector("img"), "the rivers template has a picture coming");
+});
+
+test("the same zips again are not added twice", async () => {
+  window.geomapsEditor.addData(RIVERS);
+  await until(() => result().includes("已經是這一版"), "the answer", ADDING_PATIENCE_MS);
+  equal(packState("rivers"), "ok", "still added");
+});
+
+test("a file that is no data is told about, and nothing changes", async () => {
+  window.geomapsEditor.addData([`${PAGE_TEST_DATA.repo}/README.md`]);
+  await until(() => result().includes("不是能加裝的圖資"), "the problem", ADDING_PATIENCE_MS);
+  equal(packState("rivers"), "ok", "the rivers stay");
+});
+
+test("removing asks for a second press, and locks the template again", async () => {
+  const remove = $("packs").querySelector('[data-pack="rivers"] .pack-remove');
+  check(remove, "a way to remove the rivers");
+  remove.click();
+  equal(remove.textContent, "確定移除？", "the first press asks");
+  equal(packState("rivers"), "ok", "not removed yet");
+  remove.click();
+  await until(() => packState("rivers") === "missing", "the rivers to be removed");
+  equal(card("rivers").dataset.locked, "true", "the rivers template");
+  $("packs-done").click();
+  check(!$("packs").open, "the dialog closes");
+});
+
+test("a map that asks for rivers not added is drawn without them, says so, and keeps asking", async () => {
+  const options = await (await fetch("/api/options")).json();
+  const recipe = options.templates.find((t) => t.id === "rivers").recipe;
+  window.geomapsEditor.openRecipe("河川.geomap", JSON.stringify(recipe), null);
+  await until(() => status() === "已打開 河川.geomap" && !working(), "the map drawn without its rivers");
+  check(!$("pack-alert").hidden && $("pack-alert").textContent.includes("河川"), `the alert beside the sheet: ${$("pack-alert").textContent}`);
+  const riversGroup = [...document.querySelectorAll("#controls .group")].find((g) => g.textContent.includes("還沒加裝河川"));
+  check(riversGroup, "the rivers group says why");
+  check(labelled("顯示河川", riversGroup)?.checked === true, "and the layer can still be turned off there");
+  equal((await recipeNow()).rivers.show, true, "the recipe keeps its rivers");
+  $("pack-alert").click();
+  await until(() => $("packs").open, "the dialog, from the alert");
+  check(result().includes("河川"), "it says what the map needs");
+});
+
+test("adding the rivers then draws them on the map held", async () => {
+  window.geomapsEditor.addData(RIVERS);
+  await until(() => packState("rivers") === "ok", "the rivers to be added", ADDING_PATIENCE_MS);
+  $("packs-done").click();
+  await until(() => finished > awaited && status().startsWith("已更新") && !working(), "the map drawn with its rivers", RIVERS_DRAWN_PATIENCE_MS);
+  awaited = finished;
+  check($("pack-alert").hidden, "the alert is gone");
+  check(![...document.querySelectorAll("#controls .group")].some((g) => g.textContent.includes("還沒加裝河川")), "the rivers group is the usual one");
+});

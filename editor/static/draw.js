@@ -13,6 +13,7 @@ import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
 import { openImporter } from "./import.js";
 import { addNote, centreNote, shown, noteWarning, forgetWarnings, showAlert } from "./annotate.js";
+import { openPacks, showPackAlert } from "./packs.js";
 
 const RENDER_DELAY_MS = 250;
 
@@ -52,9 +53,10 @@ export function showSettings() {
     openNoteRow("text", null);
     forgetWarnings();
   }
-  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings });
+  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings, openPacks });
   buildDisplay(dom.display, s.recipe, set);
   showAlert();
+  showPackAlert();
   markRail();
 }
 

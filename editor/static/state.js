@@ -17,7 +17,8 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), noteAlert: $("note-alert"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map"),
-  welcome: $("welcome"), tour: $("tour") };
+  welcome: $("welcome"), tour: $("tour"), packs: $("packs"), packsList: $("packs-list"), packsResult: $("packs-result"),
+  packsChoose: $("packs-choose"), packAlert: $("pack-alert"), startTemplate: $("start-template") };
 
 // The browser's storage, or a stand-in that keeps nothing when storage is turned off.
 export const storage = (() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => {} }; } })();
@@ -57,6 +58,7 @@ export const s = {
   afterLeaving: null,   // in a shell: what to do once it has asked about the unsaved changes and they are saved or given up
   asks: 0,   // counts the requests made of a shell, so each is told apart from the one before
   settle: null,   // the timer that turns a finished gesture into a new view
+  adding: false,   // data sets are being added (packs.js): one at a time
 };
 
 // Whether closing this map now would lose work: it differs from what was opened, saved or first drawn.
