@@ -10,8 +10,20 @@ const RETRY_MS = 8000;
 function lockedPicture(template, missing) {
   const wide = template.recipe.page.width > template.recipe.page.height;
   return el("span", { class: "template-picture template-locked", "data-wide": wide }, [
-    el("span", { class: "template-sheet", "aria-hidden": "true" }),
+    el("span", { class: "template-sheet", "aria-hidden": "true" }, [mountains()]),
     el("span", { class: "template-needs", text: `需要加裝${missing}圖資` })]);
+}
+
+// The same mark as the side bar's 圖資管理: a range of hills.
+function mountains() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  for (const d of ["M1.8 12.5 5.6 6l2.6 4 1.7-2.4 4.3 4.9z", "M2 14.2h12"]) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    svg.append(path);
+  }
+  return svg;
 }
 
 function picture(template) {
