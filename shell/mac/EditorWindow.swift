@@ -5,13 +5,14 @@ import WebKit
 
 /// The web view, with three of a browser's habits replaced: a trackpad pinch zooms the map (the engine
 /// would magnify the whole page, or do nothing), the right-click menu offers only what makes sense in
-/// a program (no Reload, no Inspect, no Look Up), and a file dropped on it is opened as a recipe (a
-/// browser would leave the page to show the file).
+/// a program (no Reload, no Inspect, no Look Up), and a file dropped on it is opened as a recipe, or
+/// added as data when it is a zip, a .tif or a folder (a browser would leave the page to show the file).
 final class EditorView: WKWebView {
     private static let keptMenuItems: Set<String> = ["WKMenuItemIdentifierCut", "WKMenuItemIdentifierCopy", "WKMenuItemIdentifierPaste"]
     var pinched: ((Double) -> Void)?
     var dropped: (([URL]) -> Void)?
     var recipeExtensions: [String] = []
+    var isData: ((URL) -> Bool)?
 
     /// The files in a drag, or nil when it carries none (text dragged into a box is the page's own business).
     private func files(in drag: NSDraggingInfo) -> [URL]? {
@@ -19,23 +20,24 @@ final class EditorView: WKWebView {
         return found.isEmpty ? nil : found
     }
 
-    private func recipes(in files: [URL]) -> [URL] {
-        files.filter { recipeExtensions.contains($0.pathExtension.lowercased()) }
+    /// The files of a drag the window takes: recipes, and what data can come in.
+    private func taken(_ files: [URL]) -> [URL] {
+        files.filter { recipeExtensions.contains($0.pathExtension.lowercased()) || isData?($0) == true }
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard let files = files(in: sender) else { return super.draggingEntered(sender) }
-        return recipes(in: files).isEmpty ? [] : .copy
+        return taken(files).isEmpty ? [] : .copy
     }
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard let files = files(in: sender) else { return super.draggingUpdated(sender) }
-        return recipes(in: files).isEmpty ? [] : .copy
+        return taken(files).isEmpty ? [] : .copy
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard let files = files(in: sender) else { return super.performDragOperation(sender) }
-        let wanted = recipes(in: files)
+        let wanted = taken(files)
         if !wanted.isEmpty { dropped?(wanted) }
         return !wanted.isEmpty
     }
@@ -66,6 +68,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     static let frameName = "editor"
     static let recipeExtension = "geomap"
     static let recipeExtensions = [recipeExtension, "json"]
+    static let dataExtensions = ["zip", "tif", "tiff"]          // and folders: what the agencies' downloads come as (geomaps/intake.py)
     static let largestRecipeBytes = 200_000                     // the server takes a request of at most 256 KB
     static let leavingAnswerSeconds = 1.0                       // how long the page has to say whether it has changes
     static let saveStartSeconds = 3.0                           // how long a save asked for on closing has to reach its panel
@@ -102,6 +105,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     private var home: URL?                                      // the editor's address, once its server is up
     private var savings: [ObjectIdentifier: Saving] = [:]
     private var waitingToOpen: [URL] = []
+    private var waitingData: [URL] = []                         // data handed over before the page could take it
     private var documentFile: URL?                              // where the recipe on screen was opened from or saved to
     private var offers: [Int: URL] = [:]                        // files handed to the page to open, by the number given with each
     private var lastOffer = 0
@@ -131,7 +135,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         web.uiDelegate = self
         web.pinched = { [weak self] factor in self?.ask("zoomBy", factor) }
         web.recipeExtensions = Self.recipeExtensions
-        web.dropped = { [weak self] files in files.forEach { self?.open(file: $0) } }
+        web.isData = Self.isData
+        web.dropped = { [weak self] files in self?.handOver(files) }
         web.registerForDraggedTypes([.fileURL])
         recent.changed = { [weak self] in self?.tellRecent() }
         if #available(macOS 13.3, *) { web.isInspectable = inspectable }
@@ -278,6 +283,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             printSheet(news)
         case "reveal":
             if let file = lastExport { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        case "chooseData":                                      // the page's own button for adding data
+            chooseData()
         case "quit":                                            // the terms were not agreed to: the program closes
             NSApp.terminate(nil)
         case "openRecent":
@@ -298,6 +305,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             tellRecent()
             waitingToOpen.forEach(open(file:))
             waitingToOpen = []
+            if !waitingData.isEmpty { addData(waitingData) }
+            waitingData = []
         }
     }
 
@@ -401,6 +410,45 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         panel.beginSheetModal(for: window) { [weak self] response in
             if response == .OK && !table { self?.chosen = panel.urls.first }     // a table is never the map's own file
             completionHandler(response == .OK ? panel.urls : nil)
+        }
+    }
+
+    // MARK: Adding data (the elevation model, the rivers: geomaps/packs.py)
+
+    /// Whether a file handed over is data to add rather than a map: a zip, a .tif, or a folder.
+    static func isData(_ file: URL) -> Bool {
+        if dataExtensions.contains(file.pathExtension.lowercased()) { return true }
+        return (try? file.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && file.pathExtension.lowercased() != "app"
+    }
+
+    /// Files from the system or a drop: maps are opened, data is added.
+    func handOver(_ files: [URL]) {
+        files.filter { !Self.isData($0) }.forEach(open(file:))
+        let data = files.filter(Self.isData)
+        if !data.isEmpty { addData(data) }
+    }
+
+    /// Gives the page the files to add data from; it asks the server, and shows how it goes.
+    func addData(_ files: [URL]) {
+        guard state.ready else { return waitingData.append(contentsOf: files) }
+        window.makeKeyAndOrderFront(nil)
+        ask("addData", files.map(\.path))
+    }
+
+    /// The panel for choosing data to add: zips, .tifs and folders, several at once.
+    func chooseData() {
+        guard window.attachedSheet == nil else { return window.makeKeyAndOrderFront(nil) }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.zip, .tiff, .folder]
+        panel.message = Text.chooseData
+        panel.prompt = Text.addDataButton
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        panel.beginSheetModal(for: window) { [weak self] response in
+            if response == .OK { self?.addData(panel.urls) }
         }
     }
 

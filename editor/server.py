@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from geomaps import catalog, classify, contours, outlines, prepare, recipe, render, templates, translate          # noqa: E402
+from geomaps import catalog, classify, contours, outlines, packs, prepare, recipe, render, templates, translate    # noqa: E402
 from geomaps import engine                                     # noqa: E402
 from geomaps.engine import Cancelled, EngineError              # noqa: E402
 from editor import terms                                       # noqa: E402
@@ -54,6 +54,8 @@ OUTLINES = threading.Lock()                    # one request at a time prepares 
 ENGINE_POLL_SECONDS = 0.2                      # how often a drawing waiting its turn checks whether it was called off
 STAGE_WAITING, STAGE_STARTING = "等前一張圖畫完", "準備中"
 MAX_JOB_NAME = 64
+ADDING = threading.Lock()                      # one data set added at a time (geomaps.packs)
+MAX_SOURCES = 20                               # files and folders handed over at once to add data from
 log = logging.getLogger("editor")
 
 
@@ -96,6 +98,27 @@ def world_codes() -> list:
     return catalog.load_world().codes if catalog.WORLD_FILE.exists() else []
 
 
+def pack_report() -> dict:
+    """The data sets the teacher may add, and how each stands, for the page."""
+    return {"packs": packs.statuses(catalog.PACKS_FOLDER)}
+
+
+def source_paths(given) -> list:
+    """The files and folders the shell handed over to add data from: absolute paths, a few at a time."""
+    if not isinstance(given, list) or not 0 < len(given) <= MAX_SOURCES:
+        raise ValueError(f"paths must list 1 to {MAX_SOURCES} files or folders")
+    if not all(isinstance(p, str) and p.startswith("/") and "\0" not in p and len(p) < 4096 for p in given):
+        raise ValueError("paths must be absolute")
+    return [Path(p) for p in given]
+
+
+def check_packs() -> None:
+    """At start: clears what an adding cut short left, then reads every added file once, in the background,
+    so a data set damaged since it was added shows as such."""
+    packs.tidy_if_free(catalog.PACKS_FOLDER)
+    threading.Thread(target=packs.verify_all, args=[catalog.PACKS_FOLDER], daemon=True).start()
+
+
 def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
     """What the page needs to build its controls. `hosted` says an application shell shows the page."""
     return {
@@ -114,6 +137,7 @@ def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
         "customPalette": catalog.CUSTOM_PALETTE, "rampSteps": catalog.RAMP_STEPS,
         "classLimits": [classify.MIN_CLASSES, classify.MAX_CLASSES], "densityTitle": catalog.DENSITY_TITLE, "pages": catalog.PAGES,
         "intervals": contours.INTERVALS, "mainRivers": catalog.MAIN_RIVERS,
+        **pack_report(), "canAddData": hosted,
     }
 
 
@@ -169,6 +193,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, {"stage": watch.stage if watch else ""})
         if path == "/api/options":
             return self._json(HTTPStatus.OK, options(catalog.load(), getattr(self.server, "hosted", False)))
+        if path == "/api/packs":
+            return self._json(HTTPStatus.OK, pack_report())
         if path == "/api/terms":
             version, text = terms.read()
             return self._json(HTTPStatus.OK, {**terms.status(catalog.PATHS.state, version), "text": text})
@@ -193,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(HTTPStatus.OK, file.read_bytes(), CONTENT_TYPES[".png"])
         except templates.UnknownTemplate:
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        except templates.NeedsPacks:               # the card shows what to add instead of a picture
+            return self._json(HTTPStatus.NOT_FOUND, {"error": "needs data", "needsPacks": True})
         except Exception:                      # a missing picture is not worth an error on screen: the card shows without one
             log.exception("thumbnail failed: %s", template_id)
             return self._json(HTTPStatus.BAD_GATEWAY, {"error": "thumbnail failed"})
@@ -207,6 +235,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._outlines()
         if path == "/api/terms":
             return self._agree()
+        if path == "/api/packs/add":
+            return self._add_data()
+        if path == "/api/packs/remove":
+            return self._remove_data()
         if path not in ("/api/render", "/api/export"):
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         watch = None
@@ -291,6 +323,69 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("outlines failed")
             return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "找不到縣市的範圍"})
 
+    def _add_data(self) -> None:
+        """Adds the data sets in the files and folders the shell handed over (`geomaps.packs.add`). Takes as
+        long as it takes (the elevation model, about a quarter of a minute); the page asks how it is getting on
+        and may call it off, as with a drawing. Drawings wait meanwhile: they read the files being replaced."""
+        watch = None
+        try:
+            payload = self._body()
+            watch = JOBS.open(payload.get("job"))
+            sources = source_paths(payload.get("paths"))
+            if not ADDING.acquire(blocking=False):
+                return self._json(HTTPStatus.CONFLICT, {"error": "正在加裝另一份圖資，請等它完成"})
+            try:
+                take_turn(watch)
+                try:
+                    def step(what: str) -> None:
+                        watch.stage = what
+                        if watch.cancelled:
+                            raise Cancelled()
+                    outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True)
+                    prepare.forget(outcome.changed)
+                finally:
+                    ENGINE.release()
+            finally:
+                ADDING.release()
+            log.info("added data: %s", json.dumps(outcome.as_json(), ensure_ascii=False))
+            return self._json(HTTPStatus.OK, {**outcome.as_json(), **pack_report()})
+        except Cancelled:
+            return self._json(HTTPStatus.CONFLICT, {"error": "已取消，圖資維持原狀", "cancelled": True, **pack_report()})
+        except (ValueError, json.JSONDecodeError) as error:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
+        except Exception:
+            log.exception("adding data failed")
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "加裝時發生未預期的錯誤，詳情在伺服器的記錄裡", **pack_report()})
+        finally:
+            if watch:
+                JOBS.close(watch)
+
+    def _remove_data(self) -> None:
+        """Removes an added data set, and what was prepared from it."""
+        try:
+            pack = self._body().get("pack")
+            if not isinstance(pack, str) or pack not in packs.PACKS:
+                raise ValueError("no such data set")
+            if not ADDING.acquire(blocking=False):
+                return self._json(HTTPStatus.CONFLICT, {"error": "正在加裝圖資，請等它完成再移除"})
+            try:
+                take_turn(engine.Watch())
+                try:
+                    prepare.forget(packs.remove(catalog.PACKS_FOLDER, pack))
+                finally:
+                    ENGINE.release()
+            finally:
+                ADDING.release()
+            log.info("removed data: %s", pack)
+            return self._json(HTTPStatus.OK, pack_report())
+        except packs.Busy as error:
+            return self._json(HTTPStatus.CONFLICT, {"error": str(error), **pack_report()})
+        except (ValueError, json.JSONDecodeError) as error:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
+        except OSError as error:
+            log.exception("removing data failed")
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"無法移除：{error.strerror or error}", **pack_report()})
+
     def _cancel(self) -> None:
         """Calls a drawing off, by the name the page gave it. One already answered is not an error."""
         try:
@@ -361,6 +456,7 @@ def serve_hosted(port: int | None) -> None:
     server = hosted_server(port)
     server.hosted = True
     catalog.load()
+    check_packs()
     log.info("editor %s hosted at http://%s:%d/", VERSION, HOST, server.server_address[1])
     threading.Thread(target=stop_when_host_leaves, args=[server, sys.stdin.buffer], daemon=True).start()
     announce(server.server_address[1], sys.stdout)
@@ -404,6 +500,7 @@ def main() -> None:
         log.info("already running at %s", address)
         return
     catalog.load()
+    check_packs()
     log.info("editor %s at %s", VERSION, address)
     try:
         server.serve_forever()

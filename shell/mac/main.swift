@@ -71,17 +71,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             editor.say(Text.preparingWindow)
             let checking = launch.snapshot != nil && launch.pageTest == nil
             editor.load(port: port, fragment: checking && launch.recipe == nil && !launch.startCard ? "taiwan" : nil)
-            (filesToOpen + [launch.recipe].compactMap { $0 }).forEach(editor.open(file:))
+            editor.handOver(filesToOpen + [launch.recipe].compactMap { $0 })
             filesToOpen = []
             if let script = launch.pageTest { pageTest(editor, script, picture: launch.snapshot) }
             else if let file = launch.snapshot { check(editor, into: file, startCard: launch.startCard) }
         }
     }
 
-    // MARK: Files from the system (a recipe double-clicked in the Finder, or dropped on the icon)
+    // MARK: Files from the system (a recipe double-clicked in the Finder, or a recipe or data dropped on the icon)
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        if let editor, editor.loading { urls.forEach(editor.open(file:)) } else { filesToOpen += urls }
+        if let editor, editor.loading { editor.handOver(urls) } else { filesToOpen += urls }
+    }
+
+    @objc func addData(_ sender: Any?) {
+        editor?.chooseData()
     }
 
     // MARK: Menu commands for the page
@@ -97,6 +101,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(showHelp(_:)): return launch.map { FileManager.default.fileExists(atPath: $0.help.path) } ?? false
         case #selector(showTerms(_:)): return launch.map { FileManager.default.fileExists(atPath: $0.terms.path) } ?? false
         case #selector(showNotices(_:)), #selector(revealLicences(_:)): return notices != nil
+        case #selector(addData(_:)):
+            guard let editor, editor.window.attachedSheet == nil else { return false }
+            return editor.allows(.packs)
         default: break
         }
         let command = item.action == RecentMenu.open ? EditorCommand.open : AppMenu.command(of: item)

@@ -31,6 +31,7 @@ MINIMUM_MACOS = "13.0"
 SWIFT_TARGET = f"arm64-apple-macos{MINIMUM_MACOS}"
 LANGUAGE = "zh-Hant"
 RECIPE_EXTENSION, RECIPE_TYPE, RECIPE_KIND = "geomap", f"{BUNDLE_ID}.recipe", "地理出圖地圖檔"
+DATA_KIND = "圖資（加裝用）"
 SHELL = REPO / "shell/mac"
 ENGINE = WORKSPACE / "tools/rustgis-cli-0.6.0-macos-aarch64"
 FONTS = WORKSPACE / "fonts/src"
@@ -228,7 +229,11 @@ def info_plist(version: str) -> dict:
             "UTTypeTagSpecification": {"public.filename-extension": [RECIPE_EXTENSION]}}],
         "CFBundleDocumentTypes": [{
             "CFBundleTypeName": RECIPE_KIND, "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner",
-            "LSItemContentTypes": [RECIPE_TYPE]}],
+            "LSItemContentTypes": [RECIPE_TYPE]}, {
+            # The agencies' downloads, to add as data (geomaps/packs.py): taken when dropped on the icon,
+            # never offered to open such files by default ("None").
+            "CFBundleTypeName": DATA_KIND, "CFBundleTypeRole": "Viewer", "LSHandlerRank": "None",
+            "LSItemContentTypes": ["public.zip-archive", "public.tiff", "public.folder"]}],
     }
 
 

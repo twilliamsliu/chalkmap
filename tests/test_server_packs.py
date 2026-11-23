@@ -1,0 +1,103 @@
+"""The server's part in adding data sets: asked as the page asks, with a packs folder of the test's own."""
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from editor import server
+from geomaps import paths
+from tests import pack_files as pf
+
+SERVER = Path(server.__file__)
+
+
+class PacksServerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.here = Path(tempfile.mkdtemp(prefix="geomaps-server-packs-"))
+        cls.packs = cls.here / "packs"
+        (cls.packs / ".staging-elevation-left").mkdir(parents=True)        # what a run cut short left behind
+        cls.process = subprocess.Popen([sys.executable, str(SERVER), "--hosted"], stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       env={**os.environ, paths.STATE_VARIABLE: str(cls.here / "state"),
+                                            paths.PACKS_VARIABLE: str(cls.packs), paths.CACHE_VARIABLE: str(cls.here / "cache")})
+        cls.port = int(cls.process.stdout.readline().decode().strip().rsplit(" ", 1)[1])
+        cls.channels = pf.shapefile(cls.here / "src" / "riverpoly", "riverpoly", "channels")
+        cls.tributaries = pf.shapefile(cls.here / "src" / "riverlin", "riverlin", "tributaries")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.process.kill()
+        cls.process.wait()
+        for stream in (cls.process.stdin, cls.process.stdout):
+            stream.close()
+        shutil.rmtree(cls.here, ignore_errors=True)
+
+    def ask(self, method: str, path: str, payload: dict | None = None, origin: str | None = None) -> tuple:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        self.addCleanup(connection.close)
+        headers = {"Host": f"127.0.0.1:{self.port}", "Origin": origin or f"http://127.0.0.1:{self.port}",
+                   "Content-Type": "application/json"}
+        body = json.dumps(payload).encode() if payload is not None else None
+        connection.request(method, path, body=body, headers=headers)
+        response = connection.getresponse()
+        return response.status, json.loads(response.read() or b"{}")
+
+    def available(self, report: dict) -> dict:
+        return {p["id"]: p["available"] for p in report["packs"]}
+
+    def add(self, *sources, accept=False) -> tuple:
+        return self.ask("POST", "/api/packs/add", {"job": "add-test", "paths": [str(s) for s in sources], "accept": accept})
+
+    def test_1_nothing_is_added_at_first_and_leftovers_are_cleared(self) -> None:
+        status, report = self.ask("GET", "/api/packs")
+        self.assertEqual((status, self.available(report)), (200, {"elevation": False, "rivers": False}))
+        self.assertEqual([p.name for p in self.packs.iterdir() if p.name != ".lock"], [])
+        status, options = self.ask("GET", "/api/options")
+        self.assertTrue(options["canAddData"])
+        self.assertEqual(self.available(options), {"elevation": False, "rivers": False})
+        self.assertEqual({t["id"]: t["needs"] for t in options["templates"]}["region"], ["elevation", "rivers"])
+
+    def test_2_a_template_without_its_data_has_no_picture(self) -> None:
+        status, answer = self.ask("GET", "/api/thumbnail/rivers")
+        self.assertEqual((status, answer.get("needsPacks")), (404, True))
+
+    def test_3_an_unknown_edition_is_asked_about_then_added(self) -> None:
+        status, answer = self.add(self.channels, self.tributaries)
+        self.assertEqual((status, len(answer["unverified"]), answer["added"]), (200, 2, []))
+        status, answer = self.add(self.channels, self.tributaries, accept=True)
+        self.assertEqual((status, [a["part"] for a in answer["added"]]), (200, ["river-channels", "river-tributaries"]))
+        self.assertEqual(self.available(answer), {"elevation": False, "rivers": True})
+
+    def test_4_a_problem_is_told_with_the_report(self) -> None:
+        notes = self.here / "notes.txt"
+        notes.write_text("x")
+        status, answer = self.add(notes)
+        self.assertEqual((status, answer["problems"][0]["source"]), (200, "notes.txt"))
+        self.assertIn("packs", answer)
+
+    def test_5_removing_takes_the_rivers_away(self) -> None:
+        status, report = self.ask("POST", "/api/packs/remove", {"pack": "rivers"})
+        self.assertEqual((status, self.available(report)["rivers"]), (200, False))
+        self.assertEqual(self.ask("POST", "/api/packs/remove", {"pack": "maps"})[0], 400)
+
+    def test_only_absolute_paths_in_a_list_are_taken(self) -> None:
+        for paths_given in ("/tmp/x.zip", [], ["relative.zip"], [1], ["/a"] * (server.MAX_SOURCES + 1)):
+            with self.subTest(paths_given):
+                status, _ = self.ask("POST", "/api/packs/add", {"job": "x", "paths": paths_given})
+                self.assertEqual(status, 400)
+
+    def test_a_page_from_elsewhere_cannot_add_or_remove(self) -> None:
+        self.assertEqual(self.ask("POST", "/api/packs/add", {"paths": [str(self.channels)]}, origin="http://evil.example")[0], 403)
+        self.assertEqual(self.ask("POST", "/api/packs/remove", {"pack": "rivers"}, origin="http://evil.example")[0], 403)
+
+
+if __name__ == "__main__":
+    unittest.main()
