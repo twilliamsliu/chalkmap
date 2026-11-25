@@ -13,7 +13,7 @@ import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
 import { openImporter } from "./import.js";
 import { addNote, centreNote, shown, noteWarning, forgetWarnings, showAlert } from "./annotate.js";
-import { openPacks, showPackAlert } from "./packs.js";
+import { checkDrawn, openPacks, showPackAlert } from "./packs.js";
 
 const RENDER_DELAY_MS = 250;
 
@@ -140,6 +140,7 @@ export async function draw() {
     if (current) clearGesture();
     placePage();
     if (!typing()) showSettings();
+    checkDrawn(result.meta);
     showMessage("");
     const seconds = ((performance.now() - began) / 1000).toFixed(1);
     showScale();

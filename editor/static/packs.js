@@ -132,17 +132,31 @@ function take(packs) {
   s.options = { ...s.options, packs };
   if (dom.packs.open) fillDialog();
   if (s.browsing) showStart();
-  if (s.started && !typing()) showSettings();
-  showPackAlert();
+  if (s.started && !typing()) showSettings();     // which shows the alert too
+  else showPackAlert();
   if (s.started && missingOf(s.recipe).join() !== before) schedule(0);
   syncActions();
 }
 
+// Asks the server for the list once; a second ask while the first is on its way waits for that answer instead.
+let refreshing = false;
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  let packs = null;
   try {
     const response = await fetch("/api/packs");
-    if (response.ok) take((await response.json()).packs);
-  } catch { /* the server is gone: what the page says already stands */ }
+    if (response.ok) packs = (await response.json()).packs;
+  } catch { /* the server is gone: what the page says already stands */ } finally {
+    refreshing = false;
+  }
+  if (packs) take(packs);
+}
+
+// A drawing has come back. When the server left out a layer the page thought could be drawn, the page's list
+// is out of date (a data set damaged since): it is asked for again, once for this drawing.
+export function checkDrawn(meta) {
+  if ((meta?.missingPacks ?? []).some(available)) refresh();
 }
 
 /** Adds the data sets in these files and folders (handed over by the shell), showing how it goes.
@@ -205,9 +219,8 @@ async function removePack(id) {
 }
 
 // Beside the sheet, for as long as it is so: the map has a layer whose data set is not added.
+// Only shows: asking the server again is checkDrawn's, so that showing never leads to showing again.
 export function showPackAlert() {
-  // The server left out a layer the page thought could be drawn: the page's list is out of date (a data set damaged since).
-  if ((s.meta?.missingPacks ?? []).some(available)) refresh();
   const missing = s.started && !s.browsing ? missingOf(s.recipe) : [];
   dom.packAlert.hidden = !missing.length;
   if (!missing.length) return;

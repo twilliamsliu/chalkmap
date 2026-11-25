@@ -84,10 +84,25 @@ test("a map that asks for rivers not added is drawn without them, says so, and k
   check(result().includes("河川"), "it says what the map needs");
 });
 
-test("adding the rivers then draws them on the map held", async () => {
+// The drawing on screen still says the rivers were missing when they are added: the page must not keep asking
+// the server for the list until a new drawing says otherwise (it did, twice more for each answer, for ever when redrawing failed).
+test("adding the rivers while redrawing fails asks for the list of data sets at most once", async () => {
+  const asked = () => requests.filter((r) => r.path === "/api/packs").length;
+  rules = [{ path: "/api/render", respond: () => answer(500, { error: "測試：這一次出圖失敗" }) }];
+  const before = asked();
   window.geomapsEditor.addData(RIVERS);
   await until(() => packState("rivers") === "ok", "the rivers to be added", ADDING_PATIENCE_MS);
+  await until(() => status() === "沒有出圖" && !working(), "the redrawing to fail");
+  await sleep(1500);
+  rules = [];
+  check(asked() - before <= 1, `asked for the list ${asked() - before} times`);
+  check($("pack-alert").hidden, "the alert is gone: the page knows the rivers are added");
+});
+
+test("adding the rivers then draws them on the map held", async () => {
   $("packs-done").click();
+  await until(() => !$("refresh").disabled, "Update Preview to be pressable once the dialog is closed");
+  $("refresh").click();
   await until(() => finished > awaited && status().startsWith("已更新") && !working(), "the map drawn with its rivers", RIVERS_DRAWN_PATIENCE_MS);
   awaited = finished;
   check($("pack-alert").hidden, "the alert is gone");
