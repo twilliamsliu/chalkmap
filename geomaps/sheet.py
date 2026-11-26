@@ -279,7 +279,8 @@ class Sheet:
             return None
         lines = legend_lines(rows, frame.w - 2 * LEGEND_INSET - 2 * LEGEND_PAD - keep_right) if layout == "horizontal" else [[row] for row in rows]
         widest = max(sum(legend_item_width(row) for row in line) + LEGEND_ITEM_GAP * (len(line) - 1) for line in lines)
-        inner = max(widest, text_width(title, LEGEND_TITLE_SIZE)) if layout == "horizontal" else LEGEND_W - 2 * LEGEND_PAD
+        # One under another the box keeps its usual width unless the title or a label needs more.
+        inner = max(widest, text_width(title, LEGEND_TITLE_SIZE), 0 if layout == "horizontal" else LEGEND_W - 2 * LEGEND_PAD)
         width = inner + 2 * LEGEND_PAD
         height = LEGEND_PAD * 2 + LEGEND_ROW * (len(lines) + (1 if title else 0))
         x = frame.x + frame.w - LEGEND_INSET - keep_right - width if position.endswith("right") else frame.x + LEGEND_INSET

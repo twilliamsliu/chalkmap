@@ -164,6 +164,17 @@ class SheetTest(unittest.TestCase):
             self.assertGreaterEqual(box.y, frame.y)
             self.assertLessEqual(box.y + box.h, frame.y + frame.h)
 
+    def test_one_under_another_a_long_title_or_label_widens_the_box(self):
+        frame = sheet.Rect(10, 10, 190, 200)
+        plain = sheet.Sheet("Noto Sans TC", 210, 297).legend(frame, "圖例", [("swatch", "#ff0000", "甲")], "#000000")
+        self.assertAlmostEqual(plain.w, sheet.LEGEND_W)                     # as wide as it always was
+        title = "臺灣各縣市人口密度（每平方公里人數）"
+        for heading, rows in ((title, [("swatch", "#ff0000", "甲")]), ("", [("swatch", "#ff0000", "人口密度第一級：每平方公里五千人以上")])):
+            with self.subTest(heading=heading):
+                box = sheet.Sheet("Noto Sans TC", 210, 297).legend(frame, heading, rows, "#000000")
+                needed = max(sheet.text_width(heading, sheet.LEGEND_TITLE_SIZE), sheet.legend_item_width(rows[0]))
+                self.assertGreaterEqual(box.w, needed + 2 * sheet.LEGEND_PAD)
+
     def test_an_entry_too_wide_for_the_frame_still_gets_a_line(self):
         rows = [("swatch", "#ff0000", "很" * 80), ("swatch", "#00ff00", "乙")]
         self.assertEqual(sheet.legend_lines(rows, 50), [[rows[0]], [rows[1]]])
