@@ -11,7 +11,7 @@ import os
 import threading
 from pathlib import Path
 
-from . import catalog, contours, graticule, labels, outlines
+from . import catalog, contours, graticule, labels, outlines, paths
 from .engine import cmd, gp, run, stage
 
 CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
@@ -33,7 +33,8 @@ def _stamp(source: Path) -> list:
 
 
 # The prepared files made from each added data set (`geomaps.packs`), by the first part of their names.
-KINDS_OF_PART = {"elevation": ("contours", "raw_contours"), "river-channels": ("channels",), "river-tributaries": ("tributaries",)}
+KINDS_OF_PART = {paths.ELEVATION_AT[0]: ("contours", "raw_contours"), paths.CHANNELS_AT[0]: ("channels",),
+                 paths.TRIBUTARIES_AT[0]: ("tributaries",)}
 
 
 def forget(parts: list) -> int:

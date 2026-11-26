@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import elevation, intake
+from . import elevation, intake, paths
 from .intake import IntakeError
 
 FORMAT = 1                                     # of the manifest; another number is not read
@@ -82,15 +82,22 @@ class Pack:
     default_edition: str                       # printed when nothing is added (a test, or a map not drawn)
 
 
+def _files(at: tuple, extensions: tuple) -> tuple:
+    """A part's files: the one the program reads (geomaps.paths says which), and those beside it."""
+    stem = Path(at[1]).stem
+    return tuple(f"{stem}.{ext}" for ext in extensions)
+
+
+SHAPEFILE = ("shp", "shx", "dbf", "prj", "cpg")
 PARTS = {p.id: p for p in (
-    Part("elevation", "elevation", "數值地形模型", "全臺灣20公尺網格數值地形模型DTM資料", "178729", "內政部地政司",
-         "「不分幅」全臺的 GeoTIFF（zip，約 250 MB）", ("dem_20m.tif", "dem_20m.tfw"), 2 * GB,
+    Part(paths.ELEVATION_AT[0], "elevation", "數值地形模型", "全臺灣20公尺網格數值地形模型DTM資料", "178729", "內政部地政司",
+         "「不分幅」全臺的 GeoTIFF（zip，約 250 MB）", _files(paths.ELEVATION_AT, ("tif", "tfw")), 2 * GB,
          {"f05912e2233b40497c1b9d7f469893f668823f72005a949e9634ce69303d0e3f": "2026 年版"}),
-    Part("river-channels", "channels", "河道", "河川河道", "25781", "經濟部水利署", "SHP 格式（zip，約 20 MB）",
-         ("riverpoly.shp", "riverpoly.shx", "riverpoly.dbf", "riverpoly.prj", "riverpoly.cpg"), 512 << 20,
+    Part(paths.CHANNELS_AT[0], "channels", "河道", "河川河道", "25781", "經濟部水利署", "SHP 格式（zip，約 20 MB）",
+         _files(paths.CHANNELS_AT, SHAPEFILE), 512 << 20,
          {"15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d": "2020 年 10 月檔"}),
-    Part("river-tributaries", "tributaries", "支流", "河川支流", "25780", "經濟部水利署", "SHP 格式（zip，約 20 MB）",
-         ("riverlin.shp", "riverlin.shx", "riverlin.dbf", "riverlin.prj", "riverlin.cpg"), 512 << 20,
+    Part(paths.TRIBUTARIES_AT[0], "tributaries", "支流", "河川支流", "25780", "經濟部水利署", "SHP 格式（zip，約 20 MB）",
+         _files(paths.TRIBUTARIES_AT, SHAPEFILE), 512 << 20,
          {"67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743": "2020 年 10 月檔"}),
 )}
 PART_OF_KIND = {p.kind: p for p in PARTS.values()}

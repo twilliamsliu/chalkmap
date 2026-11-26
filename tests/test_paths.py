@@ -70,3 +70,10 @@ class InstalledTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AddedDataPlacesTest(unittest.TestCase):
+    def test_each_part_is_read_from_the_file_the_paths_name(self):
+        from geomaps import packs
+        for folder, main in (paths.ELEVATION_AT, paths.CHANNELS_AT, paths.TRIBUTARIES_AT):
+            self.assertIn(main, packs.PARTS[folder].files)

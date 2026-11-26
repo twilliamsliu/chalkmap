@@ -53,6 +53,24 @@ class AddedDataTest(unittest.TestCase):
     def test_no_prepared_layer_of_added_data_is_kept(self):
         self.assertFalse(any(kind.startswith(build_mac.ADDED_DATA_NAMES) for kind in build_mac.PREPARED_KINDS))
 
+    def test_every_file_and_prepared_layer_of_added_data_is_named(self):
+        from geomaps import packs, prepare
+        for part in packs.PARTS.values():
+            for name in part.files:
+                self.assertTrue(name.startswith(build_mac.ADDED_DATA_NAMES), name)
+            for kind in prepare.KINDS_OF_PART[part.id]:
+                self.assertTrue(f"{kind}_1.geojson".startswith(build_mac.ADDED_DATA_NAMES), kind)
+
+    def test_the_notice_and_the_instructions_name_the_data_sets_the_program_knows(self):
+        from geomaps import packs
+        notice = build_mac.notice("0", "3")
+        for text, where in ((notice, "NOTICE"), ((REPO / "editor/help.md").read_text(encoding="utf-8"), "help.md"),
+                            ((REPO / "packaging/安裝說明-Mac.md").read_text(encoding="utf-8"), "安裝說明")):
+            for part in packs.PARTS.values():
+                self.assertIn(part.number, text, f"{where}: {part.title}")
+        for part in packs.PARTS.values():
+            self.assertIn(f"{part.agency} ", notice)
+
     def test_templates_are_drawn_with_no_data_added(self):
         self.assertIn("NeedsPacks", build_mac.DRAW_TEMPLATES)
         self.assertIn('"GEOMAPS_PACKS"', Path(build_mac.__file__).read_text(encoding="utf-8"))

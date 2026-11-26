@@ -24,6 +24,8 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from geomaps import packs, prepare                 # noqa: E402  what the added data sets' files and prepared layers are called
 WORKSPACE = REPO.parent
 APP_NAME, BUNDLE_ID = "地理出圖", "tw.geo-teacher-maps.editor"
 EXECUTABLE, ICON = "GeoTeacherMaps", "AppIcon"
@@ -121,9 +123,9 @@ NOTICE = """# 地理出圖 {version}
 地形（數值地形模型）與河川（河道、支流）的圖資**不包含在這個應用程式裡**。使用者自行從機關網站下載後，在「圖資管理」加裝；
 本程式只在使用者的電腦上讀取、檢查與轉換，不會散布這些資料，也不會連上網路下載。
 
-- 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]（資料集 178729）
-- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 25781，見下方「河川圖資的授權」）
-- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（資料集 25780，見下方「河川圖資的授權」）
+- 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]（資料集 {numbers[elevation]}）
+- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 {numbers[river-channels]}，見下方「河川圖資的授權」）
+- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（資料集 {numbers[river-tributaries]}，見下方「河川圖資的授權」）
 
 上面是本程式認得的版本。加裝其他版本時，地圖下方的資料來源會印出實際加裝的版本或檔案日期。
 
@@ -225,7 +227,14 @@ def add_drawn(resources: Path, version: str) -> None:
 
 
 # Names of files made from the elevation model or the rivers, which must never be in the application.
-ADDED_DATA_NAMES = ("dem_", "riverpoly", "riverlin", "contours_", "raw_contours_", "channels_", "tributaries_")
+# Taken from geomaps.packs (the files) and geomaps.prepare (the layers cut from them), which say what they are.
+ADDED_DATA_NAMES = tuple(sorted({Path(name).stem for part in packs.PARTS.values() for name in part.files}
+                                | {f"{kind}_" for kinds in prepare.KINDS_OF_PART.values() for kind in kinds}))
+
+
+def notice(version: str, python_version: str) -> str:
+    """NOTICE.md for this build; the data sets' numbers are geomaps.packs's."""
+    return NOTICE.format(version=version, python=python_version, numbers={p.id: p.number for p in packs.PARTS.values()})
 
 
 def shipped_added_data(resources: Path) -> list:
@@ -317,7 +326,7 @@ def build(runtime: Path, out: Path) -> Path:
     add_drawn(resources, version)
     if shipped_added_data(resources):
         sys.exit(f"the application would carry data the teacher adds: {shipped_added_data(resources)}")
-    (resources / "licenses/NOTICE.md").write_text(NOTICE.format(version=version, python=python_version), encoding="utf-8")
+    (resources / "licenses/NOTICE.md").write_text(notice(version, python_version), encoding="utf-8")
 
     compile_shell(contents / "MacOS" / EXECUTABLE)
     copy(REPO / "packaging" / f"{ICON}.icns", resources / f"{ICON}.icns")
