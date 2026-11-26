@@ -26,9 +26,27 @@ export function readPrefs(store) {
 
 // The preferences with one changed, which is also saved. A value not offered changes nothing.
 export function withPref(store, prefs, key, value) {
-  if (!OFFERED[key]?.includes(value)) return prefs;
+  if (!offeredFor(key)?.includes(value)) return prefs;
   try { store.setItem(PREFIX + key, String(value)); } catch { /* not remembered beyond this run */ }
   return { ...prefs, [key]: value };
+}
+
+const PLACES = ["taiwan", "world"];
+const offeredFor = (key) => (Object.hasOwn(OFFERED, key) ? OFFERED[key] : undefined);
+
+/** What an address asks of this visit: a map to open straight away, and preferences for this visit only.
+ * "#taiwan&theme=dark&panelSide=left" opens the map of Taiwan, dark, with the panel on the left. A name not
+ * offered is passed over (even one every object has, such as "constructor").
+ * @param {string} hash location.hash
+ * @returns {{place: string | null, prefs: object}} */
+export function visitOf(hash) {
+  const [place, ...wishes] = hash.replace(/^#/, "").split("&");
+  const prefs = {};
+  for (const [key, value] of wishes.map((wish) => wish.split("="))) {
+    const offered = offeredFor(key)?.find((choice) => String(choice) === value);
+    if (offered !== undefined) prefs[key] = offered;
+  }
+  return { place: PLACES.includes(place) ? place : null, prefs };
 }
 
 // "light" or "dark": what a theme preference comes to on a system that is, or is not, set to dark.

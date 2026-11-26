@@ -1,7 +1,7 @@
 // The editor: holds the recipe, asks the server to draw it, and lets the user change it. This module
 // starts the page and ties its controls, and an application shell's commands, to what the others do.
 import { baseChanges } from "./controls.js";
-import { OFFERED } from "./prefs.js";
+import { visitOf } from "./prefs.js";
 import { stepBack, stepForward } from "./history.js";
 import { forgetOthers } from "./thumbs.js";
 import { $, dom, storage, s, edited, typing } from "./state.js";
@@ -158,18 +158,17 @@ async function start() {
   applyPrefs();
   // A link can skip the first screen: #taiwan or #world opens straight into that map. For looking at a
   // build, preferences can follow for that visit only, unsaved: #taiwan&theme=dark&panelSide=left.
-  const [place, ...wishes] = location.hash.slice(1).split("&");
-  for (const [key, value] of wishes.map((wish) => wish.split("="))) {
-    const offered = OFFERED[key]?.find((choice) => String(choice) === value);
-    if (offered !== undefined) { s.prefs = { ...s.prefs, [key]: offered }; s.visiting = true; }
+  const visit = visitOf(location.hash);
+  if (Object.keys(visit.prefs).length) { s.prefs = { ...s.prefs, ...visit.prefs }; s.visiting = true; applyPrefs(); }
+  // The terms are asked for whatever opening the map does: an address must never be a way round them.
+  try {
+    if (visit.place === "taiwan" || (visit.place === "world" && s.options.worldAvailable)) {
+      if (visit.place === "world") set(baseChanges("world", s.options));
+      begin();
+    }
+  } finally {
+    await askForTerms();
   }
-  if (s.visiting) applyPrefs();
-  const direct = { taiwan: "taiwan", world: "world" }[place];
-  if (direct && (direct === "taiwan" || s.options.worldAvailable)) {
-    if (direct === "world") set(baseChanges("world", s.options));
-    begin();
-  }
-  await askForTerms();
 }
 
 start();

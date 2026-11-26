@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULTS, readPrefs, withPref, shownTheme } from "../../editor/static/prefs.js";
+import { DEFAULTS, readPrefs, withPref, shownTheme, visitOf } from "../../editor/static/prefs.js";
 
 const store = (items = {}) => ({ getItem: (key) => (key in items ? items[key] : null), setItem: (key, value) => { items[key] = value; }, items });
 
@@ -73,4 +73,27 @@ test("what storage holds for the pointer's look is not trusted", () => {
   const broken = { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("off"); } };
   assert.deepEqual(readLook(broken), LOOK_DEFAULTS);
   assert.equal(withLook(broken, LOOK_DEFAULTS, "size", 80).size, 80);
+});
+
+test("an address can open a map and set preferences for that visit", () => {
+  assert.deepEqual(visitOf("#taiwan&theme=dark&panelSide=left&panelOpen=false"),
+    { place: "taiwan", prefs: { theme: "dark", panelSide: "left", panelOpen: false } });
+  assert.deepEqual(visitOf("#world"), { place: "world", prefs: {} });
+  assert.deepEqual(visitOf(""), { place: null, prefs: {} });
+  assert.deepEqual(visitOf("#taiwan&theme=purple&textSize"), { place: "taiwan", prefs: {} });
+});
+
+// Names every object has were looked up as if offered: the page stopped starting before the terms were asked for.
+test("names every object has are neither places nor preferences", () => {
+  for (const name of ["constructor", "__proto__", "toString", "hasOwnProperty", "valueOf"]) {
+    assert.deepEqual(visitOf(`#${name}`), { place: null, prefs: {} }, name);
+    assert.deepEqual(visitOf(`#taiwan&${name}=x`), { place: "taiwan", prefs: {} }, name);
+  }
+});
+
+test("a preference not offered is not saved, whatever its name", () => {
+  const kept = store();
+  const before = readPrefs(kept);
+  for (const name of ["constructor", "__proto__", "toString"]) assert.equal(withPref(kept, before, name, "x"), before, name);
+  assert.deepEqual(kept.items, {});
 });
