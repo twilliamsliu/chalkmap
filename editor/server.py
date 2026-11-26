@@ -244,6 +244,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._outlines()
         if path == "/api/terms":
             return self._agree()
+        if path in ("/api/packs/add", "/api/packs/remove") and not getattr(self.server, "hosted", False):
+            # Only an application shell hands over files; the page in a browser says so and offers no way to add (canAddData).
+            return self._json(HTTPStatus.FORBIDDEN, {"error": "在瀏覽器裡沒辦法加裝或移除圖資，請用「地理出圖」app"})
         if path == "/api/packs/add":
             return self._add_data()
         if path == "/api/packs/remove":

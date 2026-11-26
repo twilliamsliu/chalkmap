@@ -72,7 +72,7 @@ function packSection(pack) {
   return el("section", { class: "pack", "data-pack": pack.id, "data-state": state }, [
     el("header", { class: "pack-head" }, [
       el("h3", { class: "pack-name", text: pack.name }), el("span", { class: "pack-use", text: `畫${pack.usedFor}用` }),
-      el("span", { class: "pack-badge", text: words }), ...(held && !s.adding ? [removeButton(pack)] : [])]),
+      el("span", { class: "pack-badge", text: words }), ...(held && !s.adding && s.options.canAddData ? [removeButton(pack)] : [])]),
     el("ul", { class: "pack-parts" }, pack.parts.map(partLine)),
   ]);
 }

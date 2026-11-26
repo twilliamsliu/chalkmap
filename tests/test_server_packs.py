@@ -117,3 +117,31 @@ class CalledOffAnswerTest(unittest.TestCase):
         self.assertEqual((answer["cancelled"], answer["added"]), (True, added))
         self.assertIn("已加裝河道", answer["error"])
         self.assertNotIn("維持原狀", answer["error"].split("，")[0])
+
+
+class NotHostedTest(unittest.TestCase):
+    """Run in a browser, the server has no shell to hand it files: adding and removing are the application's alone.
+    The requests here are harmless whatever the server does (no paths, no such pack): refused, they say so first."""
+
+    def setUp(self) -> None:
+        import threading
+        self.server = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.port = self.server.server_address[1]
+
+    def post(self, path: str, payload: dict) -> tuple:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        self.addCleanup(connection.close)
+        connection.request("POST", path, body=json.dumps(payload).encode(),
+                           headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"})
+        response = connection.getresponse()
+        return response.status, json.loads(response.read() or b"{}")
+
+    def test_adding_and_removing_are_refused(self) -> None:
+        for path, payload in (("/api/packs/add", {"job": "x", "paths": []}), ("/api/packs/remove", {"pack": "no-such-pack"})):
+            with self.subTest(path):
+                status, answer = self.post(path, payload)
+                self.assertEqual(status, 403)
+                self.assertIn("app", answer["error"])
