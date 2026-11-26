@@ -6,10 +6,10 @@ map (drawn in projections this program cannot work out) and for anything put out
 """
 from __future__ import annotations
 
-import math
 import re
 
 from . import sheet
+from .checks import is_number
 
 KINDS = ("text", "arrow", "line", "box", "ellipse")
 POINTS_OF = {"text": ("at",), "arrow": ("from", "to"), "line": ("from", "to"), "box": ("from", "to"), "ellipse": ("from", "to")}
@@ -46,8 +46,7 @@ class NoteError(ValueError):
 
 
 def _point(value, anchor: str) -> list:
-    if (not isinstance(value, list) or len(value) != 2
-            or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not (isinstance(v, int) or math.isfinite(v)) for v in value)):
+    if not isinstance(value, list) or len(value) != 2 or not all(is_number(v) for v in value):
         raise NoteError("標註：位置不對")
     x, y = value
     inside = (abs(x) <= 180 and abs(y) <= 85) if anchor == "map" else (abs(x) <= PAGE_REACH and abs(y) <= PAGE_REACH)
@@ -67,7 +66,7 @@ def _amount(value, limits: tuple, what: str, old: dict | None = None) -> float:
     if old and isinstance(value, str) and value in old:
         value = old[value]
     low, high = limits
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not (isinstance(value, int) or math.isfinite(value)) or not low <= value <= high:
+    if not is_number(value) or not low <= value <= high:
         raise NoteError(f"標註的{what}：要是 {low} 到 {high} 的數字")
     rounded = round(value, 1)
     return int(rounded) if rounded == int(rounded) else rounded

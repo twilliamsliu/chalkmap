@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import elevation, intake, paths
+from .elevation import sha256_of                # noqa: F401  also this module's: the manifests' checksums
 from .intake import IntakeError
 
 FORMAT = 1                                     # of the manifest; another number is not read
@@ -245,14 +246,6 @@ class Outcome:
 
     def as_json(self) -> dict:
         return {"added": self.added, "already": self.already, "unverified": self.unverified, "problems": self.problems}
-
-
-def sha256_of(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(COPY_BLOCK), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def _free_bytes(folder: Path) -> int:

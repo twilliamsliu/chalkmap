@@ -6,10 +6,10 @@ missing and rejects what makes no sense, so everything after it can trust the re
 from __future__ import annotations
 
 import copy
-import math
 import re
 
 from . import catalog, classify, contours, notes, sheet
+from .checks import is_number
 
 VERSION = 1
 PAGE_MM = (60, 900)                           # the smallest and largest page side accepted
@@ -78,11 +78,8 @@ def _notes(given) -> list:
 
 
 def _figure(value) -> bool:
-    """Whether a value is a number a map can be drawn from. The size is looked at first: a whole number can be
-    too large to be turned into the kind of number `isfinite` takes."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return False
-    return (isinstance(value, int) or math.isfinite(value)) and abs(value) <= VALUE_MAX
+    """Whether a value is a number a map can be drawn from: a real one, not too large to classify."""
+    return is_number(value) and abs(value) <= VALUE_MAX
 
 
 def _data(data: dict, counties: list) -> dict:
@@ -140,7 +137,7 @@ def _text(value, what: str) -> str:
 
 
 def _number(value, low: float, high: float, what: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+    if not is_number(value) or not low <= value <= high:
         raise RecipeError(f"{what}：要在 {low} 到 {high} 之間")
     return value
 
