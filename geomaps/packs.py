@@ -470,7 +470,7 @@ def _convert_elevation(staging: Path, part: Part, step: Callable[[str], None]) -
         step(f"轉換{part.title} {100 * done // rows}%")
     try:
         elevation.convert(staging / "source.tif", staging / part.files[0], progress, hash_source=False)
-    except elevation.SourceError as error:
+    except (elevation.SourceError, ArithmeticError) as error:      # a height no number could be made of: the file is not as read
         raise IntakeError("高程檔讀不完整或格式不對，請重新下載「不分幅」全臺的檔案。") from error
     except OSError as error:
         if error.errno == errno.ENOSPC:

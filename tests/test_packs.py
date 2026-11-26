@@ -262,6 +262,21 @@ class AddTest(unittest.TestCase):
         self.assertTrue(packs.available(self.packs, "elevation"))
         self.assertTrue(any(s.startswith("轉換") for s in self.steps))
 
+    def test_an_elevation_model_with_an_infinite_height_is_added_with_it_missing(self):
+        tif = pf.elevation_tif(self.here / "dem" / "dem.tif", [[float("inf"), 20.0, 30.0], [5.0, 6.0, 7.0], [1.0, 2.0, 3.0]])
+        self.assertEqual(self.add(tif).problems, [])
+        self.assertTrue(packs.available(self.packs, "elevation"))
+
+    def test_arithmetic_trouble_converting_is_one_problem_not_a_failed_run(self):
+        channels, _ = self.rivers()
+        tif = pf.elevation_tif(self.here / "dem" / "dem.tif")
+        with mock.patch.object(packs.elevation, "convert", side_effect=OverflowError("cannot convert float infinity to integer")):
+            outcome = self.add(tif, channels)
+        self.assertEqual(len(outcome.problems), 1)
+        self.assertIn("高程檔", outcome.problems[0]["error"])
+        self.assertFalse(packs.available(self.packs, "elevation"))
+        self.assertEqual([a["part"] for a in outcome.added], ["river-channels"])
+
     def test_an_elevation_model_of_one_county_is_refused(self):
         tif = pf.elevation_tif(self.here / "dem" / "dem.tif")
         with mock.patch.object(packs, "MAIN_ISLAND", (250000.0, 2600000.0, 260000.0, 2700000.0)):

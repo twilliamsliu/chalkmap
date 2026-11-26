@@ -81,8 +81,8 @@ def source_layout(f, name: str) -> tuple:
 
 
 def whole_metres(row: array) -> array:
-    """One row of float heights as 16-bit integers, halves rounded up; missing and NaN become MISSING."""
-    return array("h", [MISSING if not value > MISSING_BELOW                   # NaN fails every comparison
+    """One row of float heights as 16-bit integers, halves rounded up; missing, NaN and infinities become MISSING."""
+    return array("h", [MISSING if not (math.isfinite(value) and value > MISSING_BELOW)
                        else min(HIGHEST, max(LOWEST, math.floor(value + 0.5))) for value in row])
 
 

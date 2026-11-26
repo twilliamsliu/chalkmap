@@ -50,6 +50,12 @@ class ConvertTest(unittest.TestCase):
         top = list(self.window().z[6:9])
         self.assertEqual(top, [contours.NODATA, 5.0, contours.NODATA])
 
+    def test_infinite_samples_are_missing(self):
+        # math.floor(inf) raises OverflowError: one such sample used to fail the whole run.
+        report = self.convert([[float("inf"), 5.0, float("-inf")], [1.0, 2.0, 3.0], [1.0, 2.0, 3.0]])
+        self.assertEqual(list(self.window().z[6:9]), [contours.NODATA, 5.0, contours.NODATA])
+        self.assertEqual((report.missing, report.highest), (2, 5))
+
     def test_report_counts_and_names_the_source(self):
         report = self.convert([[-32767.0, 5.4, 7.0], [1.0, 2.0, 3.0], [1.0, 2.0, 3.0]])
         self.assertEqual((report.width, report.height, report.missing), (3, 3, 1))
