@@ -36,6 +36,7 @@ BAR_DIVISIONS = (0, 2, 3, 4, 5)               # 0 leaves it to the engine
 FURNITURE_COLOUR = "#222222"                  # the engine's own: a recipe with this colour asks for nothing special
 LEGEND_LAYOUTS = ("vertical", "horizontal")
 INSET_GAP = 4.0
+INSET_MIN = 6.0                 # the smallest side of an inset frame: its caption takes 5 millimetres
 FIT_MARGIN = 1.08                             # the area fills this much less than the whole frame
 WIDE_PAGE = 190                               # millimetres; narrower pages get smaller type
 

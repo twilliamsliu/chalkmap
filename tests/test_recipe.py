@@ -97,6 +97,16 @@ class NormalizeTest(unittest.TestCase):
         with self.assertRaises(recipe.RecipeError):
             recipe.normalize({**bare, "page": {"size": "custom", "width": 60, "height": 61}}, CAT)
 
+    def test_page_too_short_for_the_inset_maps_is_refused(self):
+        # The square inset frames are sized to fit four down the map's right edge: on a short sheet that came to a negative side.
+        short = {"page": {"size": "custom", "width": 120, "height": 90}}
+        recipe.normalize(short, CAT)                                    # without insets the sheet will do
+        with self.assertRaises(recipe.RecipeError) as caught:
+            recipe.normalize({**short, "area": {"insets": ["金門"]}}, CAT)
+        self.assertIn("插圖", str(caught.exception))
+        a5 = recipe.normalize({"page": {"size": "a5", "orientation": "landscape"}, "area": {"insets": ["金門"]}}, CAT)
+        self.assertEqual(a5["area"]["insets"], ["金門"])          # the smallest printed sheet still takes them
+
     def test_page_too_large_to_draw_is_refused(self):
         with self.assertRaises(recipe.RecipeError):
             recipe.normalize({"page": {"size": "custom", "width": 800, "height": 800}}, CAT)

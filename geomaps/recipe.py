@@ -236,6 +236,8 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
                              bool(show["subtitle"]) and bool(subtitle), True)       # one line of sources at the least: translate checks the lines there are
     if min(frame.w, frame.h) < FRAME_MIN:
         raise RecipeError("紙張太小，放不下地圖和資料來源；請加大紙張，或關掉標題、副標題")
+    if area["insets"] and sheet.inset_side(frame, max(len(area["insets"]), 4)) < sheet.INSET_MIN:
+        raise RecipeError("紙張太矮，放不下離島插圖框；請把紙張加高，或拿掉插圖框")
     return {
         "version": VERSION,
         "base": _choice(r["base"], ["taiwan", "world"], "地圖範圍"),
