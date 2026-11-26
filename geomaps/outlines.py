@@ -6,7 +6,7 @@ picture's own borders. World maps are drawn in projections this module does not 
 """
 from __future__ import annotations
 
-from . import sheet, tm
+from . import sheet
 
 TOLERANCE = 0.0002                             # degrees, about 20 m: finer than a pixel until a map is zoomed far in
 VERSION = 2                                    # raise when what is kept of a county changes: holes are kept since 2
