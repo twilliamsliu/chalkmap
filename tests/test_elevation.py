@@ -56,6 +56,19 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(list(self.window().z[6:9]), [contours.NODATA, 5.0, contours.NODATA])
         self.assertEqual((report.missing, report.highest), (2, 5))
 
+    def test_a_damaged_model_is_an_elevation_error_when_read(self):
+        # The page is told what is wrong with the elevation data, not that something unexpected happened.
+        self.convert([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])
+        whole, world = self.target.read_bytes(), self.target.with_suffix(".tfw").read_text()
+        for damage in ("cut", "no tags", "world words", "world short"):
+            with self.subTest(damage):
+                self.target.write_bytes(whole[:12] if damage == "cut" else whole)
+                if damage == "no tags":
+                    self.target.write_bytes(whole[:4] + (len(whole) - 6).to_bytes(4, "little") + whole[8:-6] + b"\x00\x00" + whole[-4:])
+                self.target.with_suffix(".tfw").write_text({"world words": "not numbers", "world short": "20\n0\n0"}.get(damage, world))
+                with self.assertRaises(contours.ElevationError):
+                    self.window()
+
     def test_report_counts_and_names_the_source(self):
         report = self.convert([[-32767.0, 5.4, 7.0], [1.0, 2.0, 3.0], [1.0, 2.0, 3.0]])
         self.assertEqual((report.width, report.height, report.missing), (3, 3, 1))

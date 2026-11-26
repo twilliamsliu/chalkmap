@@ -60,11 +60,22 @@ def smallest_interval(step: int, pixel: float = 20.0) -> int:
     return next((i for i in INTERVALS if i >= spacing / 10 * 5), INTERVALS[-1])
 
 
+DAMAGED = "高程資料讀不出來，可能損壞了；請到「圖資管理」重新加裝地形的圖資"
+
+
 def read_window(path: Path, bounds: list, step: int) -> Grid:
-    """Every `step`th sample inside `bounds` (degrees) of an uncompressed, one-row-per-strip, 16-bit GeoTIFF."""
+    """Every `step`th sample inside `bounds` (degrees) of an uncompressed, one-row-per-strip, 16-bit GeoTIFF.
+    A file or world file that cannot be read as one is an ElevationError, like a missing one."""
     world_file = path.with_suffix(".tfw")
     if not path.exists() or not world_file.exists():
         raise ElevationError(f"elevation file not found: {path}")
+    try:
+        return _read_window(path, world_file, bounds, step)
+    except (struct.error, KeyError, IndexError, ValueError) as error:
+        raise ElevationError(f"{DAMAGED}（{path.name}：{type(error).__name__}）") from error
+
+
+def _read_window(path: Path, world_file: Path, bounds: list, step: int) -> Grid:
     world = [float(v) for v in world_file.read_text().split()]
     pixel, west, north = world[0], world[4], world[5]           # the centre of the north-west pixel
     x_min, y_min = tm.from_lon_lat(bounds[0], bounds[1])
