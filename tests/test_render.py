@@ -13,7 +13,7 @@ class ResolutionTest(unittest.TestCase):
         self.assertEqual(render.check_resolution(600, render.EXPORT_CHOICES, A4), 600)
 
     def test_anything_else_is_refused(self):
-        for bad in (301, "300", None, True, 1e9):
+        for bad in (301, "300", None, True, 1e9, [300], {"dpi": 300}, 300.0):     # a list or an object used to be a 500
             with self.assertRaises(render.ResolutionError):
                 render.check_resolution(bad, render.EXPORT_CHOICES, A4)
 

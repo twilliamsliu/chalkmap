@@ -23,7 +23,7 @@ def check_resolution(dpi, choices: dict, page: dict, vector: bool = False) -> in
 
     A PDF is vector: its resolution only applies to pictures inside it, so its size is not checked.
     """
-    if isinstance(dpi, bool) or dpi not in choices:
+    if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi not in choices:     # a list or object from the page cannot be looked up
         raise ResolutionError(f"解析度要是 {'、'.join(str(c) for c in choices)} 其中之一")
     pixels = (page["width"] / MM_PER_INCH * dpi) * (page["height"] / MM_PER_INCH * dpi)
     if not vector and pixels > MAX_PIXELS:
