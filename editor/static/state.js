@@ -68,6 +68,11 @@ export const edited = () => s.started && s.baseline !== null && JSON.stringify(s
 export const typing = () => (dom.form.contains(document.activeElement) || document.activeElement?.classList.contains("inline-edit"))
   && document.activeElement.matches("input[type=text], input[type=number], textarea");
 
+// Typing in any box the Edit menu's Undo is about: the inspector's, a note's, or one in the import dialog.
+// (typing() alone decides whether the inspector may be rebuilt: the import dialog's boxes are not in it.)
+export const typingAnywhere = () => typing()
+  || Boolean(document.activeElement?.closest("dialog.importer[open]") && document.activeElement.matches("input[type=text], input[type=number], textarea"));
+
 export const clone = (value) => JSON.parse(JSON.stringify(value));
 
 // Whether the picture on screen is standing still: nothing on its way to replace it, and it is not being moved.

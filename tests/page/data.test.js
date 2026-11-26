@@ -48,7 +48,8 @@ test("asking for one's own figures before there are any brings up the import, an
   choose(dataField("用什麼資料上色"), "custom");
   check($("importer").open, "the import dialog");
   equal(dataField("用什麼資料上色").value, "density", "the choice waits for the figures");
-  await canBe({ save: false, undo: false, settings: false });
+  // The table's box has the cursor: Undo is there for the typing, and nothing else may be done meanwhile.
+  await canBe({ save: false, undo: true, settings: false });
   $("import-cancel").click();
   check(!$("importer").open, "closed");
   await canBe({ save: true });
@@ -69,6 +70,19 @@ test("a table pasted in is read, with what cannot be used pointed out", async ()
   choose($("import-column"), "2");
   equal([$("import-summary").textContent, $("import-title").value], ["讀到 6 個縣市的數值。", "國中校數"], "the other column");
   choose($("import-column"), "1");
+});
+
+// The Edit menu's Undo is the only way to take back typing in the shell: it was off while the import was up.
+test("Undo in the import takes back the typing", async () => {
+  const box = $("import-title");
+  box.focus();
+  box.select();
+  document.execCommand("insertText", false, "打錯的標題");
+  equal(box.value, "打錯的標題", "typed");
+  await canBe({ undo: true });
+  window.geomapsEditor.run("undo");
+  equal(box.value, "國小校數", "the typing is undone");
+  check($("importer").open, "the import is still up");
 });
 
 test("applied, the figures are the map's, with their title and credit, on the breaks the user had set", async () => {

@@ -3,7 +3,7 @@
 import { buildControls, buildDisplay, openNoteRow } from "./controls.js";
 import { remember, stepBack } from "./history.js";
 import { newJob, cancelJob, waiting } from "./wait.js";
-import { $, dom, s, clone, typing } from "./state.js";
+import { $, dom, s, clone, typing, typingAnywhere } from "./state.js";
 import { showStatus, showMessage, showScale } from "./status.js";
 import { syncActions, allowed } from "./actions.js";
 import { showStart, resetMap, browse } from "./stage.js";
@@ -72,7 +72,7 @@ function show(next) {
 
 // Undo (`step` is stepBack) or Redo (stepForward). In a text box it is the typing that is undone.
 export function travel(step) {
-  if (typing()) { document.execCommand(step === stepBack ? "undo" : "redo"); return; }
+  if (typingAnywhere()) { document.execCommand(step === stepBack ? "undo" : "redo"); return; }
   if (!allowed()[step === stepBack ? "undo" : "redo"]) return;
   const moved = step(s.history, s.recipe);
   if (!moved) return;

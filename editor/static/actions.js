@@ -1,5 +1,5 @@
 // What may be done at this moment. The buttons, a shell's menus and its commands all follow this.
-import { dom, s, edited, typing } from "./state.js";
+import { dom, s, edited, typing, typingAnywhere } from "./state.js";
 import { tellHost } from "./shell.js";
 
 const EXPORT_DPI_TITLE = "匯出 PNG 的解析度";
@@ -49,7 +49,8 @@ export function allowed() {
   if (dom.welcome.open || !dom.tour.hidden) return {};
   // The settings dialog is in front: nothing behind it may be changed from a menu or a key.
   if (dom.settings.open) return { settings: true };
-  if (document.querySelector("dialog.importer[open]")) return {};      // the figures being brought in are settled first
+  // The figures being brought in are settled first; meanwhile Undo and Redo are only about the typing in its boxes.
+  if (document.querySelector("dialog.importer[open]")) return typingAnywhere() ? { undo: true, redo: true } : {};
   // More data may be added from the menu while the data dialog is up. Not while a file is exported or opened:
   // that waits in the same card in front of everything, and the two would take it from each other.
   if (dom.packs.open) return { packs: !s.adding && !s.exporting && !s.opening };

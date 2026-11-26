@@ -4,7 +4,7 @@ import { baseChanges } from "./controls.js";
 import { visitOf } from "./prefs.js";
 import { stepBack, stepForward } from "./history.js";
 import { forgetOthers } from "./thumbs.js";
-import { $, dom, storage, s, edited, typing } from "./state.js";
+import { $, dom, storage, s, edited, typing, typingAnywhere } from "./state.js";
 import { mayLeave, tellHost } from "./shell.js";
 import { showStatus, showScale } from "./status.js";
 import { exportBlocked, syncActions, allowed } from "./actions.js";
@@ -64,9 +64,11 @@ function bindControls() {
   // Undo is offered while a text box is in use (it undoes the typing), so the buttons follow where the cursor is.
   dom.form.addEventListener("focusin", syncActions);
   dom.form.addEventListener("focusout", () => setTimeout(syncActions));
+  $("importer").addEventListener("focusin", syncActions);
+  $("importer").addEventListener("focusout", () => setTimeout(syncActions));
   // A shell's Edit menu has these keys; in a browser the page listens for them itself.
   if (!s.options.hosted) window.addEventListener("keydown", (event) => {
-    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z" || typing()) return;
+    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "z" || typingAnywhere()) return;      // the browser undoes typing itself
     event.preventDefault();
     travel(event.shiftKey ? stepForward : stepBack);
   });
