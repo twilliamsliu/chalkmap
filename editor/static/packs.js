@@ -111,18 +111,20 @@ function outcomeLines(answer) {
   ];
 }
 
-// An edition the program does not know passed every check: the teacher decides whether to use it.
+// An edition the program does not know passed every check: the teacher decides whether to use it. Using it
+// sends everything again, accepted: what is added already comes back as such, and nothing hangs on matching names.
+// "No", the safe answer, is in focus, so that Return does not take an edition nobody looked at.
 function askAboutUnverified(answer, paths) {
   const names = answer.unverified.map((u) => `${u.title}（${u.source}，${u.edition}）`).join("、");
   const question = el("div", { class: "packs-question" }, [
     el("p", { text: `${names}是程式沒有驗證過的版本。檔案的格式檢查都通過了，但機關可能改過內容，用了之後畫出來的圖請自己看過一次。要使用嗎？` }),
     el("div", { class: "packs-question-buttons" }, [
       el("button", { type: "button", class: "plain-button", text: "不要", onclick: () => say(outcomeLines(answer)) }),
-      el("button", { type: "button", class: "primary", text: "仍要使用", onclick: () => addData(paths.filter((p) => answer.unverified.some((u) => p.endsWith(`/${u.source}`))), true) }),
+      el("button", { type: "button", class: "primary", text: "仍要使用", onclick: () => addData(paths, true) }),
     ]),
   ]);
   say(outcomeLines(answer), [question]);
-  question.querySelector(".primary").focus();
+  question.querySelector(".plain-button").focus();
 }
 
 // The data sets now added: everything that shows them follows, and a map on screen is drawn again

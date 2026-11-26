@@ -66,6 +66,27 @@ test("adding called off says what the server says went in before", async () => {
   await until(() => !$("packs-choose").disabled, "adding to be over");
 });
 
+// The server names a source by its file or folder name; a folder handed over as ".../riverpoly/" did not end in "/riverpoly".
+test("an edition not verified is asked about with No in focus, and Use sends every path again", async () => {
+  const packs = (await (await realFetch("/api/packs")).json()).packs;
+  const folders = [`${PAGE_TEST_DATA.raw}/rivers/riverpoly/`, `${PAGE_TEST_DATA.raw}/rivers/rivertrib/`];
+  const sent = [];
+  const unverified = [{ part: "river-channels", title: "河道", edition: "2030 年 1 月檔", source: "riverpoly" }];
+  rules = [{ path: "/api/packs/add", respond: (request) => {
+    sent.push(request.body);
+    return answer(200, { added: [], already: [], problems: [], unverified: sent.length === 1 ? unverified : [], packs });
+  } }];
+  window.geomapsEditor.addData(folders);
+  const question = await until(() => $("packs-result").querySelector(".packs-question"), "the question");
+  equal(document.activeElement?.textContent, "不要", "the button in focus");
+  question.querySelector(".primary").click();
+  await until(() => sent.length === 2, "the paths sent again");
+  rules = [];
+  equal(sent[1].paths, folders, "every path, as handed over");
+  equal(sent[1].accept, true, "with the edition accepted");
+  await until(() => !$("packs-choose").disabled, "adding to be over");
+});
+
 test("removing asks for a second press, and locks the template again", async () => {
   const remove = $("packs").querySelector('[data-pack="rivers"] .pack-remove');
   check(remove, "a way to remove the rivers");
