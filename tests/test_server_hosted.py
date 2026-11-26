@@ -108,6 +108,11 @@ class HostedProcessTest(unittest.TestCase):
         self.process.stdin.close()
         self.assertEqual(self.process.wait(timeout=STARTUP_SECONDS), 0)
 
+    def test_told_to_stop_it_ends_as_when_the_host_leaves(self) -> None:
+        # The shell sends SIGTERM as it quits: the server ends through its own clean-up, which stops any engine still running.
+        self.process.terminate()
+        self.assertEqual(self.process.wait(timeout=STARTUP_SECONDS), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

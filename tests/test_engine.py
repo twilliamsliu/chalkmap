@@ -53,6 +53,27 @@ class RunTest(unittest.TestCase):
         with self.assertRaisesRegex(engine.EngineError, "no such layer"):
             engine.run([], [])
 
+    def test_stop_all_ends_every_engine_still_running(self):
+        # The server is going: an engine left running would draw on, for nobody, after the program has quit.
+        self.engine_that("exec sleep 30\n")
+        failed = []
+        def draw():
+            try:
+                engine.run([], [])
+            except engine.EngineError as error:
+                failed.append(error)
+        thread = threading.Thread(target=draw)
+        began = time.monotonic()
+        thread.start()
+        while not engine.running() and time.monotonic() - began < 5:
+            time.sleep(0.02)
+        self.assertEqual(engine.running(), 1)
+        engine.stop_all()
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertEqual((len(failed), engine.running()), (1, 0))
+
     def test_called_off_while_running_it_is_stopped(self):
         self.engine_that("exec sleep 30\n")      # exec: one process, as the engine is
         watch = watched(self)

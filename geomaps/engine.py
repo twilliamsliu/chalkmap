@@ -15,6 +15,28 @@ POLL_SECONDS = 0.2                            # how often a running engine is ch
 NOISE = ("the .prj file: the datum", "positions of", "Opened ", "Exported ", "Saved ")   # stderr lines that are routine
 
 
+_RUNNING: set = set()                         # the engines started and not yet ended, for stop_all
+_RUNNING_LOCK = threading.Lock()
+
+
+def running() -> int:
+    """How many engines are running now."""
+    with _RUNNING_LOCK:
+        return len(_RUNNING)
+
+
+def stop_all() -> None:
+    """Kills every engine still running: the program is ending, and nothing will wait for what they draw.
+    Each drawing that started one then fails as an engine that was stopped."""
+    with _RUNNING_LOCK:
+        processes = list(_RUNNING)
+    for process in processes:
+        try:
+            process.kill()
+        except OSError:                        # it ended meanwhile
+            pass
+
+
 class EngineError(RuntimeError):
     """The engine failed, or drew something other than what was asked (it warns but still exits 0)."""
 
@@ -96,7 +118,13 @@ def run(data: list, commands: list) -> list:
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     except FileNotFoundError as error:
         raise EngineError(f"找不到出圖引擎：{catalog.CLI}") from error
-    stdout, stderr = _finish(process)
+    with _RUNNING_LOCK:
+        _RUNNING.add(process)
+    try:
+        stdout, stderr = _finish(process)
+    finally:
+        with _RUNNING_LOCK:
+            _RUNNING.discard(process)
     notes = [line.removeprefix("rustgis-cli: ") for line in stderr.splitlines()
              if line.strip() and not any(n in line for n in NOISE)]
     warnings = [line.strip() for line in stdout.splitlines() if '"warning"' in line]

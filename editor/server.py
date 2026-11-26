@@ -15,6 +15,8 @@ import hashlib
 import json
 import logging
 import logging.handlers
+import os
+import signal
 import sys
 import tempfile
 import threading
@@ -476,6 +478,15 @@ def serve_hosted(port: int | None) -> None:
     check_packs()
     log.info("editor %s hosted at http://%s:%d/", VERSION, HOST, server.server_address[1])
     threading.Thread(target=stop_when_host_leaves, args=[server, sys.stdin.buffer], daemon=True).start()
+    told = threading.Event()
+
+    def told_to_stop(signum, frame) -> None:
+        # SIGTERM, which the shell sends as it quits: ended like a host that left. shutdown waits for
+        # serve_forever, which this handler interrupts, so it is asked for from another thread.
+        log.info("told to stop")
+        told.set()
+        threading.Thread(target=server.shutdown, daemon=True).start()
+    signal.signal(signal.SIGTERM, told_to_stop)
     announce(server.server_address[1], sys.stdout)
     try:
         server.serve_forever()
@@ -483,6 +494,12 @@ def serve_hosted(port: int | None) -> None:
         log.info("stopped")
     finally:
         server.server_close()
+        # The drawings under way end with this process: their engines must not draw on after it, for nobody.
+        engine.stop_all()
+    if told.is_set():
+        # The thread reading the shell's pipe is still in its read: an ordinary exit would abort waiting for it.
+        logging.shutdown()
+        os._exit(0)
 
 
 def start_logging() -> None:
