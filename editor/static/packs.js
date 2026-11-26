@@ -174,7 +174,8 @@ export async function addData(paths, accept = false) {
   try {
     answer = await (await post("/api/packs/add", { paths: paths.map(String), accept }, ADD_PATIENCE_MS, "加裝圖資", true)).json();
   } catch (error) {
-    say([{ kind: error.cancelled ? "info" : "bad", text: error.cancelled ? "已取消，圖資維持原狀。" : error.message }]);
+    // Called off, the server says what went in before, if anything did.
+    say([{ kind: error.cancelled ? "info" : "bad", text: error.message }]);
   } finally {
     s.adding = false;
   }

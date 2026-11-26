@@ -56,6 +56,16 @@ test("a file that is no data is told about, and nothing changes", async () => {
   equal(packState("rivers"), "ok", "the rivers stay");
 });
 
+test("adding called off says what the server says went in before", async () => {
+  const words = "已取消。取消前已加裝河道，其餘維持原狀";
+  rules = [{ path: "/api/packs/add", respond: () => answer(409, { error: words, cancelled: true, added: [] }) }];
+  window.geomapsEditor.addData(RIVERS);
+  await until(() => result().includes(words), "the server's words", ADDING_PATIENCE_MS);
+  rules = [];
+  check(!result().includes("圖資維持原狀。"), `not the page's own words: ${result()}`);
+  await until(() => !$("packs-choose").disabled, "adding to be over");
+});
+
 test("removing asks for a second press, and locks the template again", async () => {
   const remove = $("packs").querySelector('[data-pack="rivers"] .pack-remove');
   check(remove, "a way to remove the rivers");

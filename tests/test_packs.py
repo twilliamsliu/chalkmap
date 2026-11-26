@@ -262,6 +262,20 @@ class AddTest(unittest.TestCase):
         self.assertTrue(packs.available(self.packs, "elevation"))
         self.assertTrue(any(s.startswith("轉換") for s in self.steps))
 
+    def test_a_run_called_off_after_one_source_says_what_it_had_added(self):
+        channels, tributaries = self.rivers()
+        reads = []
+        def step(what: str) -> None:
+            if what.startswith("讀取「"):        # a source opened; copying a part says "讀取河道 …"
+                reads.append(what)
+                if len(reads) == 2:
+                    raise Stop()
+        with self.assertRaises(Stop) as caught:
+            self.add(channels, tributaries, step=step)
+        self.assertEqual([a["part"] for a in caught.exception.partial.added], ["river-channels"])
+        self.assertEqual(caught.exception.partial.changed, ["river-channels"])
+        self.assertTrue((self.packs / "river-channels" / "manifest.json").exists())
+
     def test_an_elevation_model_with_an_infinite_height_is_added_with_it_missing(self):
         tif = pf.elevation_tif(self.here / "dem" / "dem.tif", [[float("inf"), 20.0, 30.0], [5.0, 6.0, 7.0], [1.0, 2.0, 3.0]])
         self.assertEqual(self.add(tif).problems, [])

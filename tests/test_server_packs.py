@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 from editor import server
-from geomaps import paths
+from geomaps import packs, paths
 from tests import pack_files as pf
 
 SERVER = Path(server.__file__)
@@ -101,3 +101,19 @@ class PacksServerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CalledOffAnswerTest(unittest.TestCase):
+    """What the page is told when adding is called off: what went in before, if anything did."""
+
+    def test_nothing_added_before_is_said_to_leave_the_data_as_it_was(self) -> None:
+        for partial in (None, packs.Outcome()):
+            with self.subTest(partial=partial):
+                self.assertEqual(server.called_off(partial), {"error": "已取消，圖資維持原狀", "cancelled": True, "added": []})
+
+    def test_what_was_added_before_is_named(self) -> None:
+        added = [{"part": "river-channels", "title": "河道", "edition": "1140101", "verified": True, "source": "riverpoly.zip"}]
+        answer = server.called_off(packs.Outcome(added=added))
+        self.assertEqual((answer["cancelled"], answer["added"]), (True, added))
+        self.assertIn("已加裝河道", answer["error"])
+        self.assertNotIn("維持原狀", answer["error"].split("，")[0])

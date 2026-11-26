@@ -85,6 +85,15 @@ class Jobs:
 JOBS = Jobs()
 
 
+def called_off(partial: packs.Outcome | None) -> dict:
+    """What the page is told when adding is called off. Sources finished before then stay added, and are named."""
+    added = partial.added if partial else []
+    if not added:
+        return {"error": "已取消，圖資維持原狀", "cancelled": True, "added": []}
+    titles = "、".join(entry["title"] for entry in added)
+    return {"error": f"已取消。取消前已加裝{titles}，其餘維持原狀", "cancelled": True, "added": added}
+
+
 def take_turn(watch: engine.Watch) -> None:
     """Waits for the engine to be free, and holds it. Raises Cancelled if the drawing is called off while it waits."""
     watch.stage = STAGE_WAITING
@@ -341,7 +350,12 @@ class Handler(BaseHTTPRequestHandler):
                         watch.stage = what
                         if watch.cancelled:
                             raise Cancelled()
-                    outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True)
+                    try:
+                        outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True)
+                    except BaseException as error:      # called off or failed: the parts finished before stay added, what they replaced is stale
+                        if getattr(error, "partial", None):
+                            prepare.forget(error.partial.changed)
+                        raise
                     prepare.forget(outcome.changed)
                 finally:
                     ENGINE.release()
@@ -349,8 +363,8 @@ class Handler(BaseHTTPRequestHandler):
                 ADDING.release()
             log.info("added data: %s", json.dumps(outcome.as_json(), ensure_ascii=False))
             return self._json(HTTPStatus.OK, {**outcome.as_json(), **pack_report()})
-        except Cancelled:
-            return self._json(HTTPStatus.CONFLICT, {"error": "已取消，圖資維持原狀", "cancelled": True, **pack_report()})
+        except Cancelled as error:
+            return self._json(HTTPStatus.CONFLICT, {**called_off(getattr(error, "partial", None)), **pack_report()})
         except (ValueError, json.JSONDecodeError) as error:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
         except Exception:

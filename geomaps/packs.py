@@ -506,8 +506,9 @@ def add(sources: list, folder: Path, step: Callable[[str], None], app_version: s
     one that cannot be used is a problem in the outcome and does not stop the others.
 
     `step(what is being done)` is called often; whatever it raises (a call to stop) ends the run, and
-    nothing half-done is left. Editions the program does not know are not added unless `accept_unverified`:
-    they come back in `unverified`, for the teacher to be asked.
+    nothing half-done is left. Parts finished before then stay added: the error raised carries the outcome
+    so far as `partial`, so the caller can say so and forget what those parts replaced. Editions the program
+    does not know are not added unless `accept_unverified`: they come back in `unverified`, for the teacher to be asked.
     """
     outcome, taken = Outcome(), set()
     try:
@@ -517,6 +518,9 @@ def add(sources: list, folder: Path, step: Callable[[str], None], app_version: s
                 _add_source(Path(path), folder, step, app_version, accept_unverified, outcome, taken)
     except Busy as error:
         outcome.problems.append({"source": "", "error": str(error)})
+    except BaseException as error:
+        error.partial = outcome
+        raise
     return outcome
 
 
