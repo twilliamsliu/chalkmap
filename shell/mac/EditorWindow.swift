@@ -117,6 +117,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     private var afterSaving: Leaving?                           // the next recipe save is the one chosen in the question
     private var asking = false                                  // the closing question is on its way or on screen
     private(set) var mayClose = false                           // the user has settled what happens to unsaved changes
+    private var serverGone = false                              // the server ended: the window is closing, staying is not offered
     private var reloads = 0
 
     /// The window comes up at once, showing the splash; `load` then brings the editor in beneath it.
@@ -507,7 +508,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             } catch {
                 self.failed(error)
-                if then == .replace { self.ask("stay") }
+                self.notSaved(then)
                 return nil
             }
             let temporary = folder.appendingPathComponent(destination.lastPathComponent)
@@ -522,7 +523,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         panel.beginSheetModal(for: window) { [weak self] answer in
             guard answer == .OK, let destination = panel.url else {
                 self?.ask("say", Text.notSaved)
-                if then == .replace { self?.ask("stay") }
+                self?.notSaved(then)
                 return completionHandler(nil)
             }
             completionHandler(begin(destination))
@@ -540,8 +541,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
                 try files.moveItem(at: saving.temporary, to: saving.destination)
             }
         } catch {
-            if saving.then == .replace { ask("stay") }
-            return failed(error)
+            failed(error)
+            return notSaved(saving.then)
         }
         let name = saving.destination.lastPathComponent
         guard saving.isRecipe else {
@@ -562,7 +563,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if let saving = savings.removeValue(forKey: ObjectIdentifier(download)) {
             try? FileManager.default.removeItem(at: saving.temporary.deletingLastPathComponent())
-            if saving.then == .replace { ask("stay") }
+            notSaved(saving.then)
         } else if (error as NSError).code == NSURLErrorCancelled {
             return                                              // cancelled in the panel, and already said so
         }
@@ -599,6 +600,25 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         if window.isMiniaturized { window.deminiaturize(nil) }
         guard window.attachedSheet == nil else { return window.makeKeyAndOrderFront(nil) }     // a panel is already asking something
         asking = true
+        closeOrAsk()
+    }
+
+    /// The server ended unexpectedly: the window closes, whatever is on screen. Saving goes through the page
+    /// and this shell, not the server, so changes not yet saved are still asked about, with no way to stay.
+    func closeAfterLoss() {
+        serverGone = true
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }         // a panel or question left open
+        // Ending it may itself bring the question back (a save panel called off): asked once, after it has had its say.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.asking, !self.mayClose else { return }
+            self.asking = true
+            self.closeOrAsk()
+        }
+    }
+
+    /// Closes, or asks about the changes first if the page has any.
+    private func closeOrAsk() {
         var answered = false
         let decide: (Bool) -> Void = { [weak self] edited in
             guard let self, !answered else { return }
@@ -618,26 +638,29 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         alert.messageText = Text.unsaved(state.documentName)
         alert.informativeText = Text.unsavedDetail
         alert.addButton(withTitle: Text.save)
-        alert.addButton(withTitle: Text.cancel)
+        if !serverGone { alert.addButton(withTitle: Text.cancel) }
         alert.addButton(withTitle: Text.dontSave)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         alert.beginSheetModal(for: window) { [weak self] answer in
             guard let self else { return }
             self.asking = false
+            // Once the server is gone there are two buttons, the second being Don't Save. (A question ended
+            // because the server went is neither: it is asked again.)
+            let answer = self.serverGone && answer == .alertSecondButtonReturn ? .alertThirdButtonReturn : answer
             switch answer {
             case .alertFirstButtonReturn:
                 guard self.allows(.save) else {
-                    if leaving == .replace { self.ask("stay") }
+                    self.notSaved(leaving)
                     return self.ask("say", Text.busyNotSaved)
                 }
                 self.afterSaving = leaving
                 self.run(.save)
                 // If the save never reaches its panel, a later, ordinary save must not close the window or replace the map.
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveStartSeconds) { [weak self] in
-                    guard let self, self.afterSaving != nil else { return }
-                    if self.afterSaving == .replace { self.ask("stay") }
+                    guard let self, let then = self.afterSaving else { return }
                     self.afterSaving = nil
+                    self.notSaved(then)
                 }
             case .alertThirdButtonReturn:
                 if leaving == .close { self.close() } else { self.ask("proceed") }
@@ -645,6 +668,15 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
                 if leaving == .replace { self.ask("stay") }
             }
         }
+    }
+
+    /// A save chosen in the closing question did not happen. The page keeps its map and the window stays,
+    /// except once the server is gone: then the question comes again, so that the program still ends.
+    private func notSaved(_ then: Leaving?) {
+        if then == .replace { ask("stay") }
+        guard then == .close, serverGone, !asking else { return }
+        asking = true
+        DispatchQueue.main.async { [weak self] in self?.askAboutChanges(before: .close) }
     }
 
     private func close() {

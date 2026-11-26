@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func startServer(_ launch: Launch) {
         server.start(launch, ready: { [weak self] result in self?.serverAnswered(result) },
-                     lost: { [weak self] in self?.giveUp(Text.stoppedUnexpectedly, Text.reopen) })
+                     lost: { [weak self] in self?.serverLost() })
     }
 
     private func serverAnswered(_ result: Result<Int, EditorServer.Failure>) {
@@ -179,6 +179,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .noAnswer: return "出圖程式啟動後沒有回應。" + hint
         case .exited(let status): return "出圖程式一啟動就結束了（代碼 \(status)）。" + hint
         }
+    }
+
+    /// The server ended after the editor was up. The window closes after this is said, through the editor,
+    /// which still lets unsaved changes be saved: closing is never left to a question that can be put off.
+    private func serverLost() {
+        guard let editor, !editor.mayClose else { return giveUp(Text.stoppedUnexpectedly, Text.reopen) }
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = Text.stoppedUnexpectedly
+        alert.informativeText = Text.reopenAfterSaving
+        alert.addButton(withTitle: Text.ok)
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+        editor.closeAfterLoss()
     }
 
     private func giveUp(_ title: String, _ detail: String) {

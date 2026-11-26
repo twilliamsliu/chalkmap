@@ -7,6 +7,7 @@ enum Text {
     static let cannotStart = "地理出圖沒有辦法啟動"
     static let stoppedUnexpectedly = "出圖程式意外結束了"
     static let reopen = "請重新打開「地理出圖」。還沒儲存的設定不會保留。"
+    static let reopenAfterSaving = "請重新打開「地理出圖」。有還沒儲存的更動的話，按「好」之後可以先存起來。"
     static let cannotSave = "檔案沒有存成功"
     static let cannotShow = "編輯畫面沒有辦法顯示"
     static let notSaved = "沒有儲存"
