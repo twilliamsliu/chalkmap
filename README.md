@@ -78,6 +78,18 @@ for each file. `helpers.js` is put in front of every test file.
 With `--check FILE.png` beside `--page-test`, the shell saves a picture of the page as the script left it:
 a way to look at a state of the page that takes steps to reach.
 
+## Before taking a new engine
+
+The engine's version is pinned. Before taking another, draw the samples with both and look at what changed:
+
+```sh
+python3 prep/samples.py draw /tmp/samples-now
+python3 prep/samples.py draw /tmp/samples-new --engine PATH/TO/new/rustgis-cli
+python3 prep/samples.py compare /tmp/samples-now /tmp/samples-new      # a diff-NAME.png beside each map that changed
+```
+
+Drawing the samples twice with one engine gives the same files: any difference is the engine's.
+
 ## Layout
 
 | Path | What it holds |
@@ -127,6 +139,7 @@ a way to look at a state of the page that takes steps to reach.
 | `prep/world.py` | One-off data preparation: Natural Earth countries with Traditional Chinese names |
 | `prep/dem.py` | `geomaps/elevation.py` from the command line |
 | `prep/packs.py` | Adding, listing and removing the data sets from the command line (`data/packs/` in development) |
+| `prep/samples.py` | Sample maps drawn with one engine and compared with another, pixel by pixel: run before taking a new `rustgis-cli` |
 | `LICENSE`, `NOTICE` | Apache-2.0, and the copyright and palette credits |
 | `DATA-SOURCES.md` | Every data set, bundled or added by the teacher: agency, edition, licence, checksum, what was done to it |
 | `packaging/licenses/python/` | Licence texts of the libraries compiled into the bundled Python |
