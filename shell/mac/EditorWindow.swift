@@ -256,65 +256,76 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             web.callAsyncJavaScript("window.pageTestHeard?.(JSON.parse(text))", arguments: ["text": text], in: nil, in: .page, completionHandler: nil)
             return
         }
+        guard follow(news) else { return }                      // news of a kind this shell does not know
+        if !state.ready { firstWord() }
+    }
+
+    /// Does what the page's news calls for (`tellHost` in editor/static/shell.js). False for news of a kind this shell does not know.
+    private func follow(_ news: [String: Any]) -> Bool {
         switch news["kind"] as? String {
-        case "actions":
-            state.can = news["can"] as? [String: Bool] ?? [:]
-        case "document":
-            state.documentName = news["name"] as? String
-            state.edited = news["edited"] as? Bool ?? false
-            state.started = news["started"] as? Bool ?? false
-            showDocument()
-        case "opened":
-            // A file is now the map on screen. Which one is known for certain or not at all: by the number
-            // this shell gave with it, or as the one just picked in the page's Open panel. Left unknown,
-            // Save asks where to write; a guess could write this map over another file of the same name.
-            let name = news["name"] as? String
-            let file = (news["offer"] as? Int).map { offers[$0] } ?? chosen
-            documentFile = file.flatMap { $0.lastPathComponent == name ? $0 : nil }
-            offers = [:]
-            chosen = nil
-            if let documentFile {
-                recent.note(documentFile)
-                ask("pictured", RecentFiles.key(of: documentFile.standardizedFileURL.path))
-            }
-            showDocument()
+        case "actions": state.can = news["can"] as? [String: Bool] ?? [:]
+        case "document": documentSaid(news)
+        case "opened": fileOpened(news)
         case "choosing":                                        // the file chooser about to come up is for a table of figures
             choosingTableUntil = news["what"] as? String == "table" ? Date().addingTimeInterval(Self.choosingHolds) : .distantPast
         case "theme":                                           // the user's choice of light, dark or the system's
             let theme = news["theme"] as? String
             UserDefaults.standard.set(theme, forKey: Self.themeKey)
             wear(theme)
-        case "saving":                                          // a recipe is on its way: Save, or Save As
-            saveElsewhere = news["elsewhere"] as? Bool ?? true
-        case "print":
-            printSheet(news)
-        case "reveal":
-            if let file = lastExport { NSWorkspace.shared.activateFileViewerSelecting([file]) }
-        case "chooseData":                                      // the page's own button for adding data
-            chooseData()
-        case "quit":                                            // the terms were not agreed to: the program closes
-            NSApp.terminate(nil)
-        case "openRecent":
-            if let index = news["index"] as? Int, recent.files.indices.contains(index) { open(file: recent.files[index]) }
-        case "unsaved":                                         // a new map or another file was asked for over unsaved changes
-            if asking || window.attachedSheet != nil {
-                ask("stay")
-            } else {
-                asking = true
-                askAboutChanges(before: .replace)
-            }
-        default:
-            return
+        case "saving": saveElsewhere = news["elsewhere"] as? Bool ?? true      // a recipe is on its way: Save, or Save As
+        case "print": printSheet(news)
+        case "reveal": if let file = lastExport { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        case "chooseData": chooseData()                         // the page's own button for adding data
+        case "quit": NSApp.terminate(nil)                       // the terms were not agreed to: the program closes
+        case "openRecent": if let index = news["index"] as? Int, recent.files.indices.contains(index) { open(file: recent.files[index]) }
+        case "unsaved": unsavedSaid()
+        default: return false
         }
-        if !state.ready {                                       // the page has spoken: its commands exist
-            state.ready = true
-            reveal()
-            tellRecent()
-            waitingToOpen.forEach(open(file:))
-            waitingToOpen = []
-            if !waitingData.isEmpty { addData(waitingData) }
-            waitingData = []
+        return true
+    }
+
+    private func documentSaid(_ news: [String: Any]) {
+        state.documentName = news["name"] as? String
+        state.edited = news["edited"] as? Bool ?? false
+        state.started = news["started"] as? Bool ?? false
+        showDocument()
+    }
+
+    /// A file is now the map on screen. Which one is known for certain or not at all: by the number this shell
+    /// gave with it, or as the one just picked in the page's Open panel. Left unknown, Save asks where to write;
+    /// a guess could write this map over another file of the same name.
+    private func fileOpened(_ news: [String: Any]) {
+        let name = news["name"] as? String
+        let file = (news["offer"] as? Int).map { offers[$0] } ?? chosen
+        documentFile = file.flatMap { $0.lastPathComponent == name ? $0 : nil }
+        offers = [:]
+        chosen = nil
+        if let documentFile {
+            recent.note(documentFile)
+            ask("pictured", RecentFiles.key(of: documentFile.standardizedFileURL.path))
         }
+        showDocument()
+    }
+
+    /// A new map or another file was asked for over unsaved changes.
+    private func unsavedSaid() {
+        if asking || window.attachedSheet != nil {
+            ask("stay")
+        } else {
+            asking = true
+            askAboutChanges(before: .replace)
+        }
+    }
+
+    /// The page has spoken for the first time: its commands exist, and what waited for them is handed over.
+    private func firstWord() {
+        state.ready = true
+        reveal()
+        tellRecent()
+        waitingToOpen.forEach(open(file:))
+        waitingToOpen = []
+        if !waitingData.isEmpty { addData(waitingData) }
+        waitingData = []
     }
 
     /// The title bar says which file this is and, by the dot in the close button, whether it has changes.

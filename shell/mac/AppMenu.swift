@@ -54,7 +54,18 @@ enum AppMenu {
 
     static func build(recent: RecentMenu) -> NSMenu {
         let bar = NSMenu()
-        bar.addItem(submenu(Text.appName, [
+        [applicationMenu(), fileMenu(recent: recent), editMenu(), viewMenu()].forEach(bar.addItem)
+        let window = windowMenu()
+        bar.addItem(window)
+        NSApp.windowsMenu = window.submenu
+        let help = helpMenu()
+        bar.addItem(help)
+        NSApp.helpMenu = help.submenu
+        return bar
+    }
+
+    private static func applicationMenu() -> NSMenuItem {
+        submenu(Text.appName, [
             item("關於「\(Text.appName)」", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             .separator(),
             editor("設定⋯", .settings, ","),
@@ -64,10 +75,13 @@ enum AppMenu {
             item("顯示全部", #selector(NSApplication.unhideAllApplications(_:))),
             .separator(),
             item("結束「\(Text.appName)」", #selector(NSApplication.terminate(_:)), "q"),
-        ]))
+        ])
+    }
+
+    private static func fileMenu(recent: RecentMenu) -> NSMenuItem {
         let recents = submenu("打開最近使用過的檔案", [])
         recents.submenu?.delegate = recent
-        bar.addItem(submenu("檔案", [
+        return submenu("檔案", [
             editor("新增", .new, "n"),
             editor("打開⋯", .open, "o"),
             recents,
@@ -84,9 +98,12 @@ enum AppMenu {
             editor("列印⋯", .print, "p"),
             .separator(),
             item("關閉視窗", #selector(NSWindow.performClose(_:)), "w"),
-        ]))
-        // Undo and Redo go to the page, which undoes typing in a text box and a change to the map anywhere else.
-        bar.addItem(submenu("編輯", [
+        ])
+    }
+
+    /// Undo and Redo go to the page, which undoes typing in a text box and a change to the map anywhere else.
+    private static func editMenu() -> NSMenuItem {
+        submenu("編輯", [
             editor("還原", .undo, "z"),
             editor("重做", .redo, "z", [.command, .shift]),
             .separator(),
@@ -94,8 +111,11 @@ enum AppMenu {
             item("拷貝", #selector(NSText.copy(_:)), "c"),
             item("貼上", #selector(NSText.paste(_:)), "v"),
             item("全選", #selector(NSText.selectAll(_:)), "a"),
-        ]))
-        bar.addItem(submenu("顯示方式", [
+        ])
+    }
+
+    private static func viewMenu() -> NSMenuItem {
+        submenu("顯示方式", [
             editor("放大", .zoomIn, "+"),
             editor("縮小", .zoomOut, "-"),
             editor("完整範圍", .zoomFit, "0"),
@@ -106,14 +126,18 @@ enum AppMenu {
             editor("專注模式", .focus, "f", [.command, .shift]),
             .separator(),
             item("進入全螢幕", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control]),
-        ]))
-        let window = submenu("視窗", [
+        ])
+    }
+
+    private static func windowMenu() -> NSMenuItem {
+        submenu("視窗", [
             item("縮到最小", #selector(NSWindow.performMiniaturize(_:)), "m"),
             item("縮放", #selector(NSWindow.performZoom(_:))),
         ])
-        bar.addItem(window)
-        NSApp.windowsMenu = window.submenu
-        let help = submenu("輔助說明", [
+    }
+
+    private static func helpMenu() -> NSMenuItem {
+        submenu("輔助說明", [
             item(Text.help, #selector(AppDelegate.showHelp(_:)), "?"),
             editor("導覽", .tour, ""),
             .separator(),
@@ -122,9 +146,6 @@ enum AppMenu {
             .separator(),
             item("在 Finder 顯示授權檔案", #selector(AppDelegate.revealLicences(_:))),
         ])
-        bar.addItem(help)
-        NSApp.helpMenu = help.submenu
-        return bar
     }
 
     /// The command a menu item stands for, if it is one of the editor's.

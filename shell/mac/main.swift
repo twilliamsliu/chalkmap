@@ -231,56 +231,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// With `--stage start` it only pictures the start card. With `--recipe FILE` it also presses File >
     /// Save after the change, which must write over FILE without a panel: give it a copy.
     private func check(_ editor: EditorWindow, into file: URL, startCard: Bool) {
-        let say: (String) -> Void = { FileHandle.standardOutput.write(($0 + "\n").data(using: .utf8)!) }
-        let after: (Double, @escaping () -> Void) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }
-        let press: (String, String) -> Void = { menu, title in
-            if let items = NSApp.mainMenu?.item(withTitle: menu)?.submenu, let item = items.item(withTitle: title) {
-                items.performActionForItem(at: items.index(of: item))
-            }
-        }
-        let document = { "title: \(editor.window.title) edited: \(editor.window.isDocumentEdited)" }
-        editor.heard = { say("page: \($0.prefix(400))") }
+        editor.heard = { Self.say("page: \($0.prefix(400))") }
         let beside = file.deletingPathExtension().appendingPathExtension("splash.png")
         if let picture = editor.splashPicture() { try? picture.write(to: beside) }
         // The terms come up first, as on any first launch; the check answers them in its own folder (Launch.checking).
-        after(2) { editor.press("terms-accept") }
-        after(3) { editor.press("tour-later") }
+        Self.after(2) { editor.press("terms-accept") }
+        Self.after(3) { editor.press("tour-later") }
         if startCard {
-            return after(4) {
-                say(document())
+            return Self.after(4) {
+                Self.say(Self.document(editor))
                 editor.snapshot(to: file) { exit(0) }
             }
         }
-        after(5) {
-            say("menus before: \(self.menuStates())")
-            press("顯示方式", "縮小")
-            after(4) {
-                say("menus after: \(self.menuStates())")
-                say(document())
-                let opened = self.launch?.recipe != nil
-                if opened { press("檔案", "儲存") }
-                after(opened ? 2 : 0) {
-                    if opened { say("after save: \(document()) panel: \(editor.window.attachedSheet != nil)") }
-                    press("編輯", "還原")
-                    after(3) {
-                        say("after undo: \(document())")
-                        press("編輯", "重做")
-                        after(3) {
-                            say("after redo: \(document())")
-                            editor.run(.new)                    // the templates, over the map: nothing is lost yet, nothing asked
-                            after(1) {
-                                say("asked on showing the templates: \(editor.window.attachedSheet != nil)")
-                                editor.press("start-template")  // a template in place of the changed map: must ask first
-                                after(1.5) {
-                                    say("asked about unsaved changes: \(editor.window.attachedSheet != nil)")
-                                    editor.snapshot(to: file) { exit(0) }
-                                }
-                            }
-                        }
+        Self.after(5) { self.checkChanging(editor, into: file) }
+    }
+
+    /// Zooms out from the menu, saves over the recipe given if there is one, then undoes and redoes the change.
+    private func checkChanging(_ editor: EditorWindow, into file: URL) {
+        Self.say("menus before: \(menuStates())")
+        Self.press("顯示方式", "縮小")
+        Self.after(4) {
+            Self.say("menus after: \(self.menuStates())")
+            Self.say(Self.document(editor))
+            let opened = self.launch?.recipe != nil
+            if opened { Self.press("檔案", "儲存") }
+            Self.after(opened ? 2 : 0) {
+                if opened { Self.say("after save: \(Self.document(editor)) panel: \(editor.window.attachedSheet != nil)") }
+                Self.press("編輯", "還原")
+                Self.after(3) {
+                    Self.say("after undo: \(Self.document(editor))")
+                    Self.press("編輯", "重做")
+                    Self.after(3) {
+                        Self.say("after redo: \(Self.document(editor))")
+                        self.checkLeaving(editor, into: file)
                     }
                 }
             }
         }
+    }
+
+    /// Shows the templates over the changed map (nothing asked), then starts one in its place (asked first).
+    private func checkLeaving(_ editor: EditorWindow, into file: URL) {
+        editor.run(.new)
+        Self.after(1) {
+            Self.say("asked on showing the templates: \(editor.window.attachedSheet != nil)")
+            editor.press("start-template")
+            Self.after(1.5) {
+                Self.say("asked about unsaved changes: \(editor.window.attachedSheet != nil)")
+                editor.snapshot(to: file) { exit(0) }
+            }
+        }
+    }
+
+    private static func say(_ line: String) {
+        FileHandle.standardOutput.write((line + "\n").data(using: .utf8)!)
+    }
+
+    private static func after(_ seconds: Double, _ then: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: then)
+    }
+
+    /// Chooses a menu item as a user would, by the titles of its menu and of itself.
+    private static func press(_ menu: String, _ title: String) {
+        if let items = NSApp.mainMenu?.item(withTitle: menu)?.submenu, let item = items.item(withTitle: title) {
+            items.performActionForItem(at: items.index(of: item))
+        }
+    }
+
+    private static func document(_ editor: EditorWindow) -> String {
+        "title: \(editor.window.title) edited: \(editor.window.isDocumentEdited)"
     }
 
     /// Runs a test script in the page once the page has started, prints what the script returns after
