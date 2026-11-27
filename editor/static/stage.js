@@ -67,7 +67,7 @@ export function showStage() {
   dom.work.hidden = s.browsing;
   dom.work.dataset.focus = s.focused ? "on" : "off";
   dom.leaveFocus.hidden = !s.focused;
-  dom.focusBar.hidden = !s.focused;
+  dom.focusDock.hidden = !s.focused;
   if (!s.focused) pointer.leave();
   dom.print.hidden = !s.options.hosted;      // printing is the shell's: a browser has its own
   dom.exportMenu.open = false;

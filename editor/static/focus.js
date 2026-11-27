@@ -9,6 +9,37 @@ import { showStage } from "./stage.js";
 import { placePage } from "./page.js";
 
 const OUTLINES_PATIENCE_MS = 15000;
+const DOCK_PEEK_MS = 2000;           // the bar shows this long on coming into focus mode, so it is seen to be there
+const DOCK_LINGER_MS = 600;          // and stays this long after the hand leaves it: slipping off it for a moment does not hide it
+
+// The bar of the pointer's settings is out of sight, with only its handle at the foot of the desk, unless the hand is
+// near it, a control in it has the keys, its handle was pressed, or focus mode has only just begun. (style.css .focus-dock)
+const dock = { near: false, pinned: false, peek: null, linger: null };
+
+function syncDock() {
+  const keys = dom.focusDock.contains(document.activeElement) && document.activeElement !== dom.focusHandle;
+  dom.focusDock.dataset.open = String(dock.near || dock.pinned || keys || dock.peek !== null);
+  dom.focusHandle.setAttribute("aria-expanded", String(dock.pinned));
+}
+
+// Coming into focus mode the bar shows for a moment; leaving it, the bar is put away for next time.
+function resetDock(on) {
+  clearTimeout(dock.peek);
+  clearTimeout(dock.linger);
+  Object.assign(dock, { near: false, pinned: false, linger: null, peek: on ? setTimeout(() => { dock.peek = null; syncDock(); }, DOCK_PEEK_MS) : null });
+  syncDock();
+}
+
+function bindDock() {
+  dom.focusDock.addEventListener("pointerenter", () => { clearTimeout(dock.linger); dock.near = true; syncDock(); });
+  dom.focusDock.addEventListener("pointerleave", () => {
+    clearTimeout(dock.linger);
+    dock.linger = setTimeout(() => { dock.near = false; syncDock(); }, DOCK_LINGER_MS);
+  });
+  dom.focusDock.addEventListener("focusin", syncDock);
+  dom.focusDock.addEventListener("focusout", () => setTimeout(syncDock));     // the keys have gone somewhere by then
+  dom.focusHandle.addEventListener("click", () => { dock.pinned = !dock.pinned; syncDock(); });
+}
 
 // Makes the pointer of focus mode look as `look` says, and the bar's controls show it. With the ring off its size
 // has nothing to set; with ring and county both off, nothing has.
@@ -63,6 +94,7 @@ export async function syncOutlines() {
 export function focus(on) {
   if (on === s.focused || (on && !allowed().focus)) return;
   s.focused = on;
+  resetDock(on);
   showStage();
   placePage();
   syncOutlines();
@@ -75,7 +107,7 @@ export function bindFocus() {
   // The county under it lights up too, with its name only on a map that prints the names: a fill-in map keeps its answers.
   dom.desk.addEventListener("pointermove", (event) => {
     if (!s.focused) return;
-    if (event.target.closest?.("#focus-bar, #leave-focus")) return pointer.leave();      // over the controls the pointer is just a pointer
+    if (event.target.closest?.("#focus-dock, #leave-focus")) return pointer.leave();      // over the controls the pointer is just a pointer
     const want = { ring: ["both", "ring"].includes(s.prefs.pointer), county: lightsCounties(), names: s.lastGood?.counties.labels === "name" };
     pointer.move(event, want, Number(dom.page.dataset.perMm), s.meta.frame, onTheMap());
   });
@@ -87,6 +119,7 @@ export function bindFocus() {
   dom.focusColour.addEventListener("input", () => setLook("colour", dom.focusColour.value));
   dom.focusReset.addEventListener("click", () => { for (const [key, value] of Object.entries(LOOK_DEFAULTS)) setLook(key, value); });
   dom.focusBar.addEventListener("submit", (event) => event.preventDefault());
+  bindDock();
   dom.focusMode.addEventListener("click", () => focus(true));
   dom.leaveFocus.addEventListener("click", () => focus(false));
 }

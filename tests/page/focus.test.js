@@ -17,10 +17,36 @@ test("focus mode leaves only the sheet, and Escape brings everything back", asyn
   await start("density");
   $("focus-mode").click();
   check(!shown(".toolbar") && !shown("#inspector") && !shown(".statusbar"), "toolbar, inspector and status bar are put away");
-  check(!$("leave-focus").hidden && !$("focus-bar").hidden, "the way out and the bar show");
+  check(!$("leave-focus").hidden && !$("focus-dock").hidden, "the way out and the pointer's settings show");
   await canBe({ panel: false, focus: true, view: true });
   press("Escape");
-  check(shown(".toolbar") && shown("#inspector") && $("leave-focus").hidden && $("focus-bar").hidden, "everything is back");
+  check(shown(".toolbar") && shown("#inspector") && $("leave-focus").hidden && $("focus-dock").hidden, "everything is back");
+});
+
+// The bar is out of sight unless the hand or the keys are at it, so it never hides the foot of the map. Its handle stays.
+const barOut = () => $("focus-dock").dataset.open === "true";
+test("the pointer's settings wait behind a handle, and come out for the hand, the keys or a press", async () => {
+  $("focus-mode").click();
+  check(barOut(), "they show for a moment on coming in, so it is seen that they are there");
+  await until(() => !barOut(), "them to go", 6000);
+  check(shown("#focus-handle") && getComputedStyle($("focus-bar")).pointerEvents === "none", "the handle stays; the bar takes no clicks while away");
+  $("focus-dock").dispatchEvent(new PointerEvent("pointerenter"));
+  check(barOut(), "out when the hand comes near");
+  $("focus-dock").dispatchEvent(new PointerEvent("pointerleave"));
+  check(barOut(), "not gone the instant the hand slips off");
+  await until(() => !barOut(), "them to go once the hand has left", 3000);
+  $("focus-colour").focus();
+  check(barOut(), "out while a control in it has the keys");
+  $("focus-colour").blur();
+  await until(() => !barOut(), "them to go once the keys have left", 3000);
+  $("focus-handle").click();
+  check(barOut() && $("focus-handle").getAttribute("aria-expanded") === "true", "a press keeps them out");
+  $("focus-dock").dispatchEvent(new PointerEvent("pointerleave"));
+  await sleep(1200);
+  check(barOut(), "kept out after the hand leaves");
+  $("focus-handle").click();
+  await until(() => !barOut(), "a second press to put them away", 3000);
+  press("Escape");
 });
 
 test("the county under the pointer lights up with its name, and the ring follows", async () => {

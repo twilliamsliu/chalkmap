@@ -105,13 +105,16 @@
       </div>
       <p id="message" class="message" role="alert" hidden></p>
       <span id="pointer" class="pointer" aria-hidden="true" hidden></span>
-      <form id="focus-bar" class="focus-bar" aria-label="專注模式的游標" hidden>
+      <div id="focus-dock" class="focus-dock" hidden>
+      <button type="button" id="focus-handle" class="focus-handle" aria-controls="focus-bar" aria-expanded="false" title="游標設定：滑鼠移過來就會出現，按一下讓它一直顯示"><span class="focus-grip" aria-hidden="true"></span>游標設定</button>
+      <form id="focus-bar" class="focus-bar" aria-label="專注模式的游標">
         <div id="focus-pointer" class="segments" role="group" aria-label="游標要顯示什麼"></div>
         <label class="focus-set" title="光圈與亮起來的縣市的顏色"><span>顏色</span><input type="color" id="focus-colour"></label>
         <label class="focus-set" title="光圈的大小"><span>大小</span><input type="range" id="focus-size" step="4"></label>
         <label class="focus-set" title="光圈與亮起來的縣市有多明顯"><span>亮度</span><input type="range" id="focus-strength" step="5"></label>
         <button type="button" id="focus-reset" class="focus-reset" title="顏色、大小、亮度回到原來的樣子">還原</button>
       </form>
+      </div>
       <button type="button" id="leave-focus" class="leave-focus" hidden>結束專注模式<kbd>Esc</kbd></button>
       <div id="busy" class="busy" role="status" hidden>
         <span class="busy-spinner" aria-hidden="true"></span>
