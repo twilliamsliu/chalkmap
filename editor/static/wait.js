@@ -1,6 +1,8 @@
 // A drawing that may take a while: says which step it is at and how long it has been, and offers to
 // call it off. Over the sheet for a preview, which leaves the settings free; in front of everything
 // for an export, a print or a file being opened, where nothing else should be touched meanwhile.
+import { postJson } from "./api.js";
+
 const SHOW_AFTER_MS = 500;     // a quick drawing shows no card at all
 const TICK_MS = 500;
 const CANCEL_PATIENCE_MS = 5000;
@@ -17,8 +19,7 @@ export function newJob() {
  * @returns {Promise<boolean>} whether the server knew the drawing: it may not have heard of it yet, or have answered it already */
 export async function cancelJob(job) {
   try {
-    const response = await fetch("/api/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job }),
-      signal: AbortSignal.timeout(CANCEL_PATIENCE_MS) });
+    const response = await postJson("/api/cancel", { job }, AbortSignal.timeout(CANCEL_PATIENCE_MS));
     return response.ok && (await response.json()).cancelled === true;
   } catch { return false; }    // the server is gone or busy: the request's own patience ends the wait
 }
@@ -72,4 +73,25 @@ export function waiting(holders, { job, title, modal }) {
     part("cancel").onclick = null;
     if (modal) { box.removeEventListener("cancel", onEscape); if (box.open) box.close(); } else box.hidden = true;
   };
+}
+
+// Sends a request and waits at most `patienceMs` for it, so a drawing that never ends cannot leave
+// the page waiting, with its buttons off, for ever. Meanwhile `title` shows with a way to call it off:
+// over the sheet, or with `modal` in front of everything. Called off, the error thrown has `cancelled` set.
+export async function post(path, body, patienceMs, title, modal = false, job = newJob()) {
+  const done = waiting({ card: document.getElementById("busy"), dialog: document.getElementById("wait") }, { job, title, modal });
+  let response;
+  try {
+    response = await postJson(path, { ...body, job }, AbortSignal.timeout(patienceMs));
+  } catch (error) {
+    if (error.name !== "TimeoutError") throw new Error("連不上出圖程式，請重新打開「地理出圖」。");
+    cancelJob(job);            // the server would go on drawing something nobody waits for
+    throw new Error(`等了 ${patienceMs / 1000} 秒還沒有結果，這一次先放棄。可以再試一次，或把範圍、解析度調小。`);
+  } finally {
+    done();
+  }
+  if (response.ok) return response;
+  let answer = {};
+  try { answer = await response.json(); } catch { /* not JSON: the status says what there is to say */ }
+  throw Object.assign(new Error(answer.error || `伺服器回應 ${response.status}`), { cancelled: answer.cancelled === true });
 }

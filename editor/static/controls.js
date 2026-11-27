@@ -1,6 +1,7 @@
 // Builds the settings rail from the recipe. Every control reads its value from the recipe and
 // reports a change as (path, value); it never keeps state of its own.
 
+import { el } from "./elements.js";
 import { KINDS as NOTE_KINDS, withNote } from "./notes.js";
 import { blend, browserStore, keepSaved, lastPalette, rememberLast, savedPalettes, withSaved, withoutSaved } from "./palettes.js";
 
@@ -12,19 +13,6 @@ export const PRESETS = {
   "離島": ["澎湖縣", "金門縣", "連江縣"],
 };
 const NAME_SEPARATORS = /[、,，\s]+/;
-
-export function el(tag, props = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key === "class") node.className = value;
-    else if (key === "text") node.textContent = value;
-    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-    else if (value === true) node.setAttribute(key, "");
-    else if (value !== false && value != null) node.setAttribute(key, value);
-  }
-  node.append(...children);
-  return node;
-}
 
 // A group of settings under a heading, with a word after the heading saying what is set inside.
 function group(title, hint, children) {

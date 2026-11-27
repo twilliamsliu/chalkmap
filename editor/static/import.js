@@ -1,6 +1,6 @@
 // Bringing in the user's own figures for the counties: from a CSV file, or cells pasted out of a spreadsheet.
 // The dialog shows what was read and what could not be used before anything is put on the map.
-import { el } from "./controls.js";
+import { el } from "./elements.js";
 import { decode, parseTable, readTable, figures, blankTable } from "./csv.js";
 import { $, s } from "./state.js";
 import { tellHost } from "./shell.js";

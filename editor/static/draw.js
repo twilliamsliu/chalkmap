@@ -2,7 +2,7 @@
 // what comes of it.
 import { buildControls, buildDisplay, openNoteRow } from "./controls.js";
 import { remember, stepBack } from "./history.js";
-import { newJob, cancelJob, waiting } from "./wait.js";
+import { newJob, post } from "./wait.js";
 import { $, dom, s, clone, typing, typingAnywhere } from "./state.js";
 import { showStatus, showMessage, showScale } from "./status.js";
 import { syncActions, allowed } from "./actions.js";
@@ -19,7 +19,6 @@ const RENDER_DELAY_MS = 250;
 
 export const RENDER_PATIENCE_MS = 120000;   // how long a drawing may take before the page gives up on it
 
-const waitHolders = { card: $("busy"), dialog: $("wait") };
 
 function assign(target, path, value) {
   const keys = path.split(".");
@@ -89,28 +88,6 @@ export function schedule(delay = RENDER_DELAY_MS) {
   clearTimeout(s.timer);
   s.timer = setTimeout(() => { s.timer = null; draw(); }, delay);
   syncActions();
-}
-
-// Sends a request and waits at most `patienceMs` for it, so a drawing that never ends cannot leave
-// the page waiting, with its buttons off, for ever. Meanwhile `title` shows with a way to call it off:
-// over the sheet, or with `modal` in front of everything. Called off, the error thrown has `cancelled` set.
-export async function post(path, body, patienceMs, title, modal = false, job = newJob()) {
-  const done = waiting(waitHolders, { job, title, modal });
-  let response;
-  try {
-    response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, job }),
-      signal: AbortSignal.timeout(patienceMs) });
-  } catch (error) {
-    if (error.name !== "TimeoutError") throw new Error("連不上出圖程式，請重新打開「地理出圖」。");
-    cancelJob(job);            // the server would go on drawing something nobody waits for
-    throw new Error(`等了 ${patienceMs / 1000} 秒還沒有結果，這一次先放棄。可以再試一次，或把範圍、解析度調小。`);
-  } finally {
-    done();
-  }
-  if (response.ok) return response;
-  let answer = {};
-  try { answer = await response.json(); } catch { /* not JSON: the status says what there is to say */ }
-  throw Object.assign(new Error(answer.error || `伺服器回應 ${response.status}`), { cancelled: answer.cancelled === true });
 }
 
 export async function draw() {

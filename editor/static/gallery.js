@@ -1,6 +1,6 @@
 // The first screen: a wall of ready-made maps. Picking one and pressing Start draws it; everything
 // about it can then be changed in the inspector. The last card leads to the same choices one by one.
-import { el } from "./controls.js";
+import { el } from "./elements.js";
 
 const TURNS = [["portrait", "直式"], ["landscape", "橫式"]];
 const RETRY_MS = 8000;

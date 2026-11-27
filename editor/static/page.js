@@ -1,5 +1,6 @@
 // The sheet on the desk: its size, the parts of the drawing that can be clicked, and the settings a click leads to.
-import { showTab, el } from "./controls.js";
+import { el } from "./elements.js";
+import { showTab } from "./controls.js";
 import { editInPlace, placeInPlace } from "./inline.js";
 import { placeNotes } from "./annotate.js";
 import { dom, s, typing } from "./state.js";

@@ -1,7 +1,7 @@
 // What follows the pointer in focus mode, so a class can see where the teacher points: a ring around it,
 // and the county under it lit up. The preview is one picture; the counties' outlines come from the server,
 // in millimetres of the sheet, and lie over it unseen until the pointer is on one.
-import { el } from "./controls.js";
+import { el } from "./elements.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const CLIP_ID = "outline-window";

@@ -1,6 +1,7 @@
 // The terms of use, agreed to once on this computer (editor/terms.py keeps the record), and then the offer
 // of a tour. Until they are agreed to nothing else on the page can be used: actions.js allows nothing while
 // the dialog is up, and a shell's menus follow that.
+import { postJson } from "./api.js";
 import { $, dom, s } from "./state.js";
 import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
@@ -96,8 +97,7 @@ async function showTerms() {
 async function accept() {
   $("terms-accept").disabled = true;
   try {
-    const response = await fetch("/api/terms", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ version }) });
+    const response = await postJson("/api/terms", { version });
     if (response.status === 409) {
       await showTerms();
       return problem("使用條款剛剛更新了，請再讀一次。");

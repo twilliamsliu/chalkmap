@@ -1,5 +1,5 @@
 // Typing a text of the sheet (the title, the subtitle) where it stands on the map, instead of in the inspector.
-import { el } from "./controls.js";
+import { el } from "./elements.js";
 
 const POINT_MM = 0.3528;
 const MAX_LENGTH = 200;

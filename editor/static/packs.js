@@ -1,12 +1,14 @@
 // The data sets a teacher downloads and adds: the elevation model and the rivers (geomaps/packs.py).
 // The dialog that says where to get them and adds them, and what the rest of the page asks of them:
 // which are added, which a recipe needs, and the note beside the sheet when a map draws one not added.
-import { el } from "./controls.js";
+import { el } from "./elements.js";
 import { $, dom, s, typing } from "./state.js";
 import { tellHost } from "./shell.js";
 import { showStatus } from "./status.js";
 import { syncActions } from "./actions.js";
-import { post, schedule, showSettings } from "./draw.js";
+import { schedule, showSettings } from "./draw.js";
+import { post } from "./wait.js";
+import { postJson } from "./api.js";
 import { showStart } from "./stage.js";
 
 const ADD_PATIENCE_MS = 15 * 60 * 1000;     // the elevation model takes about a quarter of a minute; a slow disk, more
@@ -205,7 +207,7 @@ async function removePack(id) {
   let answer = {};
   let ok = false;
   try {
-    const response = await fetch("/api/packs/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pack: id }) });
+    const response = await postJson("/api/packs/remove", { pack: id });
     ok = response.ok;
     answer = await response.json();
   } catch {
