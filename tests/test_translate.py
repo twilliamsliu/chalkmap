@@ -186,7 +186,8 @@ class SourcesTest(unittest.TestCase):
     def _recipe(self, width: float = 210, **layers) -> dict:
         return {"base": "taiwan", "page": {"width": width, "height": 297}, "title": "", "subtitle": "",
                 "show": {"title": False, "subtitle": False, "sources": True},
-                "counties": {"fill": layers.get("fill", "plain")}, "contours": {"show": layers.get("contours", False)},
+                "counties": {"fill": layers.get("fill", "plain"), "level": layers.get("level", "county")},
+                "contours": {"show": layers.get("contours", False)},
                 "rivers": {"show": layers.get("rivers", False)},
                 "data": {"source": layers.get("source", "density"), "credit": layers.get("credit", "")}}
 
@@ -243,10 +244,18 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(layout.sources_of(self._recipe(fill="plain", source="custom", credit="不該出現")), [catalog.SOURCE_BOUNDARY, catalog.SOURCE_OPEN_LICENCE])
 
 
+class TownSourcesTest(SourcesTest):
+    def test_the_townships_figures_are_credited_to_their_own_office(self) -> None:
+        for source in catalog.FIGURES:
+            self.assertEqual(layout.sources_of(self._recipe(fill="density", level="town", source=source)),
+                             [catalog.SOURCE_BOUNDARY, catalog.SOURCE_POPULATION_TOWNS, catalog.SOURCE_OPEN_LICENCE])
+        self.assertEqual(layout.sources_of(self._recipe(fill="density", level="county", source="aging"))[1], catalog.SOURCE_POPULATION)
+
+
 class ClassesTest(unittest.TestCase):
     """The counties drawn, sorted into classes by the recipe's figures."""
 
-    PALETTE = {"palette": "橘紅", "grey": [5, 75], "custom": list(catalog.PALETTES["橘紅"])}
+    PALETTE = {"level": "county", "palette": "橘紅", "grey": [5, 75], "custom": list(catalog.PALETTES["橘紅"])}
 
     def features(self, **densities) -> list:
         return [{"properties": {"COUNTYNAME": name, "density": density}} for name, density in densities.items()]
@@ -326,7 +335,7 @@ class CountyCommandsTest(unittest.TestCase):
 
     def commands(self, classes, **counties) -> tuple:
         recipe = {"font": "Noto Sans TC", "view": {"center": [121, 24], "scale": 1}, "colour": "colour",
-                  "counties": {"fill": "density" if classes else "plain", "borders": True, "borderWidth": 0.6, "labels": "none", "highlight": [], **counties}}
+                  "counties": {"level": "county", "fill": "density" if classes else "plain", "borders": True, "borderWidth": 0.6, "labels": "none", "highlight": [], **counties}}
         out, fills = translate.county_commands(recipe, "area_x", layout.COLOURS["colour"], classes)
         return [c for c in out if c != "--cmd"], fills
 
@@ -334,6 +343,14 @@ class CountyCommandsTest(unittest.TestCase):
         colours = tuple(f"#{n}{n}{n}{n}{n}{n}" for n in "abcdefg"[:len(members)])
         return translate.Classes("標題", tuple(range(1, len(members))), colours, tuple(tuple(m) for m in members), tuple(missing),
                                  tuple(str(n) for n in range(len(members))), translate.NO_DATA)
+
+    def test_townships_are_filled_by_their_full_names_under_county_borders_merged_from_them(self):
+        out, fills = self.commands(self.classes([["臺北市中正區"], ["基隆市中正區"]]), level="town")
+        self.assertEqual(fills, ["class0", "class1"])
+        joined = " ".join(out)
+        self.assertIn('"field": "COUNTYNAME"', joined)
+        self.assertIn("NAME IN ('臺北市中正區')", joined)
+        self.assertIn(f'"layer": "{translate.TOWNS}"', joined)
 
     def test_each_class_with_counties_gets_a_layer_of_its_colour_and_empty_ones_none(self):
         out, fills = self.commands(self.classes([["甲", "乙"], [], ["丙"]]))
@@ -390,3 +407,27 @@ class NamePointsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TownClassesTest(unittest.TestCase):
+    """A map of townships: each is known by its full name, and the figures that come with it by their own property."""
+
+    def recipe(self, **data) -> dict:
+        return {"colour": "colour", "counties": {**ClassesTest.PALETTE, "level": "town"},
+                "data": {"source": "aging", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
+                         "breaks": [100, 150, 200, 300], **data}}
+
+    def town(self, name: str, **figures) -> dict:
+        return {"properties": {"COUNTYNAME": name[:3], "NAME": name, "density": 1000.0, **figures}}
+
+    def test_the_built_in_figure_asked_for_is_the_one_used(self):
+        drawn = [self.town("臺北市中正區", aging=180.0), self.town("基隆市中正區", aging=320.0), self.town("基隆市中正區", aging=320.0)]
+        found = translate.classes_of(self.recipe(), None, drawn)
+        self.assertEqual(found.title, catalog.FIGURES["aging"][1])
+        self.assertEqual(found.members, ((), (), ("臺北市中正區",), (), ("基隆市中正區",)))
+
+    def test_the_users_figures_are_found_by_the_full_name(self):
+        drawn = [self.town("臺北市中正區"), self.town("基隆市中正區")]
+        found = translate.classes_of(self.recipe(source="custom", values={"臺北市中正區": 5, "臺北市": 99}, breaks=[10]), None, drawn)
+        self.assertEqual(found.members, (("臺北市中正區",), ()))
+        self.assertEqual(found.missing, ("基隆市中正區",))

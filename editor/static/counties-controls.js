@@ -63,26 +63,49 @@ export function typedBreaks(text) {
   const sorted = [...new Set(parts)].sort((a, b) => a - b);
   return parts.length && parts.every(Number.isFinite) && sorted.length <= MOST_BREAKS ? sorted : null;
 }
-// What the counties are coloured by and how the figures are divided into classes: the program's own population
-// density or the user's figures, the method, the number of classes, and where the classes divide.
+// The title a map is given for figures that come with the program: 臺灣各鄉鎮市區老化指數.
+export const autoTitle = (options, level, source) =>
+  (options.figures[source] ? `臺灣各${options.levels[level]}${options.figures[source].name}` : null);
+// The changes that go with drawing other parts or other figures: the breaks those figures start with, while
+// the breaks are the user's to set; a title that was the one given for the old ones follows; and townships,
+// which have no numbers, get their names.
+export function figureChanges(recipe, options, level, source) {
+  const changes = { "counties.level": level, "data.source": source };
+  const figure = options.figures[source];
+  if (figure && recipe.data.method === "manual") changes["data.breaks"] = figure.breaks[level];
+  const before = autoTitle(options, recipe.counties.level, recipe.data.source);
+  const after = autoTitle(options, level, source);
+  if (after && before === recipe.title) changes.title = after;
+  if (level === "town" && recipe.counties.labels === "number") changes["counties.labels"] = "name";
+  return changes;
+}
+// How many of the user's figures belong to the parts of this level.
+const figuresOf = (values, options, level) => {
+  const names = new Set(level === "town" ? options.towns : options.taiwanCounties.map((county) => county.name));
+  return Object.keys(values).filter((name) => names.has(name)).length;
+};
+// What the counties are coloured by and how the figures are divided into classes: figures that come with the
+// program or the user's own, the method, the number of classes, and where the classes divide.
 function dataFields(recipe, options, meta, set, actions) {
   const data = recipe.data;
+  const level = recipe.counties.level;
   const own = data.source === "custom";
-  const count = Object.keys(data.values).length;
+  const count = figuresOf(data.values, options, level);
   const drawn = meta.classes;                // what the drawing on screen made of it: {breaks, counts, missing}
   // Asking for one's own figures before there are any brings up the import; until it is done the map stays as it is.
-  const source = select([["density", "內建：人口密度"], ["custom", "自己的資料"]], data.source, (v) => {
-    if (v !== "custom" || count) return set({ "data.source": v });
+  const builtIn = Object.entries(options.figures).map(([key, figure]) => [key, `內建：${figure.name}`]);
+  const source = select([...builtIn, ["custom", "自己的資料"]], data.source, (v) => {
+    if (v !== "custom" || count) return set(figureChanges(recipe, options, level, v));
     source.value = data.source;
     actions.importData();
   });
   const fields = [field("用什麼資料上色", source)];
   if (own) {
-    fields.push(el("div", { class: "data-line" }, [el("span", { text: `已匯入 ${count} 個縣市的數值` }),
+    fields.push(el("div", { class: "data-line" }, [el("span", { text: `已匯入 ${count} 個${options.levels[level]}的數值` }),
       el("button", { type: "button", class: "small", text: "重新匯入⋯", onclick: actions.importData })]));
     fields.push(field("資料來源（印在圖的下方）", text(data.credit, (v) => set({ "data.credit": v }))));
   }
-  fields.push(field("圖例標題", text(data.title, (v) => set({ "data.title": v }), { placeholder: own ? "數值" : options.densityTitle })));
+  fields.push(field("圖例標題", text(data.title, (v) => set({ "data.title": v }), { placeholder: own ? "數值" : options.figures[data.source].title })));
   // Going over to breaks of one's own starts from the ones on screen, which a method worked out.
   const toManual = () => ({ "data.method": "manual", ...(drawn?.breaks.length ? { "data.breaks": drawn.breaks } : {}) });
   fields.push(field("分級方法", select(METHODS, data.method, (v) => set(v === "manual" ? toManual() : { "data.method": v }))));
@@ -128,11 +151,15 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   };
   palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom), onclick: pickCustom },
   [el("span", { text: options.customPalette }), ramp(layer.custom)]));
+  const level = layer.level;
+  const labels = [["name", "顯示名稱"], ...(level === "town" ? [] : [["number", "顯示編號"]]), ["none", "不顯示"]];
   const body = [
+    field("畫到哪一層", select(Object.entries(options.levels), level,
+      (v) => set(figureChanges(recipe, options, v, recipe.data.source)))),
     editorOf("legend", field("底色", select([["density", "依數值分級設色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
     ...(layer.fill === "density" ? dataFields(recipe, options, meta, set, actions) : []),
-    field("縣市名稱", select([["name", "顯示名稱"], ["number", "顯示編號"], ["none", "不顯示"]], layer.labels, (v) => set({ "counties.labels": v }))),
-    check("顯示縣市界線", layer.borders, (v) => set({ "counties.borders": v })),
+    field(`${options.levels[level]}名稱`, select(labels, layer.labels, (v) => set({ "counties.labels": v }))),
+    check(level === "town" ? "顯示縣市與鄉鎮市區界線" : "顯示縣市界線", layer.borders, (v) => set({ "counties.borders": v })),
     ...(layer.borders ? [widthField("界線粗細", layer.borderWidth, COUNTY_WIDTHS, (v) => set({ "counties.borderWidth": v }))] : []),
   ];
   // Grey is a palette like the others, except its two ends are the user's: light to dark, as percent black.
@@ -153,7 +180,8 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   }
   body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "塗深的縣市（考題用）" }),
     el("div", { class: "chips" }, chips(recipe.area.counties, layer.highlight, (names) => set({ "counties.highlight": names }), "chip-mark"))]));
-  const coloured = recipe.data.source === "custom" ? (recipe.data.title || "自己的資料") : "人口密度";
-  return group("縣市", layer.fill === "density" ? coloured : layer.fill === "plain" ? "單一底色" : "空白填充圖", body);
+  const coloured = recipe.data.source === "custom" ? (recipe.data.title || "自己的資料") : options.figures[recipe.data.source].name;
+  const summary = layer.fill === "density" ? coloured : layer.fill === "plain" ? "單一底色" : "空白填充圖";
+  return group("縣市", level === "town" ? `鄉鎮市區・${summary}` : summary, body);
 }
 const COUNTY_WIDTHS = [[0.3, "細"], [0.6, "標準"], [1, "粗"], [1.5, "特粗"]];

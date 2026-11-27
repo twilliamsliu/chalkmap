@@ -1,4 +1,4 @@
-// Figures for the counties out of a table someone else made: a CSV file saved from a spreadsheet, or cells
+// Figures for the counties (or townships) out of a table someone else made: a CSV file saved from a spreadsheet, or cells
 // copied out of one. Nothing here touches the page; import.js shows what these find.
 
 const BOM = "﻿";
@@ -60,10 +60,11 @@ export function toNumber(cell) {
   return Number.isFinite(value) && Math.abs(value) <= LARGEST ? value : null;
 }
 
-/** The county a name in a table means: "台北市", "臺北" and " 臺北市 " are all 臺北市. A name that could be two
- * counties ("新竹", "嘉義") is none.
+/** The county (or township) a name in a table means: "台北市", "臺北" and " 臺北市 " are all 臺北市, and
+ * "台北市 中正區" and "臺北市中正區" are the same township. A name that ends only one of them stands for it
+ * ("板橋區" is 新北市板橋區, "南市" 臺南市). A name that could be two ("新竹", "中正區") is none.
  * @param {string} name
- * @param {string[]} counties every county's full name
+ * @param {string[]} counties every county's (or township's) full name
  * @returns {string | null} */
 export function matchCounty(name, counties) {
   const plain = String(name).replace(/[\s　]/g, "").replace(/台/g, "臺");
@@ -71,7 +72,25 @@ export function matchCounty(name, counties) {
   if (counties.includes(plain)) return plain;
   if (Object.hasOwn(OLD_NAMES, plain) && counties.includes(OLD_NAMES[plain])) return OLD_NAMES[plain];
   const begun = counties.filter((county) => county.length === plain.length + 1 && county.startsWith(plain));
-  return begun.length === 1 ? begun[0] : null;
+  if (begun.length === 1) return begun[0];
+  const ended = plain.length >= 2 ? counties.filter((county) => county.endsWith(plain)) : [];
+  return ended.length === 1 ? ended[0] : null;
+}
+
+/** A table that names a township in two cells, its county's and its own, with the two put in one cell, so
+ * the township is found by its full name. Other tables come back as they are.
+ * @param {string[][]} rows
+ * @param {string[]} counties every county's name
+ * @param {string[]} towns every township's full name
+ * @returns {string[][]} */
+export function joinPlaces(rows, counties, towns) {
+  const width = Math.max(0, ...rows.map((row) => row.length));
+  const pairs = Array.from({ length: Math.max(width - 1, 0) }, (_, column) =>
+    rows.filter((row) => matchCounty(row[column] ?? "", counties) && matchCounty(`${row[column]}${row[column + 1] ?? ""}`, towns)).length);
+  const most = Math.max(0, ...pairs);
+  if (!most) return rows;
+  const column = pairs.indexOf(most);
+  return rows.map((row) => [...row.slice(0, column), `${row[column] ?? ""}${row[column + 1] ?? ""}`, ...row.slice(column + 2)]);
 }
 
 /** What a table holds: which column names the counties, and which columns hold figures for them.
@@ -122,8 +141,9 @@ export function figures(rows, nameColumn, valueColumn, counties) {
   return { values, unknown, blank, repeated, missing: counties.filter((county) => !Object.hasOwn(values, county)) };
 }
 
-/** A table with every county's name and an empty column, for filling in a spreadsheet. With the mark a
- * spreadsheet needs to read it as UTF-8.
+/** A table with every county's (or township's) name and an empty column, for filling in a spreadsheet. With
+ * the mark a spreadsheet needs to read it as UTF-8.
  * @param {string[]} counties
+ * @param {string} heading what the names are: 縣市, 鄉鎮市區
  * @returns {string} */
-export const blankTable = (counties) => `${BOM}縣市,數值\r\n${counties.map((county) => `${county},`).join("\r\n")}\r\n`;
+export const blankTable = (counties, heading = "縣市") => `${BOM}${heading},數值\r\n${counties.map((county) => `${county},`).join("\r\n")}\r\n`;

@@ -91,6 +91,14 @@ def area(cat: catalog.Catalog, counties: list, regions: list) -> Path:
     return path
 
 
+def town_area(cat: catalog.Catalog, counties: list, regions: list) -> Path:
+    """The townships of the selected counties in the selected regions."""
+    path = _path("towns", [catalog.TOWNS_FILE], counties, regions)
+    if not path.exists():
+        _write(path, {"type": "FeatureCollection", "features": cat.select_towns(counties, regions)})
+    return path
+
+
 def world(countries: catalog.World, continents: list) -> Path:
     """The countries of the chosen continents."""
     path = _path("world", [catalog.WORLD_FILE], continents)
@@ -121,11 +129,13 @@ def name_points(source: Path, features: list, fields: tuple, visible: tuple, *se
     return path
 
 
-def county_outlines(area_file: Path) -> Path:
-    """The area's counties as thinned-out rings, for the page to tell which one the pointer is over (see `outlines`)."""
-    path = _path("outlines", [catalog.COUNTIES_FILE], area_file.name, outlines.TOLERANCE, outlines.VERSION)
+def county_outlines(area_file: Path, level: str = "county") -> Path:
+    """The area's counties (or townships) as thinned-out rings, for the page to tell which one the pointer is
+    over (see `outlines`)."""
+    source = catalog.TOWNS_FILE if level == "town" else catalog.COUNTIES_FILE
+    path = _path("outlines", [source], area_file.name, outlines.TOLERANCE, outlines.VERSION, level)
     if not path.exists():
-        _write(path, {"counties": outlines.simplified(features_of(area_file))})
+        _write(path, {"counties": outlines.simplified(features_of(area_file), field=catalog.NAME_FIELD[level])})
     return path
 
 

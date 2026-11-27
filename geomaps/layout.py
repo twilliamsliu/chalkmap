@@ -70,9 +70,9 @@ def sources_of(recipe: dict) -> list:
     # The government's open data first, then the word on its licence, then what is not under it.
     if recipe["base"] == "world":
         return [catalog.SOURCE_WORLD_NAMES, catalog.SOURCE_OPEN_LICENCE, catalog.SOURCE_WORLD_BORDERS]
-    own = recipe["counties"]["fill"] == "density" and recipe["data"]["source"] == "density"
+    own = recipe["counties"]["fill"] == "density" and recipe["data"]["source"] in catalog.FIGURES
     return [catalog.SOURCE_BOUNDARY,
-            *([catalog.SOURCE_POPULATION] if own else []),
+            *([population_source(recipe)] if own else []),
             *([catalog.source_elevation()] if recipe["contours"]["show"] else []),
             *([catalog.source_rivers()] if recipe["rivers"]["show"] else []),
             catalog.SOURCE_OPEN_LICENCE,
@@ -83,9 +83,14 @@ def data_sources(recipe: dict) -> list:
     """Whom to credit for the figures the counties are coloured by: the program's own, or as the user says of theirs."""
     if recipe["counties"]["fill"] != "density":
         return []
-    if recipe["data"]["source"] == "density":
-        return [catalog.SOURCE_POPULATION]
+    if recipe["data"]["source"] in catalog.FIGURES:
+        return [population_source(recipe)]
     return [f"資料：{recipe['data']['credit']}"] if recipe["data"]["credit"] else []
+
+
+def population_source(recipe: dict) -> str:
+    """Whom to credit for the population figures that come with the program: the counties' or the townships'."""
+    return catalog.SOURCE_POPULATION_TOWNS if recipe["counties"]["level"] == "town" else catalog.SOURCE_POPULATION
 
 
 def source_lines(recipe: dict) -> list:

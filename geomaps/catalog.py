@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import os
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 from . import packs, paths
@@ -15,6 +15,7 @@ CACHE = PATHS.cache
 VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf-8").strip()
 WORLD_FILE = PATHS.world
 COUNTIES_FILE = PATHS.counties
+TOWNS_FILE = PATHS.towns
 ELEVATION_FILE = PATHS.elevation
 RIVER_CHANNELS_FILE = PATHS.river_channels
 RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
@@ -38,6 +39,17 @@ PALETTES = {
 CUSTOM_PALETTE = "自訂"                        # the user's own colours, carried in the recipe
 GREY_PALETTE = "灰階"                          # not a fixed ramp: its ends are set in the recipe
 DENSITY_BREAKS = [200, 500, 1000, 2000]
+# What a map of Taiwan is divided into, and the property that names each part in the boundary files.
+LEVELS = {"county": "縣市", "town": "鄉鎮市區"}
+NAME_FIELD = {"county": "COUNTYNAME", "town": "NAME"}       # a township's NAME is its county's and its own: 臺北市中正區
+# The figures that come with the program, by the property that carries them: what the editor calls them,
+# the legend's title, and the breaks a map of each level starts with.
+FIGURES = {
+    "density": ("人口密度", "人口密度（人／平方公里）", {"county": DENSITY_BREAKS, "town": [100, 500, 2000, 10000]}),
+    "aging": ("老化指數", "老化指數（65 歲以上人口 ÷ 0–14 歲人口 × 100）",
+              {"county": [120, 160, 200, 240], "town": [100, 150, 200, 300]}),
+    "dependency": ("扶養比", "扶養比（%）", {"county": [42, 44, 46, 48], "town": [40, 43, 46, 50]}),
+}
 RAMP_STEPS = ["最淺", "淺", "中間", "深", "最深"]       # a palette's five colours, by name; other numbers of classes are worked out between them
 
 MAIN_ISLAND = "臺灣本島"
@@ -53,8 +65,9 @@ MAIN_RIVERS = ["淡水河", "基隆河", "新店溪", "大漢溪", "景美溪", 
                "北港溪", "八掌溪", "曾文溪", "高屏溪", "蘭陽溪", "花蓮溪", "秀姑巒溪", "卑南溪"]
 
 SOURCE_BOUNDARY = "行政界：內政部國土測繪中心（2025 年 3 月版）"
-DENSITY_TITLE, VALUES_TITLE = "人口密度（人／平方公里）", "數值"       # a legend's title when the recipe gives none
+DENSITY_TITLE, VALUES_TITLE = FIGURES["density"][1], "數值"       # a legend's title when the recipe gives none
 SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
+SOURCE_POPULATION_TOWNS = "人口、面積：內政部戶政司（2024 年底）"
 
 
 def source_elevation() -> str:
@@ -102,14 +115,30 @@ def union(bounds: list) -> list:
 
 
 class Catalog:
-    """The county polygons, read once: one feature per (county, region)."""
+    """The county polygons, read once: one feature per (county, region). The townships' are read the first
+    time they are asked for."""
 
-    def __init__(self, path: Path = COUNTIES_FILE):
+    def __init__(self, path: Path = COUNTIES_FILE, towns_path: Path = TOWNS_FILE):
         self.features = json.loads(path.read_text(encoding="utf-8"))["features"]
+        self._towns_path = towns_path
         self.bounds = {(f["properties"]["COUNTYNAME"], f["properties"]["REGION"]): ring_bounds(f["geometry"]["coordinates"])
                        for f in self.features}
         numbered = {f["properties"]["COUNTYNAME"]: int(f["properties"]["NUM"]) for f in self.features if f["properties"]["NUM"]}
         self.counties = sorted(numbered, key=numbered.get)
+
+    @cached_property
+    def town_features(self) -> list:
+        """One feature per (township, region), in the order of their codes."""
+        return json.loads(self._towns_path.read_text(encoding="utf-8"))["features"]
+
+    @cached_property
+    def towns(self) -> list:
+        """Every township's full name (臺北市中正區), in the order of their codes."""
+        return list(dict.fromkeys(f["properties"]["NAME"] for f in self.town_features))
+
+    def select_towns(self, counties: list, regions: list) -> list:
+        return [f for f in self.town_features
+                if f["properties"]["COUNTYNAME"] in counties and f["properties"]["REGION"] in regions]
 
     def regions_of(self, county: str) -> list:
         return [region for name, region in self.bounds if name == county]

@@ -13,6 +13,12 @@ NO_SUBTITLE = {"subtitle": ""}
 # (id, name, what it is for, what differs from the default recipe). Quick ones first: their pictures are drawn in this order.
 TEMPLATES = [
     ("density", "臺灣人口密度", "縣市分級設色", {}),
+    ("towns", "鄉鎮市區人口密度", "368 個鄉鎮市區分級設色",
+     {"title": "臺灣各鄉鎮市區人口密度", "counties": {"level": "town", "labels": "none"},
+      "data": {"breaks": catalog.FIGURES["density"][2]["town"]}}),
+    ("aging", "鄉鎮市區老化指數", "高齡化的地區差異",
+     {"title": "臺灣各鄉鎮市區老化指數", "counties": {"level": "town", "labels": "none", "palette": "紫"},
+      "data": {"source": "aging", "breaks": catalog.FIGURES["aging"][2]["town"]}}),
     ("blank", "臺灣填充圖", "空白底圖，縣市編號，考卷用",
      {"title": "臺灣縣市填充圖", **NO_SUBTITLE, "counties": {"fill": "none", "labels": "number"}, "show": {"legend": False}}),
     ("grey", "黑白影印圖", "灰階，適合講義", {"colour": "grey"}),

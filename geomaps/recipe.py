@@ -37,11 +37,13 @@ DEFAULT = {
     "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": sheet.FURNITURE_COLOUR},
     "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0,
                  "colour": sheet.FURNITURE_COLOUR},
-    "counties": {"fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
+    # level: what the map is divided into, the counties or their townships ("county" or "town").
+    "counties": {"level": "county", "fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
                  "highlight": [], "custom": list(catalog.PALETTES["橘紅"]),       # custom: the colours of the palette "自訂"
                  "borderWidth": 0.6},                                              # points
-    # What the counties are coloured by when fill is "density": the population density that comes with the
-    # program, or the user's own figures ({county: number}). `breaks` are used by the method "manual".
+    # What the counties (or townships) are coloured by when fill is "density": figures that come with the
+    # program (population density, the aging index, the dependency ratio), or the user's own ({name: number},
+    # a township by its full name, 臺北市中正區). `breaks` are used by the method "manual".
     "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
              "breaks": list(catalog.DENSITY_BREAKS)},
     "notes": [],                              # words and shapes put on the map: see `notes`
@@ -83,8 +85,9 @@ def _figure(value) -> bool:
 
 
 def _data(data: dict, counties: list) -> dict:
-    """What the counties are coloured by. `counties` are all the counties there are: a figure under any other
-    name is left out. Figures for counties the map does not show now are kept, for when it shows them again."""
+    """What the counties are coloured by. `counties` are all the names there are, counties and townships: a
+    figure under any other name is left out. Figures for those the map does not show now are kept, for when
+    it shows them again (at the other level, too)."""
     values = data["values"]
     if not isinstance(values, dict):
         raise RecipeError("資料：格式不對")
@@ -103,7 +106,7 @@ def _data(data: dict, counties: list) -> dict:
     classes = data["classes"]
     if isinstance(classes, bool) or not isinstance(classes, int) or not classify.MIN_CLASSES <= classes <= classify.MAX_CLASSES:
         raise RecipeError(f"級數：要是 {classify.MIN_CLASSES} 到 {classify.MAX_CLASSES}")
-    return {"source": _choice(data["source"], ["density", "custom"], "資料"), "values": kept,
+    return {"source": _choice(data["source"], [*catalog.FIGURES, "custom"], "資料"), "values": kept,
             "title": _text(data["title"], "圖例標題"), "credit": _text(data["credit"], "資料來源說明"),
             "method": method, "classes": len(bounds) + 1 if method == "manual" else classes, "breaks": bounds}
 
@@ -244,14 +247,19 @@ def _counties(layer: dict, area: dict) -> dict:
     grey = [_number(v, 0, 100, "灰階深淺") for v in layer["grey"]] if isinstance(layer["grey"], list) else []
     if len(grey) != 2 or grey[0] >= grey[1]:
         raise RecipeError("灰階深淺：最淺要比最深小")
+    level = _choice(layer["level"], list(catalog.LEVELS), "行政區層級")
+    labels = _choice(layer["labels"], ["none", "name", "number"], "縣市名稱")
+    if level == "town" and labels == "number":
+        raise RecipeError("鄉鎮市區圖不能標編號，請改標名稱或不標")
     return {
+        "level": level,
         "fill": _choice(layer["fill"], ["none", "plain", "density"], "縣市底色"),
         "palette": _choice(layer["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE, catalog.CUSTOM_PALETTE], "色票"),
         "custom": _custom(layer),
         "borderWidth": _number(layer["borderWidth"], BORDER_WIDTH[0], BORDER_WIDTH[1], "縣市界線粗細"),
         "grey": grey,
         "borders": bool(layer["borders"]),
-        "labels": _choice(layer["labels"], ["none", "name", "number"], "縣市名稱"),
+        "labels": labels,
         "highlight": _names(layer["highlight"], area["counties"], "塗深的縣市"),
     }
 
@@ -296,7 +304,7 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "show": {**{key: bool(show[key]) for key in DEFAULT["show"]}, "sources": True},
         **_furniture(r),
         "counties": counties,
-        "data": _data(r["data"], list(cat.counties)),
+        "data": _data(r["data"], [*cat.counties, *cat.towns]),
         "notes": _notes(r["notes"]),
         "contours": {
             "show": bool(r["contours"]["show"]),

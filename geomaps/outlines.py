@@ -44,12 +44,13 @@ def rings_of(geometry: dict) -> list:
     return [ring for polygon in polygons for ring in polygon]
 
 
-def simplified(features: list, tolerance: float = TOLERANCE) -> list:
-    """Each county once, as {"name", "label", "rings"}: its rings in longitude and latitude, thinned out."""
+def simplified(features: list, tolerance: float = TOLERANCE, field: str = "COUNTYNAME") -> list:
+    """Each county (or township, named by `field`) once, as {"name", "rings"}: its rings in longitude and
+    latitude, thinned out."""
     found = {}
     for feature in features:
-        properties = feature["properties"]
-        entry = found.setdefault(properties["COUNTYNAME"], {"name": properties["COUNTYNAME"], "rings": []})
+        name = feature["properties"][field]
+        entry = found.setdefault(name, {"name": name, "rings": []})
         for ring in rings_of(feature["geometry"]):
             thin = simplify([[point[0], point[1]] for point in ring], tolerance)
             if len(thin) >= MIN_POINTS:

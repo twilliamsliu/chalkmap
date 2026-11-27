@@ -4,7 +4,8 @@
     python3 prep/territory.py COUNTIES.geojson POPULATION.csv OUT.geojson
 
 Reads the GeoJSON exported from the NLSC county shapefile and
-the county population table; writes one feature per (county, region) with the density joined.
+the county population table (COUNTYNAME, population, density, and the aging index and dependency ratio
+when it has them); writes one feature per (county, region) with the figures joined.
 """
 import csv
 import json
@@ -12,6 +13,7 @@ import sys
 from pathlib import Path
 
 REGION_MAIN = "臺灣本島"
+FIGURES = ("aging", "dependency")             # carried when the population table has them
 # What a region's polygons are labelled with on the map; the county name when a region is not listed.
 # Dongsha and Nansha belong to Kaohsiung and Diaoyutai to Yilan, but the county name on a remote
 # islet reads as a mistake, so those get the place name.
@@ -58,7 +60,7 @@ def split(features: list, stats: dict) -> list:
         for region, parts in groups.items():
             number = str(stats[county]["number"]) if region in NUMBERED_REGIONS else ""
             props = {"COUNTYNAME": county, "REGION": region, "LABEL": REGION_LABELS.get(region, county),
-                     "NUM": number, "population": stats[county]["population"], "density": stats[county]["density"]}
+                     "NUM": number, **{k: v for k, v in stats[county].items() if k != "number"}}
             out.append({"type": "Feature", "properties": props,
                         "geometry": {"type": "MultiPolygon", "coordinates": parts}})
     return out
@@ -73,7 +75,8 @@ def markers() -> dict:
 
 def main(src: str, table: str, dst: str) -> None:
     with open(table, encoding="utf-8") as f:
-        stats = {r["COUNTYNAME"]: {"number": i, "population": int(r["population"]), "density": float(r["density"])}
+        stats = {r["COUNTYNAME"]: {"number": i, "population": int(r["population"]), "density": float(r["density"]),
+                                   **{k: float(r[k]) for k in FIGURES if r.get(k)}}
                  for i, r in enumerate(csv.DictReader(f), start=1)}   # numbered in the table's order
     features = json.loads(Path(src).read_text(encoding="utf-8"))["features"]
     missing = sorted({f["properties"]["COUNTYNAME"] for f in features} - stats.keys())

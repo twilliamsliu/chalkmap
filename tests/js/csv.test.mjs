@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decode, parseTable, toNumber, matchCounty, readTable, figures, blankTable } from "../../editor/static/csv.js";
+import { decode, parseTable, toNumber, matchCounty, readTable, figures, blankTable, joinPlaces } from "../../editor/static/csv.js";
 
 const COUNTIES = ["臺北市", "新北市", "桃園市", "新竹市", "新竹縣", "嘉義市", "嘉義縣", "高雄市", "連江縣"];
 
@@ -94,4 +94,27 @@ test("the blank table names every county and opens properly in a spreadsheet", (
   const table = blankTable(COUNTIES);
   assert.ok(table.startsWith("﻿縣市,數值\r\n臺北市,\r\n"));
   assert.equal(parseTable(table).length, COUNTIES.length + 1);
+});
+
+const TOWNS = ["臺北市中正區", "臺北市大安區", "基隆市中正區", "新北市板橋區", "新北市永和區"];
+
+test("a township is known by its full name, with 台 or a space in it, or by its own name where only one has it", () => {
+  assert.equal(matchCounty("台北市 大安區", TOWNS), "臺北市大安區");
+  assert.equal(matchCounty("板橋區", TOWNS), "新北市板橋區");
+  assert.equal(matchCounty("中正區", TOWNS), null);          // 臺北市 and 基隆市 both have one
+  assert.equal(matchCounty("區", TOWNS), null);
+});
+
+test("a township named in two cells, its county's and its own, is read as one name", () => {
+  const rows = [["縣市", "鄉鎮市區", "人數"], ["臺北市", "中正區", "10"], ["基隆市", "中正區", "20"], ["新北市", "板橋區", "30"]];
+  const joined = joinPlaces(rows, COUNTIES.concat(["基隆市"]), TOWNS);
+  assert.deepEqual(joined[1], ["臺北市中正區", "10"]);
+  const table = readTable(joined, TOWNS);
+  assert.deepEqual(figures(joined, table.nameColumn, 1, TOWNS).values, { "臺北市中正區": 10, "基隆市中正區": 20, "新北市板橋區": 30 });
+  const whole = [["鄉鎮市區", "人數"], ["臺北市大安區", "5"]];
+  assert.deepEqual(joinPlaces(whole, COUNTIES, TOWNS), whole);
+});
+
+test("the blank table for townships names them under their own heading", () => {
+  assert.ok(blankTable(TOWNS, "鄉鎮市區").startsWith("\ufeff鄉鎮市區,數值\r\n臺北市中正區,\r\n"));
 });

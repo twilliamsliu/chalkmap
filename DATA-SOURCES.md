@@ -1,7 +1,7 @@
 # Data sources
 
-The repository carries no map data. The packaged application bundles the county boundaries, the
-population figures and the world's countries, taken from the workspace's `data/work/`, and the rivers,
+The repository carries no map data. The packaged application bundles the county and township
+boundaries, the population figures and the world's countries, taken from the workspace's `data/work/`, and the rivers,
 put in from the agency's own zips in `data/raw/rivers/` as the program adds data (`build_mac.add_carried`).
 The elevation model is **not bundled**: a teacher downloads it from the agency and adds it in the
 program (圖資管理), which checks and converts it on the teacher's own computer (`geomaps/packs.py`). The program never downloads anything. Every government data set here is released under Taiwan's
@@ -18,6 +18,9 @@ not legal advice.
 |---|---|---|---|---|
 | `territory/county_regions.geojson` | 內政部國土測繪中心 | 直轄市、縣市界線(TWD97經緯度) (7442) | 1140318 (18 March 2025) | OGDL 1.0 |
 | the same file, population fields | 國家發展委員會, from 內政部 statistics | 1-1 土地面積、戶數、人口數、人口密度、年齡結構及扶養比例 (6326) | figures for the end of 2024 | OGDL 1.0 |
+| `territory/town_regions.geojson` | 內政部國土測繪中心 | 鄉鎮市區界線(TWD97經緯度) (7441) | 1140318 (18 March 2025) | OGDL 1.0 |
+| the same file, population, aging index, dependency ratio | 內政部戶政司 | 村里戶數、單一年齡人口（新增區域代碼） (77132) | December 2024 (113 年 12 月) | OGDL 1.0 |
+| the same file, land area and density | 內政部戶政司 | 各鄉鎮市區人口密度 (8410) | 2024 (113 年) | OGDL 1.0 |
 | `world/countries.geojson` | Natural Earth | 1:50m Admin 0 – Countries | 5.1.2 | public domain |
 | the same file, Chinese names | 外交部 | 外交部全球資訊網地區與國家中英文名稱對照表 (106680) | downloaded 14 November 2026 | OGDL 1.0 |
 | `packs/river-channels/riverpoly.*` | 經濟部水利署 | 河川河道 (25781) | files dated October 2020 | OGDL 1.0, see the note below |
@@ -65,6 +68,9 @@ corrected. The application carries them from version 0.13.0. The answer is kept 
 |---|---|---|
 | `county_moi_1140318.zip` | data set 7442, served by tgos.tw | `9ff4d337e03a711d7e17caaf4d0c46a0fe2c6bd3660b321a2e35123030d8491c` |
 | `ndc_1-1.csv` | data set 6326, served by ws.ndc.gov.tw | `4363864d57e19be583bc29d1784d0908848d388929075a457ad5739d9d4adbcf` |
+| `鄉(鎮、市、區)界線1140318.zip` | data set 7441, served by tgos.tw | `c5dc6c0f9a8cc1aad6758a0a6fb81b203718b37f42c5aa8e684262ca24a7d9dd` |
+| `11312-村里戶數、單一年齡人口` (CSV) | data set 77132, served by opdadm.moi.gov.tw | `0435583af1b2b2c2d43af8604a1932998eb4c1d40d23d15e9e4fadcbc11acb7a` |
+| `113年各鄉鎮市區人口密度` (CSV, the one of 371 lines) | data set 8410, served by opdadm.moi.gov.tw | `151605bd92173bc09c4d9071850f8dc01d23a8ce65817065cf5c90cfecc1af79` |
 | `taiwan_20m_2026.zip` (不分幅_全台20MDEM(2026)) | data set 178729, served by tgos.tw | `16c2836f600eed2d017c39b75bd4a0e65635e753d821b179074d3c08ffb97935` |
 | `riverpoly.zip` | data set 25781, served by gic.wra.gov.tw | `ce5edd43f48e90fdab2f39abc5a192fb62bb19f242f6c4a541ac1b3c236e2aa2` |
 | `rivertrib.zip` | data set 25780, served by gic.wra.gov.tw | `473f7ec6414c9a7c856433b98b89f8a058daafe9926da195039b1315da650675` |
@@ -75,7 +81,8 @@ corrected. The application carries them from version 0.13.0. The answer is kept 
 
 | File | Made by | Change | SHA-256 of the result |
 |---|---|---|---|
-| `county_regions.geojson` | `prep/territory.py` | Counties split by region (main island, Penghu, Kinmen, Matsu and the outlying islands); population and density joined on by county name | `c56c1fdf05ed7df07a967edea8ed82e0f1fddbf0971d09b34744bdfa43632ecb` |
+| `county_regions.geojson` | `prep/territory.py` | Counties split by region (main island, Penghu, Kinmen, Matsu and the outlying islands); population, density, aging index (65 and over ÷ under 15 × 100) and dependency ratio joined on by county name | `d1a0779b5b18c820bac16d84673d86f08c9c86f3a345bef43f85f114bb16f1a0` |
+| `town_regions.geojson` | the engine (shapefile to GeoJSON), then `prep/townships.py` | The 368 townships of `TOWN_MOI_1140318.shp` split by region as the counties are; thinned to about 5 m with shared borders kept identical on both sides (`geomaps/topology.py`; 1.15 million points to 209 thousand); the villages' population by single year of age summed by the first eight digits of their area code (the TOWNCODE), giving the population, aging index and dependency ratio; land area and density from the density table, joined by name, after checking that both tables give the same population. The zip's second shapefile, `Town_Majia_Sanhe`, is 瑪家鄉 drawn otherwise; the main file's 瑪家鄉 is used. 東沙群島 and 南沙群島 carry 旗津區's figures, as on the county map they carry 高雄市's | `8b26b2e66e99d6aeb829c0cae9ea27a2d7e1544d5092cdb66ae4145ba45f0f1f` |
 | `dem_20m.tif` (made when added) | `geomaps/elevation.py` | Heights rounded to whole metres and stored as 16-bit integers; grid and extent unchanged | `3e15eda00d3fdf45b0604d39a261520754119bd5cedd1b57eca5387018948ae2` |
 | `riverpoly.shp`, `riverlin.shp` | unpacked only | None. Rivers are cut to the map's area, and channels of the same name merged, when a map is drawn | `15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d`, `67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743` |
 | `countries.geojson` | `prep/world.py` | Traditional Chinese names and a continent added. Names come from the ministry's table, from Natural Earth where the table has none, and a few are set by hand to what a Taiwan classroom uses | `231838a441d1b1e98fb77a3b9cd62e2351ddddfb7ad2283af9198fab84ddc819` |

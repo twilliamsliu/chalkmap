@@ -103,6 +103,8 @@ def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
         "countries": catalog.load_world().countries if catalog.WORLD_FILE.exists() else [],
         "worldAvailable": catalog.WORLD_FILE.exists(),
         "taiwanCounties": [{"name": name, "regions": cat.regions_of(name)} for name in cat.counties],
+        "towns": cat.towns, "levels": catalog.LEVELS,
+        "figures": {key: {"name": name, "title": title, "breaks": breaks} for key, (name, title, breaks) in catalog.FIGURES.items()},
         "regions": catalog.REGIONS, "insets": list(catalog.INSETS),
         "fonts": catalog.FONTS, "palettes": catalog.PALETTES, "greyPalette": catalog.GREY_PALETTE,
         "customPalette": catalog.CUSTOM_PALETTE, "rampSteps": catalog.RAMP_STEPS,
@@ -281,9 +283,11 @@ class Handler(BaseHTTPRequestHandler):
             given = recipe.normalize(self._body().get("recipe"), cat, world_codes())
             if given["base"] != "taiwan":
                 return self._json(HTTPStatus.OK, {"counties": []})
-            area = given["area"]
+            area, level = given["area"], given["counties"]["level"]
+            regions = [*area["regions"], *area["insets"]]
             with OUTLINES:                     # the thinned-out rings are made once for an area, and kept
-                file = prepare.county_outlines(prepare.area(cat, area["counties"], [*area["regions"], *area["insets"]]))
+                parts = (prepare.town_area if level == "town" else prepare.area)(cat, area["counties"], regions)
+                file = prepare.county_outlines(parts, level)
             frame, view = translate.taiwan_view(given, cat)
             rings = json.loads(file.read_text(encoding="utf-8"))["counties"]
             return self._json(HTTPStatus.OK, {"counties": outlines.on_page(rings, view, frame)})

@@ -47,7 +47,7 @@ class AddedDataTest(unittest.TestCase):
     """The elevation model is the teacher's own download: nothing of it goes into the application. The rivers do."""
 
     def test_the_data_copied_in_is_the_programs_own(self):
-        self.assertEqual(sorted(build_mac.DATA.values()), ["territory", "world"])
+        self.assertEqual(sorted(build_mac.DATA.values()), ["territory", "territory", "world"])
         self.assertFalse(any(name.startswith(build_mac.ADDED_DATA_NAMES) for name in map(lambda p: Path(p).name, build_mac.DATA)))
 
     def test_no_prepared_layer_of_added_data_is_kept(self):

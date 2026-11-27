@@ -8,6 +8,7 @@ from geomaps import catalog, templates
 
 class FakeCatalog:
     counties = ["臺北市", "新北市", "基隆市", "高雄市"]
+    towns = ["臺北市中正區"]
 
     def extent(self, counties, regions):
         return [120.0, 22.0, 122.0, 25.3] if counties and catalog.MAIN_ISLAND in regions else None
@@ -36,7 +37,7 @@ class OfferedTest(unittest.TestCase):
     def test_each_template_says_which_added_data_sets_it_draws(self):
         needs = {t["id"]: t["needs"] for t in templates.offered(CAT, WORLD)}
         self.assertEqual((needs["rivers"], needs["contours"], needs["region"]), (["rivers"], ["elevation"], ["elevation", "rivers"]))
-        self.assertEqual({key for key, value in needs.items() if not value}, {"density", "blank", "grey", "world"})
+        self.assertEqual({key for key, value in needs.items() if not value}, {"density", "towns", "aging", "blank", "grey", "world"})
 
     def test_world_maps_are_left_out_without_the_worlds_data(self):
         self.assertNotIn("world", [t["id"] for t in templates.offered(CAT, [])])

@@ -3,6 +3,7 @@
 import { el } from "./elements.js";
 import { chips, check, select, field } from "./fields.js";
 import { PRESETS, baseChanges, packAdded } from "./controls.js";
+import { figureChanges } from "./counties-controls.js";
 
 const CONTENTS = [["density", "人口密度"], ["plain", "只要底圖"], ["none", "空白填充圖"]];
 
@@ -39,11 +40,13 @@ function taiwanSteps(recipe, options, set) {
     step("2", "哪些縣市", [el("div", { class: "chips" }, presets),
       el("p", { class: "start-note", text: `目前選了 ${drawn.length} 個縣市；出圖後可以再一個一個調整。` })]),
     step("3", "圖上要有什麼", [
-      field("縣市底色", select(CONTENTS, recipe.counties.fill, (v) => set({ "counties.fill": v }))),
+      field("畫到哪一層", select(Object.entries(options.levels), recipe.counties.level,
+        (v) => set(figureChanges(recipe, options, v, recipe.data.source)))),
+      field("底色", select(CONTENTS, recipe.counties.fill, (v) => set({ "counties.fill": v }))),
       el("div", { class: "checks" }, [
         layerCheck("等高線", "地形", "elevation", recipe.contours.show, options, (v) => set({ "contours.show": v })),
         layerCheck("河川", "河川", "rivers", recipe.rivers.show, options, (v) => set({ "rivers.show": v })),
-        check("縣市名稱", recipe.counties.labels !== "none", (v) => set({ "counties.labels": v ? "name" : "none" })),
+        check(`${options.levels[recipe.counties.level]}名稱`, recipe.counties.labels !== "none", (v) => set({ "counties.labels": v ? "name" : "none" })),
       ]),
     ]),
   ];
@@ -70,7 +73,7 @@ function worldSteps(recipe, options, set) {
 // Fills the start card. `set` changes the recipe without drawing; `begin` draws and opens the fine settings.
 export function buildStart(card, recipe, options, set, begin) {
   const world = recipe.base === "world";
-  const bases = [choice("臺灣", "縣市、等高線、河川", !world, () => set(baseChanges("taiwan", options)))];
+  const bases = [choice("臺灣", "縣市、鄉鎮市區、等高線、河川", !world, () => set(baseChanges("taiwan", options)))];
   if (options.worldAvailable) bases.push(choice("世界", "各國、各洲、可選投影", world, () => set(baseChanges("world", options))));
   const page = recipe.page;
   card.replaceChildren(

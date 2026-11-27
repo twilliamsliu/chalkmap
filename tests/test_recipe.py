@@ -6,6 +6,7 @@ from geomaps import catalog, recipe
 class FakeCatalog:
     """Three counties, enough to exercise selection without reading the 13 MB boundary file."""
     counties = ["臺北市", "高雄市", "金門縣"]
+    towns = ["臺北市中正區", "高雄市旗津區"]
     _bounds = {("臺北市", catalog.MAIN_ISLAND): [121.4, 24.9, 121.7, 25.2],
                ("高雄市", catalog.MAIN_ISLAND): [120.1, 22.4, 121.1, 23.5],
                ("高雄市", "東沙群島"): [116.7, 20.6, 116.8, 20.8],
@@ -240,3 +241,28 @@ class DataTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LevelTest(unittest.TestCase):
+    """A map of Taiwan by counties or by townships, coloured by figures that come with the program or the user's."""
+
+    def test_counties_by_default(self):
+        self.assertEqual(recipe.normalize({}, CAT)["counties"]["level"], "county")
+
+    def test_townships_and_the_figures_that_come_with_the_program(self):
+        for source in catalog.FIGURES:
+            r = recipe.normalize({"counties": {"level": "town"}, "data": {"source": source}}, CAT)
+            self.assertEqual((r["counties"]["level"], r["data"]["source"]), ("town", source))
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"counties": {"level": "village"}}, CAT)
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"data": {"source": "income"}}, CAT)
+
+    def test_townships_are_not_numbered(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"counties": {"level": "town", "labels": "number"}}, CAT)
+
+    def test_figures_for_counties_and_townships_are_kept_together_and_others_left_out(self):
+        values = {"臺北市": 1, "臺北市中正區": 2, "東京都": 3}
+        r = recipe.normalize({"counties": {"level": "town"}, "data": {"source": "custom", "values": values}}, CAT)
+        self.assertEqual(r["data"]["values"], {"臺北市": 1, "臺北市中正區": 2})

@@ -19,6 +19,9 @@ CONTOUR_KINDS = [(contours.SUPPLEMENTARY, "supplementary", "助曲線"), (contou
                  (contours.INDEX, "index", "計曲線")]
 EXTRA_LEVELS = {20: [10], 50: [10, 20], 100: [20, 50]}      # for basins and plains below the first contour
 LAND, COUNTIES, HIGHLIGHT, CHANNELS, TRIBUTARIES, NAMED = "land", "counties", "highlight", "channels", "tributaries", "named"
+TOWNS = "towns"
+TOWN_BORDER = 0.5                             # a township border's share of the county border's width
+LABEL_SIZE = {"county": 10, "town": 7}        # points
 CLASS_LAYER, NO_DATA_LAYER = "class", "nodata"        # the fills of a map coloured by figures: "class0" is the lowest class
 NO_DATA = "#e4e4e4"                                   # a county the figures say nothing about
 HEIGHT_GAP = 0.09                             # contour heights closer than this share of the view's diagonal are thinned
@@ -92,15 +95,15 @@ class Classes:
 
 
 def classes_of(recipe: dict, cat: catalog.Catalog, drawn: list) -> Classes:
-    """Sorts the counties of the features drawn into classes by the recipe's data, method and breaks."""
-    data = recipe["data"]
-    names = list(dict.fromkeys(f["properties"]["COUNTYNAME"] for f in drawn))
+    """Sorts the counties (or townships) of the features drawn into classes by the recipe's data, method and breaks."""
+    data, field = recipe["data"], catalog.NAME_FIELD[recipe["counties"]["level"]]
+    names = list(dict.fromkeys(f["properties"][field] for f in drawn))
     if data["source"] == "custom":
         figures = {name: data["values"][name] for name in names if name in data["values"]}
     else:
-        own = {f["properties"]["COUNTYNAME"]: f["properties"].get("density") for f in drawn}
+        own = {f["properties"][field]: f["properties"].get(data["source"]) for f in drawn}
         figures = {name: value for name, value in own.items() if value is not None}
-    title = data["title"] or (catalog.DENSITY_TITLE if data["source"] == "density" else catalog.VALUES_TITLE)
+    title = data["title"] or (catalog.FIGURES[data["source"]][1] if data["source"] in catalog.FIGURES else catalog.VALUES_TITLE)
     missing = tuple(name for name in names if name not in figures)
     # On a black-and-white map the classes are greys: a county without a figure is left white, which none of them is.
     no_data = WHITE if recipe["colour"] == "grey" or recipe["counties"]["palette"] == catalog.GREY_PALETTE else NO_DATA
@@ -123,7 +126,12 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classe
     makes no class above the largest value in the layer, and then refuses the colours of those it did not make.
     """
     layer, font = recipe["counties"], recipe["font"]
-    out = gp("dissolve", input=area_stem, output=LAND) + cmd("layer.rename", {"layer": area_stem, "name": COUNTIES})
+    towns = layer["level"] == "town"
+    out = gp("dissolve", input=area_stem, output=LAND)
+    # A map of townships draws the county borders over them, merged from the townships so the lines meet.
+    out += (cmd("layer.rename", {"layer": area_stem, "name": TOWNS}) + gp("dissolve", input=TOWNS, field="COUNTYNAME", output=COUNTIES)
+            if towns else cmd("layer.rename", {"layer": area_stem, "name": COUNTIES}))
+    parts, field = (TOWNS, "NAME") if towns else (COUNTIES, "COUNTYNAME")
     land = WHITE if layer["fill"] == "none" else colours["land"]      # "none" is the bare outline, for fill-in maps
     out += cmd("layer.color", {"layer": LAND, "color": land + "ff"})
     out += cmd("layer.outline", {"layer": LAND, "color": colours["ink"], "width": 0.8})
@@ -133,25 +141,30 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classe
         for name, colour, counties in [*groups, (NO_DATA_LAYER, classes.no_data, classes.missing)]:
             if not counties:
                 continue
-            out += gp("exportFeatures", input=COUNTIES, where=f"COUNTYNAME IN ({sql_list(counties)})", output=name)
+            out += gp("exportFeatures", input=parts, where=f"{field} IN ({sql_list(counties)})", output=name)
             out += cmd("layer.color", {"layer": name, "color": colour + "ff"})
             out += cmd("layer.outline", {"layer": name, "color": colours["ink"] + "00", "width": 0})
             fills.append(name)
     out += cmd("layer.noFill", {"layer": COUNTIES})
     out += cmd("layer.outline", {"layer": COUNTIES, "color": colours["ink"] + ("ff" if layer["borders"] else "00"), "width": layer["borderWidth"]})
+    if towns:
+        width = max(round(layer["borderWidth"] * TOWN_BORDER, 2), 0.1)
+        out += cmd("layer.noFill", {"layer": TOWNS})
+        out += cmd("layer.outline", {"layer": TOWNS, "color": colours["ink"] + ("ff" if layer["borders"] else "00"), "width": width})
     if layer["highlight"]:
         out += gp("exportFeatures", input=COUNTIES, where=f"COUNTYNAME IN ({sql_list(layer['highlight'])})", output=HIGHLIGHT)
         out += cmd("layer.color", {"layer": HIGHLIGHT, "color": colours["highlight"] + "ff"})
         out += cmd("layer.outline", {"layer": HIGHLIGHT, "color": colours["ink"], "width": 0.8})
     if layer["labels"] != "none" and recipe["view"] is None:
-        out += county_label_commands(recipe, COUNTIES, colours, {"position": "auto", "callout": True})
+        out += county_label_commands(recipe, parts, colours, {"position": "auto", "callout": not towns})
     return out, fills
 
 
 def county_label_commands(recipe: dict, layer: str, colours: dict, placement: dict) -> list:
     numbered = recipe["counties"]["labels"] == "number"
-    return label_commands(layer, "NUM" if numbered else "LABEL", recipe["font"], colours["text"], 11 if numbered else 10,
-                          bold=numbered, haloWidth=2, placement=placement)
+    size = 11 if numbered else LABEL_SIZE[recipe["counties"]["level"]]
+    return label_commands(layer, "NUM" if numbered else "LABEL", recipe["font"], colours["text"], size,
+                          bold=numbered, haloWidth=2 if size >= 10 else 1.5, placement=placement)
 
 
 def river_label_commands(recipe: dict, layer: str, colours: dict, placement: dict) -> list:
@@ -243,7 +256,8 @@ def add_zoomed_names(job: Job, recipe: dict, colours: dict, visible: tuple, file
     `top` is the priority above the map's layers."""
     area_file, contour_file, channels = files
     if recipe["counties"]["labels"] != "none":
-        points = prepare.name_points(catalog.COUNTIES_FILE, prepare.features_of(area_file), ("LABEL", "NUM"), visible, area_file.name)
+        source = catalog.TOWNS_FILE if recipe["counties"]["level"] == "town" else catalog.COUNTIES_FILE
+        points = prepare.name_points(source, prepare.features_of(area_file), ("LABEL", "NUM"), visible, area_file.name)
         add_name_points(job, points, NAMES, county_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), top)
     if contour_file and recipe["contours"]["labels"]:
         lines = [f for f in prepare.features_of(contour_file) if f["properties"].get("KIND") != contours.REGULAR]
@@ -260,12 +274,14 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     """A map of Taiwan: counties, with contours and rivers over them when asked for."""
     area, colours = recipe["area"], COLOURS[recipe["colour"]]
     bounds = cat.extent(area["counties"], area["regions"])
-    area_file = prepare.area(cat, area["counties"], [*area["regions"], *area["insets"]])
-    drawn = cat.select(area["counties"], [*area["regions"], *area["insets"]])
+    towns = recipe["counties"]["level"] == "town"
+    regions = [*area["regions"], *area["insets"]]
+    area_file = (prepare.town_area if towns else prepare.area)(cat, area["counties"], regions)
+    drawn = (cat.select_towns if towns else cat.select)(area["counties"], regions)
     classes = classes_of(recipe, cat, drawn) if recipe["counties"]["fill"] == "density" else None
     commands, fills = county_commands(recipe, area_file.stem, colours, classes)
     job = Job(data=[area_file], commands=commands)
-    order, rows = [LAND, COUNTIES], []
+    order, rows = [LAND, *([TOWNS] if towns else []), COUNTIES], []
     legend_title = ""
     if classes:
         rows += classes.rows
@@ -281,8 +297,9 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         channels, river_rows, layers = add_rivers(job, recipe, area_file, colours)
         rows, order = [*rows, *river_rows], [*order, *layers]
     # County borders and names go over the lines unless the counties are filled; a higher priority draws on top.
-    stack = [LAND, *[name for name in order if name not in (LAND, COUNTIES)], COUNTIES] if recipe["counties"]["fill"] != "density" \
-        else [LAND, *fills, COUNTIES, *[name for name in order if name not in (LAND, COUNTIES)]]
+    borders = [*([TOWNS] if towns else []), COUNTIES]
+    lines = [name for name in order if name not in (LAND, *borders)]
+    stack = [LAND, *lines, *borders] if recipe["counties"]["fill"] != "density" else [LAND, *fills, *borders, *lines]
     for priority, name in enumerate(stack):
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": PROJECTION})
