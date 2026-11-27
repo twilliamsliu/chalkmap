@@ -36,15 +36,16 @@ const reported = (wanted, what) => until(() => Object.entries(wanted).every(([ke
 // The page as a user finds it.
 const status = () => $("status").textContent;
 const onGallery = () => !$("gallery").hidden;
-const working = () => $("page").dataset.busy === "true" || !$("busy").hidden || $("wait").open;
-// Drawings finished so far: the status line says "已更新" once for each. `drawn()` waits for one that has not been
-// waited for yet, so a change is not taken as drawn because the drawing before it still shows as done.
-let finished = 0;
-let awaited = 0;
-new MutationObserver(() => { if (status().startsWith("已更新")) finished += 1; }).observe($("status"), { childList: true, characterData: true, subtree: true });
-async function drawn(what = "a finished drawing") {
-  await until(() => finished > awaited && status().startsWith("已更新") && !working(), what);
-  awaited = finished;
+// Drawing, about to draw (a change waits a moment before it is drawn), or waiting in front of everything.
+const working = () => $("page").dataset.busy === "true" || $("page").dataset.due === "true" || !$("busy").hidden || $("wait").open;
+// Drawings finished so far: the page counts them on the sheet (data-drawn), whatever the status line says.
+// `drawn()` waits for one that has not been waited for yet, so a change is not taken as drawn because the
+// drawing before it still shows as done.
+const finished = () => Number($("page").dataset.drawn ?? 0);
+let awaited = finished();
+async function drawn(what = "a finished drawing", patience = PATIENCE_MS) {
+  await until(() => finished() > awaited && !working(), what, patience);
+  awaited = finished();
 }
 const press = (key, target = document, more = {}) => target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }));
 const spot = (name) => [...document.querySelectorAll("#spots .spot")].find((s) => s.getAttribute("aria-label").startsWith(name));

@@ -86,7 +86,8 @@ export function travel(step) {
 
 export function schedule(delay = RENDER_DELAY_MS) {
   clearTimeout(s.timer);
-  s.timer = setTimeout(() => { s.timer = null; draw(); }, delay);
+  dom.page.dataset.due = "true";                 // a drawing is coming: the page tests wait for it as for one under way
+  s.timer = setTimeout(() => { s.timer = null; dom.page.dataset.due = "false"; draw(); }, delay);
   syncActions();
 }
 
@@ -111,6 +112,7 @@ async function showDrawn(result, sent, began) {
   showScale();
   // A note the new drawing has put out of place is said in place of the sheet's size, which is known by now.
   showStatus(`已更新　${noteWarning() || `紙張 ${s.meta.page.width} × ${s.meta.page.height} 公釐　出圖 ${seconds} 秒`}`);
+  dom.page.dataset.drawn = String(Number(dom.page.dataset.drawn ?? 0) + 1);      // how many drawings have come back: for the page tests
 }
 
 // A drawing failed or was called off, for the map on screen.

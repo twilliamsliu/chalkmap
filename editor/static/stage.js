@@ -107,6 +107,7 @@ export function resetMap() {
   s.queued = false;
   clearTimeout(s.timer);
   s.timer = null;
+  dom.page.dataset.due = "false";
   s.baseline = null;
   s.documentName = null;
   s.pendingSave = null;

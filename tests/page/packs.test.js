@@ -134,8 +134,7 @@ test("adding the rivers then draws them on the map held", async () => {
   $("packs-done").click();
   await until(() => !$("refresh").disabled, "Update Preview to be pressable once the dialog is closed");
   $("refresh").click();
-  await until(() => finished > awaited && status().startsWith("已更新") && !working(), "the map drawn with its rivers", RIVERS_DRAWN_PATIENCE_MS);
-  awaited = finished;
+  await drawn("the map drawn with its rivers", RIVERS_DRAWN_PATIENCE_MS);
   check($("pack-alert").hidden, "the alert is gone");
   check(![...document.querySelectorAll("#controls .group")].some((g) => g.textContent.includes("還沒加裝河川")), "the rivers group is the usual one");
 });
