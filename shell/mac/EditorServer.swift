@@ -11,7 +11,7 @@ final class EditorServer {
         case exited(Int32)
     }
 
-    static let readyPrefix = "geomaps-editor ready "           // editor/server.py READY
+    static let readyPrefix = "geomaps-editor ready "           // editor/host.py READY
     static let startupSeconds = 30.0
 
     private let process = Process()

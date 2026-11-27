@@ -15,8 +15,6 @@ import hashlib
 import json
 import logging
 import logging.handlers
-import os
-import signal
 import sys
 import tempfile
 import threading
@@ -33,14 +31,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from geomaps import catalog, classify, contours, outlines, packs, prepare, recipe, render, templates, translate    # noqa: E402
 from geomaps import engine                                     # noqa: E402
 from geomaps.engine import Cancelled, EngineError              # noqa: E402
-from editor import terms                                       # noqa: E402
+from editor import host, terms                                 # noqa: E402
+from editor.host import HOST, HOSTED_PORT, READY               # noqa: E402
+from editor.jobs import ENGINE, JOBS, take_turn               # noqa: E402
 
-HOST, DEFAULT_PORT = "127.0.0.1", 8765
+DEFAULT_PORT = 8765
 PORTS_TRIED = 20                               # ports after the default tried when it is taken by something else
 APP_NAME = "geo-teacher-maps"
 LOG_BYTES = 1_000_000
-HOSTED_PORT = 8775                             # a hosted server's first choice: see hosted_server
-READY = "geomaps-editor ready"                 # followed by the port, on standard output, once a hosted server listens
 VERSION = catalog.VERSION
 # Which copy this is: a second launch of the same copy shows the running editor, but a different copy
 # (another version, or a developer's checkout) must start its own and not hand the user someone else's.
@@ -51,40 +49,10 @@ CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; c
 THUMBNAILS = "/api/thumbnail/"
 EXPORTS = {"png": "image/png", "pdf": "application/pdf"}
 MAX_BODY = 256 * 1024                          # a recipe is a few kilobytes
-ENGINE = threading.Lock()                      # one drawing at a time: the cache files are shared
 OUTLINES = threading.Lock()                    # one request at a time prepares an area's outlines
-ENGINE_POLL_SECONDS = 0.2                      # how often a drawing waiting its turn checks whether it was called off
-STAGE_WAITING, STAGE_STARTING = "等前一張圖畫完", "準備中"
-MAX_JOB_NAME = 64
 ADDING = threading.Lock()                      # one data set added at a time (geomaps.packs)
 MAX_SOURCES = 20                               # files and folders handed over at once to add data from
 log = logging.getLogger("editor")
-
-
-class Jobs:
-    """The drawings asked for and not yet answered, by the name the page gave each, so the page can ask how
-    one is getting on or call it off."""
-
-    def __init__(self) -> None:
-        self._watches, self._lock = {}, threading.Lock()
-
-    def open(self, name) -> engine.Watch:
-        watch = engine.Watch()
-        if isinstance(name, str) and 0 < len(name) <= MAX_JOB_NAME:
-            with self._lock:
-                self._watches.setdefault(name, watch)      # a name in use stays with the drawing that has it
-        return watch
-
-    def close(self, watch: engine.Watch) -> None:
-        with self._lock:
-            self._watches = {name: w for name, w in self._watches.items() if w is not watch}
-
-    def find(self, name) -> engine.Watch | None:
-        with self._lock:
-            return self._watches.get(name) if isinstance(name, str) else None
-
-
-JOBS = Jobs()
 
 
 def called_off(partial: packs.Outcome | None) -> dict:
@@ -94,15 +62,6 @@ def called_off(partial: packs.Outcome | None) -> dict:
         return {"error": "已取消，圖資維持原狀", "cancelled": True, "added": []}
     titles = "、".join(entry["title"] for entry in added)
     return {"error": f"已取消。取消前已加裝{titles}，其餘維持原狀", "cancelled": True, "added": added}
-
-
-def take_turn(watch: engine.Watch) -> None:
-    """Waits for the engine to be free, and holds it. Raises Cancelled if the drawing is called off while it waits."""
-    watch.stage = STAGE_WAITING
-    while not ENGINE.acquire(timeout=ENGINE_POLL_SECONDS):
-        if watch.cancelled:
-            raise Cancelled()
-    watch.stage = STAGE_STARTING
 
 
 def world_codes() -> list:
@@ -442,64 +401,10 @@ def open_editor(address: str) -> None:
     log.info("opened in the default browser")
 
 
-def announce(port: int, stream) -> None:
-    """Tells the shell that started this server which port to open."""
-    stream.write(f"{READY} {port}\n")
-    stream.flush()
-
-
-def stop_when_host_leaves(server, stream) -> None:
-    """Stops a hosted server when the shell's end of the pipe closes: it quit, or it crashed."""
-    while stream.read(4096):
-        pass
-    log.info("the application shell is gone: stopping")
-    server.shutdown()
-
-
-def hosted_server(port: int | None) -> ThreadingHTTPServer:
-    """A server on `port`, or with none given on HOSTED_PORT if it is free and else on any free port.
-
-    The same port from one launch to the next matters: the web view keeps what the page remembers
-    (the chosen resolutions) per address, port included.
-    """
-    if port:
-        return ThreadingHTTPServer((HOST, port), Handler)
-    try:
-        return ThreadingHTTPServer((HOST, HOSTED_PORT), Handler)
-    except OSError:
-        return ThreadingHTTPServer((HOST, 0), Handler)
-
-
-def serve_hosted(port: int | None) -> None:
-    """Runs for an application shell, which owns the window and decides when this ends."""
-    server = hosted_server(port)
-    server.hosted = True
+def ready() -> None:
+    """What the first request needs: the catalog read, and the added data sets looked over."""
     catalog.load()
     check_packs()
-    log.info("editor %s hosted at http://%s:%d/", VERSION, HOST, server.server_address[1])
-    threading.Thread(target=stop_when_host_leaves, args=[server, sys.stdin.buffer], daemon=True).start()
-    told = threading.Event()
-
-    def told_to_stop(signum, frame) -> None:
-        # SIGTERM, which the shell sends as it quits: ended like a host that left. shutdown waits for
-        # serve_forever, which this handler interrupts, so it is asked for from another thread.
-        log.info("told to stop")
-        told.set()
-        threading.Thread(target=server.shutdown, daemon=True).start()
-    signal.signal(signal.SIGTERM, told_to_stop)
-    announce(server.server_address[1], sys.stdout)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        log.info("stopped")
-    finally:
-        server.server_close()
-        # The drawings under way end with this process: their engines must not draw on after it, for nobody.
-        engine.stop_all()
-    if told.is_set():
-        # The thread reading the shell's pipe is still in its read: an ordinary exit would abort waiting for it.
-        logging.shutdown()
-        os._exit(0)
 
 
 def start_logging() -> None:
@@ -525,7 +430,7 @@ def main() -> None:
             log.error("missing: %s", needed)
             sys.exit(f"missing: {needed}")
     if args.hosted:
-        return serve_hosted(args.port)
+        return host.serve(args.port, Handler, ready, VERSION)
     server, port = bind(args.port or DEFAULT_PORT)
     address = f"http://{HOST}:{port}/"
     if args.open:
@@ -533,8 +438,7 @@ def main() -> None:
     if server is None:                         # a second launch: show the editor that is already running
         log.info("already running at %s", address)
         return
-    catalog.load()
-    check_packs()
+    ready()
     log.info("editor %s at %s", VERSION, address)
     try:
         server.serve_forever()

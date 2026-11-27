@@ -98,6 +98,7 @@ a way to look at a state of the page that takes steps to reach.
 | `geomaps/packs.py`, `intake.py` | The data sets a teacher adds (elevation model, rivers): reading a zip, .tif or folder, checking, converting, keeping them with a manifest, all or nothing |
 | `geomaps/elevation.py` | The ministry's 20 m elevation model rewritten as whole metres in 16-bit integers, as the contour tracer reads it |
 | `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing or an adding under way, `/api/outlines`, `/api/packs` (and `/add`, `/remove`) |
+| `editor/jobs.py`, `editor/host.py` | The drawings under way and the one engine they take turns with; being run by the shell (`--hosted`): the port, the ready line, ending with the shell |
 | `editor/static/` | The page, as ES modules. `app.js` starts it and ties the controls and a shell's commands to the rest; `controls.js` builds the tabbed inspector |
 | `editor/static/state.js` | The page's elements and everything that changes while it is up, in one object every other module works on |
 | `editor/static/draw.js`, `stage.js` | A recipe changing and being drawn, with Undo and Redo; the first screen and the workbench, starting and replacing a map |

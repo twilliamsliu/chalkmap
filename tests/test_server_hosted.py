@@ -10,7 +10,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 
-from editor import server
+from editor import host, server
 from geomaps import catalog
 
 SERVER = Path(server.__file__)
@@ -28,31 +28,31 @@ class FakeServer:
 class AnnounceTest(unittest.TestCase):
     def test_writes_one_line_with_the_port(self) -> None:
         stream = io.StringIO()
-        server.announce(49152, stream)
+        host.announce(49152, stream)
         self.assertEqual(stream.getvalue(), "geomaps-editor ready 49152\n")
 
     def test_the_line_parses_back(self) -> None:
         stream = io.StringIO()
-        server.announce(8765, stream)
+        host.announce(8765, stream)
         prefix, port = stream.getvalue().strip().rsplit(" ", 1)
-        self.assertEqual((prefix, int(port)), (server.READY, 8765))
+        self.assertEqual((prefix, int(port)), (host.READY, 8765))
 
 
 class HostLeavesTest(unittest.TestCase):
     def test_stops_when_the_stream_ends(self) -> None:
         fake = FakeServer()
-        server.stop_when_host_leaves(fake, io.BytesIO(b""))
+        host.stop_when_host_leaves(fake, io.BytesIO(b""))
         self.assertTrue(fake.stopped)
 
     def test_reads_past_anything_the_host_writes(self) -> None:
         fake = FakeServer()
-        server.stop_when_host_leaves(fake, io.BytesIO(b"x" * 10000))
+        host.stop_when_host_leaves(fake, io.BytesIO(b"x" * 10000))
         self.assertTrue(fake.stopped)
 
 
 class HostedPortTest(unittest.TestCase):
     def _serve(self, port: int | None):
-        made = server.hosted_server(port)
+        made = host.hosted_server(port, server.Handler)
         self.addCleanup(made.server_close)
         return made
 
@@ -60,14 +60,14 @@ class HostedPortTest(unittest.TestCase):
         """A port something else is listening on."""
         other = socket.socket()
         self.addCleanup(other.close)
-        other.bind((server.HOST, 0))
+        other.bind((host.HOST, 0))
         other.listen()
         return other.getsockname()[1]
 
     def test_moves_to_a_free_port_when_its_usual_one_is_taken(self) -> None:
         usual = self._taken()
-        original, server.HOSTED_PORT = server.HOSTED_PORT, usual
-        self.addCleanup(setattr, server, "HOSTED_PORT", original)
+        original, host.HOSTED_PORT = host.HOSTED_PORT, usual
+        self.addCleanup(setattr, host, "HOSTED_PORT", original)
         self.assertNotIn(self._serve(None).server_address[1], (usual, 0))
 
     def test_a_port_asked_for_is_not_replaced(self) -> None:
@@ -83,7 +83,7 @@ class HostedProcessTest(unittest.TestCase):
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.addCleanup(self._end)
         line = self.process.stdout.readline().decode().strip()
-        self.assertTrue(line.startswith(server.READY), line)
+        self.assertTrue(line.startswith(host.READY), line)
         self.port = int(line.rsplit(" ", 1)[1])
 
     def _end(self) -> None:
