@@ -1,6 +1,7 @@
 // The recipe changing and being drawn: settings applied, Undo and Redo, the request to the server and
 // what comes of it.
-import { buildControls, buildDisplay, openNoteRow } from "./controls.js";
+import { buildControls, buildDisplay } from "./controls.js";
+import { openNoteRow } from "./note-controls.js";
 import { remember, stepBack } from "./history.js";
 import { newJob, post } from "./wait.js";
 import { $, dom, s, clone, typing, typingAnywhere } from "./state.js";

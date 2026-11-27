@@ -1,0 +1,159 @@
+// The counties' group of the inspector: their fill, what they are coloured by, the classes, the palette
+// (and the user's own colours), their borders and names.
+
+import { el } from "./elements.js";
+import { blend, browserStore, keepSaved, lastPalette, rememberLast, savedPalettes, withSaved, withoutSaved } from "./palettes.js";
+import { group, editorOf, field, check, select, widthField, text, chips, range } from "./fields.js";
+
+// A strip of a palette's colours, light to dark.
+function ramp(colours) {
+  return el("span", { class: "palette-ramp" }, colours.map((colour) => {
+    const swatch = el("span");
+    swatch.style.background = colour;
+    return swatch;
+  }));
+}
+// The colours of the palette "自訂": one picker for each class, ways to make a ramp quickly, and the
+// palettes saved on this computer. `apply(colours)` makes them the map's.
+function customPalette(layer, options, apply) {
+  const store = browserStore();
+  const count = options.rampSteps.length;
+  const pickers = options.rampSteps.map((label, at) => {
+    const picker = el("input", { type: "color", value: layer.custom[at], "aria-label": `${label} 的顏色`,
+      onchange: () => apply(layer.custom.map((colour, index) => (index === at ? picker.value : colour))) });
+    return el("label", { class: "colour-pick" }, [picker, el("span", { text: label })]);
+  });
+  const saved = el("div", { class: "palettes" });
+  const showSaved = () => {
+    const kept = savedPalettes(store, count);
+    saved.replaceChildren(...kept.map((colours, index) => el("div", { class: "saved-palette" }, [
+      el("button", { type: "button", class: "palette palette-saved", title: "套用這組顏色", "aria-label": `套用我的色票 ${index + 1}`,
+        onclick: () => apply(colours) }, [ramp(colours)]),
+      el("button", { type: "button", class: "saved-remove", title: "從我的色票移除", "aria-label": `移除我的色票 ${index + 1}`,
+        onclick: () => { keepSaved(store, withoutSaved(savedPalettes(store, count), index)); showSaved(); } }, [el("span", { text: "×", "aria-hidden": "true" })]),
+    ])));
+    savedTitle.hidden = !kept.length;
+  };
+  const savedTitle = el("span", { class: "field-label", text: "我的色票（記在這台電腦）" });
+  showSaved();
+  return [
+    el("div", { class: "field" }, [el("span", { class: "field-label", text: "各級的顏色（點色塊改）" }), el("div", { class: "colour-picks" }, pickers)]),
+    el("div", { class: "palette-actions" }, [
+      el("button", { type: "button", class: "small", text: "用頭尾兩色做漸層", title: "中間三級由最淺與最深的顏色平均補出來",
+        onclick: () => apply(blend(layer.custom[0], layer.custom[count - 1], count)) }),
+      el("button", { type: "button", class: "small", text: "反轉", onclick: () => apply([...layer.custom].reverse()) }),
+      el("button", { type: "button", class: "small", text: "存成我的色票",
+        onclick: () => { keepSaved(store, withSaved(savedPalettes(store, count), layer.custom)); showSaved(); } }),
+    ]),
+    el("div", { class: "field" }, [savedTitle, saved]),
+  ];
+}
+const METHODS = [["manual", "自訂分界"], ["natural", "自然分界"], ["quantile", "等量（分位數）"], ["equal", "等距"]];
+const BREAK_SEPARATORS = /[、,，;；\s]+/;
+const MOST_BREAKS = 6;
+export const plain = (value) => value.toLocaleString("zh-TW", { maximumFractionDigits: 6 });
+// The breaks a user typed: numbers apart by commas or spaces, put in rising order. Null when they are not that.
+export function typedBreaks(text) {
+  // A comma may stand between two numbers or between a number's thousands, as the legend writes them. Read as
+  // between numbers when that gives numbers that rise ("100,200,300"); else as within one ("1,000, 2,000").
+  const numbers = (list) => list.split(BREAK_SEPARATORS).filter(Boolean).map(Number);
+  const apart = numbers(text);
+  const rising = apart.length > 1 && apart.every((value, at) => Number.isFinite(value) && (at === 0 || value > apart[at - 1]));
+  const parts = rising ? apart : numbers(text.replace(/(\d),(?=\d{3}(?!\d))/g, "$1"));
+  const sorted = [...new Set(parts)].sort((a, b) => a - b);
+  return parts.length && parts.every(Number.isFinite) && sorted.length <= MOST_BREAKS ? sorted : null;
+}
+// What the counties are coloured by and how the figures are divided into classes: the program's own population
+// density or the user's figures, the method, the number of classes, and where the classes divide.
+function dataFields(recipe, options, meta, set, actions) {
+  const data = recipe.data;
+  const own = data.source === "custom";
+  const count = Object.keys(data.values).length;
+  const drawn = meta.classes;                // what the drawing on screen made of it: {breaks, counts, missing}
+  // Asking for one's own figures before there are any brings up the import; until it is done the map stays as it is.
+  const source = select([["density", "內建：人口密度"], ["custom", "自己的資料"]], data.source, (v) => {
+    if (v !== "custom" || count) return set({ "data.source": v });
+    source.value = data.source;
+    actions.importData();
+  });
+  const fields = [field("用什麼資料上色", source)];
+  if (own) {
+    fields.push(el("div", { class: "data-line" }, [el("span", { text: `已匯入 ${count} 個縣市的數值` }),
+      el("button", { type: "button", class: "small", text: "重新匯入⋯", onclick: actions.importData })]));
+    fields.push(field("資料來源（印在圖的下方）", text(data.credit, (v) => set({ "data.credit": v }))));
+  }
+  fields.push(field("圖例標題", text(data.title, (v) => set({ "data.title": v }), { placeholder: own ? "數值" : options.densityTitle })));
+  // Going over to breaks of one's own starts from the ones on screen, which a method worked out.
+  const toManual = () => ({ "data.method": "manual", ...(drawn?.breaks.length ? { "data.breaks": drawn.breaks } : {}) });
+  fields.push(field("分級方法", select(METHODS, data.method, (v) => set(v === "manual" ? toManual() : { "data.method": v }))));
+  if (data.method === "manual") {
+    const problem = el("p", { class: "field-problem", text: `請輸入 1 到 ${MOST_BREAKS} 個數字，用逗號或空白分開`, hidden: true });
+    const box = text(data.breaks.map(String).join(", "), (v) => {
+      const breaks = typedBreaks(v);
+      problem.hidden = Boolean(breaks);
+      if (breaks) set({ "data.breaks": breaks });
+    });
+    fields.push(field(`分界值（分成 ${data.breaks.length + 1} 級）`, box), problem);
+  } else {
+    const [fewest, most] = options.classLimits;
+    const choices = Array.from({ length: most - fewest + 1 }, (_, at) => [String(fewest + at), `${fewest + at} 級`]);
+    fields.push(field("分成幾級", select(choices, data.classes, (v) => set({ "data.classes": Number(v) }))));
+    if (drawn) {
+      const fewer = drawn.breaks.length + 1 < data.classes ? `（數值不夠分 ${data.classes} 級，實際 ${drawn.breaks.length + 1} 級）` : "";
+      fields.push(el("p", { class: "breaks-shown", text: drawn.breaks.length ? `分界值：${drawn.breaks.map(plain).join("、")}${fewer}` : "數值都一樣，只有一級" }));
+    }
+  }
+  if (drawn?.missing.length) fields.push(el("p", { class: "group-note", text: `沒有資料：${drawn.missing.join("、")}` }));
+  return fields;
+}
+export function countiesGroup(recipe, options, meta, set, actions) {
+  const layer = recipe.counties;
+  const grey = recipe.colour === "grey";
+  const custom = !grey && layer.palette === options.customPalette;
+  // The user's colours become the map's, and are remembered here as the ones used last.
+  const applyCustom = (colours) => {
+    rememberLast(browserStore(), colours);
+    set({ "counties.palette": options.customPalette, "counties.custom": colours });
+  };
+  const palettes = Object.entries(options.palettes).map(([name, colours]) => el("button", {
+    type: "button", class: "palette", "aria-pressed": String(!grey && layer.palette === name), onclick: () => set({ "counties.palette": name }),
+  }, [el("span", { text: name }), ramp(colours)]));
+  // A map that has colours of its own goes back to them. One that never had any starts from the colours
+  // used last on this computer, or else from the palette in use.
+  const untouched = layer.custom.join() === options.default.counties.custom.join();
+  const pickCustom = () => {
+    if (custom) return;
+    if (!untouched) return set({ "counties.palette": options.customPalette });
+    applyCustom(lastPalette(browserStore(), options.rampSteps.length) ?? options.palettes[layer.palette] ?? layer.custom);
+  };
+  palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom), onclick: pickCustom },
+  [el("span", { text: options.customPalette }), ramp(layer.custom)]));
+  const body = [
+    editorOf("legend", field("底色", select([["density", "依數值分級設色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
+    ...(layer.fill === "density" ? dataFields(recipe, options, meta, set, actions) : []),
+    field("縣市名稱", select([["name", "顯示名稱"], ["number", "顯示編號"], ["none", "不顯示"]], layer.labels, (v) => set({ "counties.labels": v }))),
+    check("顯示縣市界線", layer.borders, (v) => set({ "counties.borders": v })),
+    ...(layer.borders ? [widthField("界線粗細", layer.borderWidth, COUNTY_WIDTHS, (v) => set({ "counties.borderWidth": v }))] : []),
+  ];
+  // Grey is a palette like the others, except its two ends are the user's: light to dark, as percent black.
+  const greys = grey || layer.palette === options.greyPalette;
+  const shade = (percent) => `hsl(0 0% ${100 - percent}%)`;
+  const steps = [0, 1, 2, 3, 4].map((i) => shade(layer.grey[0] + (layer.grey[1] - layer.grey[0]) * i / 4));
+  palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(greys),
+    onclick: () => set({ "counties.palette": options.greyPalette }) },
+  [el("span", { text: options.greyPalette }), ramp(steps)]));
+  if (layer.fill === "density") {
+    const note = grey ? "色票（整張圖設成黑白時固定用灰階）" : "色票";
+    body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: note }), el("div", { class: "palettes" }, palettes)]));
+  }
+  if (layer.fill === "density" && custom) body.push(...customPalette(layer, options, applyCustom));
+  if (layer.fill === "density" && greys) {
+    body.push(range("灰階最淺（愈大愈深）", layer.grey[0], 0, 60, (v) => set({ "counties.grey": [v, Math.max(layer.grey[1], v + 10)] })));
+    body.push(range("灰階最深", layer.grey[1], 30, 100, (v) => set({ "counties.grey": [Math.min(layer.grey[0], v - 10), v] })));
+  }
+  body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "塗深的縣市（考題用）" }),
+    el("div", { class: "chips" }, chips(recipe.area.counties, layer.highlight, (names) => set({ "counties.highlight": names }), "chip-mark"))]));
+  const coloured = recipe.data.source === "custom" ? (recipe.data.title || "自己的資料") : "人口密度";
+  return group("縣市", layer.fill === "density" ? coloured : layer.fill === "plain" ? "單一底色" : "空白填充圖", body);
+}
+const COUNTY_WIDTHS = [[0.3, "細"], [0.6, "標準"], [1, "粗"], [1.5, "特粗"]];

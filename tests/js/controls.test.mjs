@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { typedBreaks } from "../../editor/static/controls.js";
+import { typedBreaks } from "../../editor/static/counties-controls.js";
 
 test("breaks typed with commas, spaces or 、 between them come out sorted, once each", () => {
   assert.deepEqual(typedBreaks("200, 500 1000、2000"), [200, 500, 1000, 2000]);

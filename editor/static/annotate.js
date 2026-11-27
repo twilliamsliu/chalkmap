@@ -1,7 +1,8 @@
 // Notes on the sheet as things to take hold of: over each note the drawing shows, handles to drag it by.
 // The drawing is one picture; a handle dragged moves alone, and the note follows when the map is drawn again.
 import { el } from "./elements.js";
-import { showTab, openNoteRow, noteTrouble } from "./controls.js";
+import { showTab } from "./controls.js";
+import { openNoteRow, noteTrouble } from "./note-controls.js";
 import { ground, dragged, newNote, withNote, under, KINDS, POINTS_OF, MOST } from "./notes.js";
 import { dom, s } from "./state.js";
 import { showStatus } from "./status.js";

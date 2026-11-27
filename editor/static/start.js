@@ -1,7 +1,8 @@
 // Setting a map up from scratch (the last card of the gallery): a few coarse choices, then one button to
 // draw. Nothing is drawn until then, so the first picture already looks like what the user had in mind.
 import { el } from "./elements.js";
-import { chips, check, select, field, PRESETS, baseChanges, packAdded } from "./controls.js";
+import { chips, check, select, field } from "./fields.js";
+import { PRESETS, baseChanges, packAdded } from "./controls.js";
 
 const CONTENTS = [["density", "人口密度"], ["plain", "只要底圖"], ["none", "空白填充圖"]];
 
