@@ -11,6 +11,7 @@ final class ShellTest {
     private static let patience = 60.0                          // seconds any one thing is waited for
     private static let wholePatience = 240.0
     private static let scenarios: [(name: String, act: (ShellTest) async throws -> Void)] = [
+        ("the menu bar offers every command of the page once, each key once", { try await $0.menuBar() }),
         ("closing a map with no changes closes at once", { try await $0.closingUnchanged() }),
         ("closing a changed map asks, and Cancel keeps it", { try await $0.closingChanged() }),
         ("the server ending with no changes closes after saying so", { try await $0.lostUnchanged() }),
@@ -56,6 +57,22 @@ final class ShellTest {
     }
 
     // MARK: The scenarios
+
+    /// Every command the page offers a shell has one menu item, and no two items answer to the same keys.
+    /// The whole bar is printed too ("menus: ..."), to compare one build's with another's.
+    private func menuBar() async throws {
+        let items = (NSApp.mainMenu?.items ?? []).flatMap { top in (top.submenu?.items ?? []).map { (top.title, $0) } }
+        let commands = items.compactMap { AppMenu.command(of: $0.1) }
+        let missing = EditorCommand.allCases.filter { command in commands.filter { $0 == command }.count != 1 }
+        if !missing.isEmpty { throw Failure(why: "not offered exactly once: \(missing)") }
+        let keys = items.filter { !$0.1.keyEquivalent.isEmpty }.map { "\($0.1.keyEquivalentModifierMask.rawValue) \($0.1.keyEquivalent)" }
+        if Set(keys).count != keys.count { throw Failure(why: "two items answer to the same keys: \(keys.sorted())") }
+        let described = items.map { menu, item in
+            item.isSeparatorItem ? "\(menu) ---" : "\(menu) \(item.title) [\(item.keyEquivalentModifierMask.rawValue) \(item.keyEquivalent)] "
+                + "\(item.action.map(NSStringFromSelector) ?? "-") \(item.representedObject as? String ?? "") \(item.submenu?.delegate != nil)"
+        }
+        FileHandle.standardOutput.write(("menus: " + described.joined(separator: " | ") + "\n").data(using: .utf8)!)
+    }
 
     private func closingUnchanged() async throws {
         try await startMap()
