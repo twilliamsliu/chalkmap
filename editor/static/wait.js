@@ -3,6 +3,8 @@
 // for an export, a print or a file being opened, where nothing else should be touched meanwhile.
 import { postJson } from "./api.js";
 
+export const RENDER_PATIENCE_MS = 120000;   // how long a drawing may take before the page gives up on it
+
 const SHOW_AFTER_MS = 500;     // a quick drawing shows no card at all
 const TICK_MS = 500;
 const CANCEL_PATIENCE_MS = 5000;

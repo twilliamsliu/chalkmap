@@ -2,14 +2,13 @@
 // The dialog that says where to get them and adds them, and what the rest of the page asks of them:
 // which are added, which a recipe needs, and the note beside the sheet when a map draws one not added.
 import { el } from "./elements.js";
-import { $, dom, s, typing } from "./state.js";
+import { $, dom, s } from "./state.js";
 import { tellHost } from "./shell.js";
 import { showStatus } from "./status.js";
 import { syncActions } from "./actions.js";
-import { schedule, showSettings } from "./draw.js";
+import { tell } from "./store.js";
 import { post } from "./wait.js";
 import { postJson } from "./api.js";
-import { showStart } from "./stage.js";
 
 const ADD_PATIENCE_MS = 15 * 60 * 1000;     // the elevation model takes about a quarter of a minute; a slow disk, more
 const CONFIRM_MS = 4000;                    // how long "確定移除？" waits for the second press
@@ -135,10 +134,7 @@ function take(packs) {
   const before = missingOf(s.recipe).join();
   s.options = { ...s.options, packs };
   if (dom.packs.open) fillDialog();
-  if (s.browsing) showStart();
-  if (s.started && !typing()) showSettings();     // which shows the alert too
-  else showPackAlert();
-  if (s.started && missingOf(s.recipe).join() !== before) schedule(0);
+  tell("packs", { redraw: s.started && missingOf(s.recipe).join() !== before });
   syncActions();
 }
 

@@ -9,7 +9,7 @@ import { $, dom, storage, s, clone, typing } from "./state.js";
 import { mayLeave, tellHost } from "./shell.js";
 import { showStatus, showMessage, showScale } from "./status.js";
 import { syncActions } from "./actions.js";
-import { set, showSettings, draw } from "./draw.js";
+import { set, on, tell } from "./store.js";
 import { placePage } from "./page.js";
 import { clearGesture } from "./view.js";
 import { pointer } from "./focus.js";
@@ -88,8 +88,7 @@ export function begin() {
     s.started = true;
     s.browsing = false;
     showStage();
-    showSettings();
-    draw();
+    tell("started");
   };
   if (s.browsing && (!s.started || mayLeave(replace))) replace();
 }
@@ -141,3 +140,7 @@ export function backToMap() {
   placePage();
   dom.fresh.focus();
 }
+
+// What the modules under this one tell of that the first screen shows.
+on("draft", showStart);
+on("packs", () => { if (s.browsing) showStart(); });

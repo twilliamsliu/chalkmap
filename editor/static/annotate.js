@@ -6,7 +6,7 @@ import { openNoteRow, noteTrouble } from "./note-controls.js";
 import { ground, dragged, newNote, withNote, under, KINDS, POINTS_OF, MOST } from "./notes.js";
 import { dom, s } from "./state.js";
 import { showStatus } from "./status.js";
-import { set, showSettings } from "./draw.js";
+import { set, tell } from "./store.js";
 import { prefer, markRail } from "./looks.js";
 
 const CLICK_PX = 3;            // a press that moves less than this is a click, not a drag
@@ -31,7 +31,7 @@ function select(index, takeFocus = true) {
   const note = s.recipe.notes[index];
   if (!note) return;
   openNoteRow(note.type, index);
-  showSettings();
+  tell("inspector");
   showTab(dom.form, "notes");
   if (!s.prefs.panelOpen) prefer("panelOpen", true);
   markRail();

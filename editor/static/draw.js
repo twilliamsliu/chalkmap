@@ -2,11 +2,12 @@
 // what comes of it.
 import { buildControls, buildDisplay } from "./controls.js";
 import { openNoteRow } from "./note-controls.js";
-import { remember, stepBack } from "./history.js";
-import { newJob, post } from "./wait.js";
-import { $, dom, s, clone, typing, typingAnywhere } from "./state.js";
+import { stepBack } from "./history.js";
+import { newJob, post, RENDER_PATIENCE_MS } from "./wait.js";
+import { dom, s, clone, typing, typingAnywhere } from "./state.js";
 import { showStatus, showMessage, showScale } from "./status.js";
 import { syncActions, allowed } from "./actions.js";
+import { set, on } from "./store.js";
 import { showStart, resetMap, browse } from "./stage.js";
 import { placePage } from "./page.js";
 import { clearGesture } from "./view.js";
@@ -17,32 +18,6 @@ import { addNote, centreNote, shown, noteWarning, forgetWarnings, showAlert } fr
 import { checkDrawn, openPacks, showPackAlert } from "./packs.js";
 
 const RENDER_DELAY_MS = 250;
-
-export const RENDER_PATIENCE_MS = 120000;   // how long a drawing may take before the page gives up on it
-
-
-function assign(target, path, value) {
-  const keys = path.split(".");
-  const last = keys.pop();
-  keys.reduce((node, key) => node[key], target)[last] = value;
-}
-
-// Applies {path: value, ...} to a copy of the recipe and redraws the controls. Once the user has
-// started, it also draws, unless they turned automatic updating off.
-export function set(changes) {
-  if (s.opening) return;         // the recipe on screen is about to be replaced: a change now would be lost unasked
-  const next = clone(s.browsing ? s.draft : s.recipe);
-  for (const [path, value] of Object.entries(changes)) assign(next, path, value);
-  if (s.browsing) {
-    for (const key of ["size", "orientation"]) if (`page.${key}` in changes) s.paper = { ...s.paper, [key]: changes[`page.${key}`] };
-    s.draft = next;
-    showStart();
-    return;
-  }
-  if (JSON.stringify(next) === JSON.stringify(s.recipe)) return;
-  s.history = remember(s.history, s.recipe);
-  show(next);
-}
 
 let mapShown = -1;             // the map the inspector was last built for
 
@@ -60,14 +35,19 @@ export function showSettings() {
   markRail();
 }
 
-// Puts `next` in place of the recipe: the settings follow, and so does the drawing unless automatic updating is off.
-function show(next) {
-  s.recipe = next;
+// The recipe changed: the settings follow, and so does the drawing unless automatic updating is off.
+function changed() {
   showSettings();
   if (dom.auto.checked) return schedule();
   s.stale = true;
   showStatus("設定已變更，按「更新預覽」重新出圖");
   syncActions();
+}
+
+// Puts `next` in place of the recipe, as Undo and Redo do.
+function show(next) {
+  s.recipe = next;
+  changed();
 }
 
 // Undo (`step` is stepBack) or Redo (stepForward). In a text box it is the typing that is undone.
@@ -175,3 +155,15 @@ function abandon() {
   else browse();
   showStatus("已取消出圖");
 }
+
+// What the modules under this one tell of: the recipe, the map and the engine.
+on("recipe", changed);
+on("view", () => schedule(0));
+on("started", () => { showSettings(); draw(); });
+on("inspector", showSettings);
+on("free", () => { if (s.queued) { s.queued = false; draw(); } });
+on("packs", ({ redraw }) => {
+  if (s.started && !typing()) showSettings();     // which shows the alert too
+  else showPackAlert();
+  if (redraw) schedule(0);
+});

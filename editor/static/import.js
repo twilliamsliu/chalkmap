@@ -5,7 +5,7 @@ import { decode, parseTable, readTable, figures, blankTable } from "./csv.js";
 import { $, s } from "./state.js";
 import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
-import { set } from "./draw.js";
+import { set } from "./store.js";
 import { download } from "./files.js";
 
 const LARGEST_FILE_BYTES = 2_000_000;      // a table of 22 counties is a few hundred bytes

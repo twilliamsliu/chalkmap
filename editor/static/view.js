@@ -3,7 +3,7 @@ import { remember } from "./history.js";
 import { $, dom, s, clone } from "./state.js";
 import { showScale } from "./status.js";
 import { syncActions, allowed } from "./actions.js";
-import { set, schedule } from "./draw.js";
+import { set, tell } from "./store.js";
 import { placePage } from "./page.js";
 import { dropOutlines } from "./focus.js";
 
@@ -55,7 +55,7 @@ function commitGesture() {
   showScale();
   s.history = remember(s.history, s.recipe);
   s.recipe = { ...clone(s.recipe), view };
-  schedule(0);
+  tell("view");
 }
 
 export function clearGesture() {

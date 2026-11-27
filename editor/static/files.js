@@ -4,8 +4,8 @@ import { dom, storage, s, edited } from "./state.js";
 import { tellHost } from "./shell.js";
 import { showStatus, showMessage, showScale } from "./status.js";
 import { exportBlocked, syncActions, allowed } from "./actions.js";
-import { RENDER_PATIENCE_MS, showSettings, draw } from "./draw.js";
-import { post } from "./wait.js";
+import { post, RENDER_PATIENCE_MS } from "./wait.js";
+import { tell } from "./store.js";
 import { resetMap, showStage, showStart } from "./stage.js";
 import { placePage } from "./page.js";
 
@@ -73,7 +73,7 @@ export async function exportAs(format) {
   } finally {
     s.exporting = false;
     dom.page.dataset.busy = "false";
-    if (s.queued) { s.queued = false; draw(); }
+    tell("free");
     syncActions();
   }
 }
@@ -101,7 +101,7 @@ export async function printMap() {
   } finally {
     s.exporting = false;
     dom.page.dataset.busy = "false";
-    if (s.queued) { s.queued = false; draw(); }
+    tell("free");
     syncActions();
   }
 }
@@ -131,7 +131,7 @@ export async function openRecipe(name, text, offer = null) {
     s.browsing = false;
     showStage();
     placePage();
-    showSettings();
+    tell("inspector");
     showMessage("");
     showScale();
     showStatus(`已打開 ${name}`);
@@ -145,7 +145,7 @@ export async function openRecipe(name, text, offer = null) {
   } finally {
     s.opening = false;
     dom.page.dataset.busy = "false";
-    if (s.queued) { s.queued = false; draw(); }
+    tell("free");
     syncActions();
   }
 }

@@ -5,7 +5,7 @@ import { editInPlace, placeInPlace } from "./inline.js";
 import { placeNotes } from "./annotate.js";
 import { dom, s, typing } from "./state.js";
 import { showStatus } from "./status.js";
-import { set, showSettings } from "./draw.js";
+import { set, tell } from "./store.js";
 import { prefer, markRail } from "./looks.js";
 
 // The things on the sheet that can be clicked in the preview, by the server's names for them.
@@ -56,7 +56,7 @@ function typeInPlace(e) {
   const { points, bold } = TYPED_IN_PLACE[e.key];
   editInPlace(dom.page, e, { value: s.recipe[e.key], points: points[s.meta.page.width >= WIDE_PAGE_MM ? 0 : 1], bold,
     perMm: Number(dom.page.dataset.perMm), label: SPOT_NAMES[e.key], font: s.recipe.font }, (value) => set({ [e.key]: value }),
-  () => { if (s.started && !typing()) showSettings(); });     // a drawing that ended meanwhile left the inspector as it was
+  () => { if (s.started && !typing()) tell("inspector"); });     // a drawing that ended meanwhile left the inspector as it was
 }
 
 // Opens the group of settings that edits one element of the sheet, brings its control into view and

@@ -12,7 +12,7 @@ import { syncActions } from "./actions.js";
 import { showStatus } from "./status.js";
 import { focus } from "./focus.js";
 import { choose, begin, backToMap } from "./stage.js";
-import { RENDER_PATIENCE_MS } from "./draw.js";
+import { RENDER_PATIENCE_MS } from "./wait.js";
 
 const SAMPLE = "density";              // the template a first tour is shown on
 const SAMPLE_PATIENCE_MS = RENDER_PATIENCE_MS + 5000;      // as long as the drawing itself is given, and a little more
