@@ -44,6 +44,23 @@ function select(index, takeFocus = true) {
   setTimeout(() => row.classList.remove("flash"), FLASH_MS);
 }
 
+// What is said once a note is let go on the other ground: on the page, or on the map.
+const MOVED_TO = {
+  page: "這個標註有一部分在地圖框外，現在固定在紙上，不會跟著地圖移動。整個拖回框內就會再跟著地圖。",
+  map: "這個標註整個在地圖框內，現在跟著地圖移動。",
+};
+
+// Beside the pointer while a note is held: whether, let go here, it would be held on the map or on the page.
+function showHeld(event, anchor) {
+  const sheet = dom.page.getBoundingClientRect();
+  tag.textContent = HELD[anchor];
+  tag.dataset.anchor = anchor;
+  tag.style.left = `${event.clientX - sheet.left}px`;
+  tag.style.top = `${event.clientY - sheet.top}px`;
+  tag.hidden = false;
+  if (!tag.isConnected) layer.append(tag);
+}
+
 // Makes a handle follow the pointer while it is held, and on release moves the note (or, not moved, selects it).
 function hold(handle, place, which) {
   let from = null;
@@ -67,13 +84,7 @@ function hold(handle, place, which) {
     for (const one of partners()) one.style.transform = `translate(${event.clientX - from.x}px, ${event.clientY - from.y}px)`;
     // A world map holds every note on the page: nothing to tell apart. Nor of a press let go where it began, which is a click.
     if (!drawnGround() || Math.abs(event.clientX - from.x) + Math.abs(event.clientY - from.y) < CLICK_PX) { tag.hidden = true; return; }
-    const [sheet, anchor] = [dom.page.getBoundingClientRect(), dropped(event).anchor];
-    tag.textContent = HELD[anchor];
-    tag.dataset.anchor = anchor;
-    tag.style.left = `${event.clientX - sheet.left}px`;
-    tag.style.top = `${event.clientY - sheet.top}px`;
-    tag.hidden = false;
-    if (!tag.isConnected) layer.append(tag);
+    showHeld(event, dropped(event).anchor);
   });
   const release = (event) => {
     if (!from) return;
@@ -88,13 +99,7 @@ function hold(handle, place, which) {
     for (const one of partners()) one.style.transform = "";
     if (!usable) return placeNotes(perMm);         // the pointer was taken away, or the map has changed under it
     if (Math.abs(dx) + Math.abs(dy) < CLICK_PX) return select(place.index);
-    if (note.anchor !== before.anchor && drawnGround()) {
-      const words = note.anchor === "page" ? "這個標註有一部分在地圖框外，現在固定在紙上，不會跟著地圖移動。整個拖回框內就會再跟著地圖。"
-        : "這個標註整個在地圖框內，現在跟著地圖移動。";
-      toTell = { index: place.index, note: JSON.stringify(note), words };
-    } else {
-      toTell = null;
-    }
+    toTell = note.anchor !== before.anchor && drawnGround() ? { index: place.index, note: JSON.stringify(note), words: MOVED_TO[note.anchor] } : null;
     set({ notes: withNote(s.recipe.notes, place.index, note) });
   };
   handle.addEventListener("pointerup", release);

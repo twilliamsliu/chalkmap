@@ -90,6 +90,46 @@ export function schedule(delay = RENDER_DELAY_MS) {
   syncActions();
 }
 
+// A drawing came back for the map on screen. Edits made while it was on its way stay: only an unchanged
+// recipe takes the server's completed copy. The drawing still shows, and the queued one replaces it.
+async function showDrawn(result, sent, began) {
+  const current = s.recipe === sent;
+  if (current) { s.recipe = result.recipe; s.stale = false; }
+  if (current && s.baseline === null) s.baseline = JSON.stringify(s.recipe);     // a new map as first drawn: nothing to lose yet
+  s.failed = false;
+  s.meta = current ? result.meta : { ...result.meta, view: s.meta.view || result.meta.view };
+  s.lastGood = result.recipe;
+  s.shownView = result.meta.view;
+  dom.preview.src = result.image;
+  await dom.preview.decode().catch(() => {});
+  if (current) clearGesture();
+  placePage();
+  if (!typing()) showSettings();
+  checkDrawn(result.meta);
+  showMessage("");
+  const seconds = ((performance.now() - began) / 1000).toFixed(1);
+  showScale();
+  // A note the new drawing has put out of place is said in place of the sheet's size, which is known by now.
+  showStatus(`已更新　${noteWarning() || `紙張 ${s.meta.page.width} × ${s.meta.page.height} 公釐　出圖 ${seconds} 秒`}`);
+}
+
+// A drawing failed or was called off, for the map on screen.
+function drawFailed(error, sent) {
+  if (error.cancelled && !s.lastGood) return abandon();
+  // The picture on screen is the last one that worked: the view goes back to it. (A view the engine
+  // could not draw would also fail every later drawing.)
+  if (s.recipe === sent && s.lastGood) s.recipe = { ...clone(s.recipe), view: s.lastGood.view };
+  if (s.lastGood) s.meta = { ...s.meta, view: s.shownView };
+  s.gesture = null;
+  clearGesture();
+  showScale();
+  if (s.baseline === null) s.baseline = JSON.stringify(sent);      // never drawn, but the settings chosen since are still work
+  if (error.cancelled) return calledOff();
+  s.failed = true;
+  showMessage(error.message);
+  showStatus("沒有出圖");
+}
+
 export async function draw() {
   // One request to the engine at a time: a drawing asked for during another, an export or an opening waits its turn.
   if (s.running || s.exporting || s.opening) { s.queued = true; syncActions(); return; }
@@ -103,41 +143,10 @@ export async function draw() {
   try {
     const result = await (await post("/api/render", { recipe: sent, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS, "出圖中", false, s.drawing)).json();
     if (map !== s.mapNumber) return;       // the map was replaced meanwhile: this is a picture of the old one
-    // Edits made while this drawing was on its way stay: only an unchanged recipe takes the server's
-    // completed copy. The drawing still shows, and the queued one replaces it.
-    const current = s.recipe === sent;
-    if (current) { s.recipe = result.recipe; s.stale = false; }
-    if (current && s.baseline === null) s.baseline = JSON.stringify(s.recipe);     // a new map as first drawn: nothing to lose yet
-    s.failed = false;
-    s.meta = current ? result.meta : { ...result.meta, view: s.meta.view || result.meta.view };
-    s.lastGood = result.recipe;
-    s.shownView = result.meta.view;
-    dom.preview.src = result.image;
-    await dom.preview.decode().catch(() => {});
-    if (current) clearGesture();
-    placePage();
-    if (!typing()) showSettings();
-    checkDrawn(result.meta);
-    showMessage("");
-    const seconds = ((performance.now() - began) / 1000).toFixed(1);
-    showScale();
-    // A note the new drawing has put out of place is said in place of the sheet's size, which is known by now.
-    showStatus(`已更新　${noteWarning() || `紙張 ${s.meta.page.width} × ${s.meta.page.height} 公釐　出圖 ${seconds} 秒`}`);
+    await showDrawn(result, sent, began);
   } catch (error) {
     if (map !== s.mapNumber) return;
-    if (error.cancelled && !s.lastGood) return abandon();
-    // The picture on screen is the last one that worked: the view goes back to it. (A view the engine
-    // could not draw would also fail every later drawing.)
-    if (s.recipe === sent && s.lastGood) s.recipe = { ...clone(s.recipe), view: s.lastGood.view };
-    if (s.lastGood) s.meta = { ...s.meta, view: s.shownView };
-    s.gesture = null;
-    clearGesture();
-    showScale();
-    if (s.baseline === null) s.baseline = JSON.stringify(sent);      // never drawn, but the settings chosen since are still work
-    if (error.cancelled) return calledOff();
-    s.failed = true;
-    showMessage(error.message);
-    showStatus("沒有出圖");
+    return drawFailed(error, sent);
   } finally {
     s.running = false;
     s.drawing = null;

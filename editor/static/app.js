@@ -21,8 +21,16 @@ import { bindPacks, openPacks, addData } from "./packs.js";
 
 const menus = [dom.exportMenu, dom.displayMenu];       // the toolbar's drop-down menus
 
-// The toolbar, the first screen's buttons, the menus, and the keys that are the page's own.
+// The toolbar, the first screen's buttons, the menus, and the keys that are the page's own. In this order:
+// Escape closes an open menu before it does anything else, and the first listener leaves it to the menus.
 function bindControls() {
+  bindScreens();
+  bindMenus();
+  bindEditing();
+}
+
+// Moving between the first screen and the map, and the resolutions.
+function bindScreens() {
   fillResolution(dom.previewDpi, s.options.previewDpi, "previewDpi");
   fillResolution(dom.exportDpi, s.options.exportDpi, "exportDpi");
   dom.previewDpi.addEventListener("change", () => { if (s.started) schedule(0); });
@@ -37,6 +45,10 @@ function bindControls() {
   $("start-template").addEventListener("click", begin);
   $("back-to-templates").addEventListener("click", () => choose(s.chosen ?? s.options.templates[0]?.id));
   $("show-templates").addEventListener("click", () => choose(s.chosen ?? s.options.templates[0]?.id));
+}
+
+// The toolbar's drop-down menus, and Open, which asks first about changes not saved.
+function bindMenus() {
   // A menu closes on a click elsewhere and on Escape; the export menu also once something in it is chosen.
   dom.exportMenu.addEventListener("click", (event) => { if (event.target.closest("button")) dom.exportMenu.open = false; });
   document.addEventListener("click", (event) => { for (const menu of menus) if (!menu.contains(event.target)) menu.open = false; });
@@ -55,6 +67,11 @@ function bindControls() {
   });
   // A browser tab can be closed or reloaded with changes in it; a shell asks at its own window instead.
   if (!s.options.hosted) window.addEventListener("beforeunload", (event) => { if (edited()) event.preventDefault(); });
+  dom.open.addEventListener("change", (event) => { const [file] = event.target.files; if (file) openRecipe(file.name, file.text()); event.target.value = ""; });
+}
+
+// Drawing, saving, undoing, printing and exporting.
+function bindEditing() {
   dom.refresh.addEventListener("click", () => schedule(0));
   dom.auto.addEventListener("change", () => { if (dom.auto.checked) schedule(0); });
   dom.save.addEventListener("click", () => saveRecipe());
@@ -72,24 +89,27 @@ function bindControls() {
     event.preventDefault();
     travel(event.shiftKey ? stepForward : stepBack);
   });
-  dom.open.addEventListener("change", (event) => { const [file] = event.target.files; if (file) openRecipe(file.name, file.text()); event.target.value = ""; });
   $("settings-tour").addEventListener("click", () => { dom.settings.close(); if (allowed().tour) startTour(); });
   dom.exportPng.addEventListener("click", () => exportAs("png"));
   dom.exportPdf.addEventListener("click", () => exportAs("pdf"));
 }
 
-// What an application shell around this page may ask of it. A browser never calls these.
-function bindHost() {
-  if (s.options.hosted) document.documentElement.dataset.hosted = "true";    // style.css: behave like a program, not a web page
-  // A menu command does what the control on the page does, when that is allowed now: [what, the permission it needs].
+// A shell's menu command does what the control on the page does, when that is allowed now: [what, the permission it needs].
+function hostCommands() {
   const press = (control) => () => control.click();
-  const commands = { new: [press(dom.fresh), "fresh"], open: [press(dom.open), "open"],
+  return { new: [press(dom.fresh), "fresh"], open: [press(dom.open), "open"],
     save: [() => saveRecipe(), "save"], saveAs: [() => saveRecipe(true), "save"],
     exportPng: [press(dom.exportPng), "export"], exportPdf: [press(dom.exportPdf), "export"], print: [printMap, "export"],
     refresh: [press(dom.refresh), "refresh"], zoomIn: [press($("zoom-in")), "view"], zoomOut: [press($("zoom-out")), "view"],
     zoomFit: [press($("zoom-fit")), "view"], settings: [openSettings, "settings"],
     togglePanel: [() => prefer("panelOpen", !s.prefs.panelOpen), "panel"], focus: [() => focus(!s.focused), "focus"], tour: [startTour, "tour"],
     packs: [() => openPacks(), "packs"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
+}
+
+// What an application shell around this page may ask of it. A browser never calls these.
+function bindHost() {
+  if (s.options.hosted) document.documentElement.dataset.hosted = "true";    // style.css: behave like a program, not a web page
+  const commands = hostCommands();
   window.geomapsEditor = Object.freeze({
     zoomBy: (factor) => { if (allowed().view && Number.isFinite(factor) && factor > 0) nudge({ zoom: factor }); },
     say: (text) => showStatus(String(text)),
