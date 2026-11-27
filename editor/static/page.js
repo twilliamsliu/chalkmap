@@ -7,6 +7,7 @@ import { dom, s, typing } from "./state.js";
 import { showStatus } from "./status.js";
 import { set, on, tell } from "./store.js";
 import { prefer, markRail } from "./looks.js";
+import { measureDrawn } from "./measure.js";
 
 // The things on the sheet that can be clicked in the preview, by the server's names for them.
 const SPOT_NAMES = { title: "標題", subtitle: "副標題", legend: "圖例", northArrow: "指北針", scaleBar: "比例尺", insets: "插圖框" };       // the sources are not listed: they are always printed, and have no setting to jump to
@@ -32,6 +33,7 @@ export function placePage() {
   placeSpots(perMm);
   placeInPlace(dom.page, perMm);
   placeNotes(perMm);
+  measureDrawn();
 }
 
 // Lays a button over each element of the sheet (title, legend, north arrow...), where the server says

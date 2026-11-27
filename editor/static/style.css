@@ -508,6 +508,19 @@ select {
   font-size: 1.05rem; font-weight: 650; color: #fff; background: oklch(30% 0.02 250 / 0.92); border-radius: var(--radius-small);
 }
 .pointer-name[hidden] { display: none; }
+/* Measuring in focus mode (measure.js): drawn over the sheet in its millimetres, the line or ring in the pointer's colour. */
+.measures { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.measure-line, .measure-area { fill: none; stroke: var(--pointer-colour); stroke-width: 3px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.measure-area { fill: color-mix(in srgb, var(--pointer-colour) 18%, transparent); }
+.measure-dot { fill: #ffffff; stroke: var(--pointer-colour); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.measure-label {
+  position: absolute; left: 0; top: 0; z-index: var(--layer-float); pointer-events: none; white-space: nowrap;
+  padding: 0.3em 0.7em; font-size: 1.05rem; font-weight: 700; color: #ffffff;
+  background: color-mix(in srgb, #111111 82%, transparent); border-radius: var(--radius-small);
+}
+.measure-label[hidden] { display: none; }
+.focus-divider { align-self: stretch; width: 1px; background: var(--line); }
+#focus-measure .segment:disabled { opacity: 0.4; cursor: not-allowed; }
 .colour-row { gap: var(--space-2); }
 .colour-row .small { cursor: pointer; padding: 0.2em 0.6em; font-size: var(--text-xs); color: var(--soft-text); background: var(--sunken); border: 1px solid var(--line); border-radius: var(--radius-small); }
 .colour-row .small[hidden] { display: none; }

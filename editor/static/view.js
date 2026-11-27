@@ -6,6 +6,7 @@ import { syncActions, allowed } from "./actions.js";
 import { set, tell } from "./store.js";
 import { placePage } from "./page.js";
 import { dropOutlines } from "./ring.js";
+import { measuring } from "./measure.js";
 
 const VIEW_SETTLE_MS = 450;
 
@@ -82,7 +83,7 @@ export function bindView() {
   try { dom.hint.hidden = localStorage.getItem(HINT_SEEN) === "1"; } catch { /* storage is off: the hint shows */ }
   let last = null;
   dom.frame.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !allowed().view) return;
+    if (event.button !== 0 || !allowed().view || measuring()) return;      // a click while measuring is a point
     dom.frame.setPointerCapture(event.pointerId);
     last = { x: event.clientX, y: event.clientY };
     clearTimeout(s.settle);

@@ -12,7 +12,7 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
   openFromGallery: $("open-from-gallery"), openFromWork: $("open-from-work"), scale: $("scale"), exportMenu: $("export-menu"),
   exportNote: $("export-note"), displayMenu: $("display-menu"), display: $("display-list"), rail: $("rail"),
   settings: $("settings"), prefTheme: $("pref-theme"), prefSide: $("pref-side"), togglePanel: $("toggle-panel"),
-  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), prefPointer: $("pref-pointer"), focusBar: $("focus-bar"), focusDock: $("focus-dock"), focusHandle: $("focus-handle"), focusPointer: $("focus-pointer"), focusColour: $("focus-colour"),
+  togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), prefPointer: $("pref-pointer"), focusBar: $("focus-bar"), focusDock: $("focus-dock"), focusHandle: $("focus-handle"), focusPointer: $("focus-pointer"), focusMeasure: $("focus-measure"), focusMeasureClear: $("focus-measure-clear"), focusColour: $("focus-colour"),
   focusSize: $("focus-size"), focusStrength: $("focus-strength"), focusReset: $("focus-reset"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), noteAlert: $("note-alert"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
@@ -24,6 +24,7 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
 export const storage = (() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => {} }; } })();
 // Everything that changes while the page is up, in one place.
 export const s = {
+  measure: { tool: "none", points: [], open: true },   // measuring in focus mode (measure.js): the tool, the points in TM2 metres, whether more may be added
   outlinesAsked: 0,   // counts the requests for county outlines, so only the answer to the latest is used
   options: null,
   recipe: null,

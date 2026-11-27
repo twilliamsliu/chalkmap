@@ -7,6 +7,7 @@ import { pointer, dropOutlines } from "./ring.js";
 import { allowed } from "./actions.js";
 import { showStage } from "./stage.js";
 import { placePage } from "./page.js";
+import { bindMeasure, resetMeasure } from "./measure.js";
 
 const OUTLINES_PATIENCE_MS = 15000;
 const DOCK_PEEK_MS = 2000;           // the bar shows this long on coming into focus mode, so it is seen to be there
@@ -95,6 +96,7 @@ export function focus(on) {
   if (on === s.focused || (on && !allowed().focus)) return;
   s.focused = on;
   resetDock(on);
+  resetMeasure();
   showStage();
   placePage();
   syncOutlines();
@@ -120,6 +122,7 @@ export function bindFocus() {
   dom.focusReset.addEventListener("click", () => { for (const [key, value] of Object.entries(LOOK_DEFAULTS)) setLook(key, value); });
   dom.focusBar.addEventListener("submit", (event) => event.preventDefault());
   bindDock();
+  bindMeasure();
   dom.focusMode.addEventListener("click", () => focus(true));
   dom.leaveFocus.addEventListener("click", () => focus(false));
 }

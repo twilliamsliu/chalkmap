@@ -106,8 +106,11 @@
       <p id="message" class="message" role="alert" hidden></p>
       <span id="pointer" class="pointer" aria-hidden="true" hidden></span>
       <div id="focus-dock" class="focus-dock" hidden>
-      <button type="button" id="focus-handle" class="focus-handle" aria-controls="focus-bar" aria-expanded="false" title="游標設定：滑鼠移過來就會出現，按一下讓它一直顯示"><span class="focus-grip" aria-hidden="true"></span>游標設定</button>
+      <button type="button" id="focus-handle" class="focus-handle" aria-controls="focus-bar" aria-expanded="false" title="量測與游標設定：滑鼠移過來就會出現，按一下讓它一直顯示"><span class="focus-grip" aria-hidden="true"></span>量測與游標</button>
       <form id="focus-bar" class="focus-bar" aria-label="專注模式的游標">
+        <div id="focus-measure" class="segments" role="group" aria-label="量測" title="在地圖上點幾個點：量距離，或圍出範圍量面積。雙擊或按 Enter 結束，Backspace 退一點，Esc 清掉"></div>
+        <button type="button" id="focus-measure-clear" class="focus-reset" hidden>清掉量測</button>
+        <span class="focus-divider" aria-hidden="true"></span>
         <div id="focus-pointer" class="segments" role="group" aria-label="游標要顯示什麼"></div>
         <label class="focus-set" title="光圈與亮起來的縣市的顏色"><span>顏色</span><input type="color" id="focus-colour"></label>
         <label class="focus-set" title="光圈的大小"><span>大小</span><input type="range" id="focus-size" step="4"></label>
