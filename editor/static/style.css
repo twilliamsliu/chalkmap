@@ -333,13 +333,13 @@ select {
 .packs-lead b { color: var(--text); font-weight: 600; }
 .packs-list { display: grid; gap: var(--space-3); }
 .pack { display: grid; gap: var(--space-2); padding: 0.8rem 0.95rem; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
-.pack[data-state="ok"] { border-color: var(--accent-line); }
+.pack[data-state="ok"], .pack[data-state="carried"] { border-color: var(--accent-line); }
 .pack[data-state="broken"] { border-color: var(--warn); }
 .pack-head { display: flex; align-items: baseline; gap: var(--space-2); }
 .pack-name { margin: 0; font-size: 1rem; font-weight: 650; }
 .pack-use { font-size: var(--text-xs); color: var(--muted); }
 .pack-badge { margin-left: auto; padding: 0.1em 0.7em; font-size: var(--text-xs); font-weight: 600; border-radius: var(--radius-pill); color: var(--soft-text); background: var(--sunken); }
-.pack[data-state="ok"] .pack-badge { color: var(--on-accent); background: var(--accent); }
+.pack[data-state="ok"] .pack-badge, .pack[data-state="carried"] .pack-badge { color: var(--on-accent); background: var(--accent); }
 .pack[data-state="partial"] .pack-badge { color: var(--accent-text); background: var(--accent-soft); }
 .pack[data-state="broken"] .pack-badge { color: var(--on-accent); background: var(--warn); }
 .pack-remove { font-size: var(--text-xs); }

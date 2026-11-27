@@ -70,8 +70,8 @@ def world_codes() -> list:
 
 
 def pack_report() -> dict:
-    """The data sets the teacher may add, and how each stands, for the page."""
-    return {"packs": packs.statuses(catalog.PACKS_FOLDER)}
+    """The data sets beyond the core (added by the teacher, or carried), and how each stands, for the page."""
+    return {"packs": packs.statuses(catalog.PACKS_FOLDER, catalog.CARRIED_FOLDER)}
 
 
 def source_paths(given) -> list:
@@ -314,7 +314,8 @@ class Handler(BaseHTTPRequestHandler):
                         if watch.cancelled:
                             raise Cancelled()
                     try:
-                        outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True)
+                        outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True,
+                                            catalog.CARRIED_FOLDER)
                     except BaseException as error:      # called off or failed: the parts finished before stay added, what they replaced is stale
                         if getattr(error, "partial", None):
                             prepare.forget(error.partial.changed)
@@ -348,7 +349,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 take_turn(engine.Watch())
                 try:
-                    prepare.forget(packs.remove(catalog.PACKS_FOLDER, pack))
+                    prepare.forget(packs.remove(catalog.PACKS_FOLDER, pack, catalog.CARRIED_FOLDER))
                 finally:
                     ENGINE.release()
             finally:
@@ -357,6 +358,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, pack_report())
         except packs.Busy as error:
             return self._json(HTTPStatus.CONFLICT, {"error": str(error), **pack_report()})
+        except packs.IntakeError as error:          # one the application carries
+            return self._json(HTTPStatus.FORBIDDEN, {"error": str(error), **pack_report()})
         except (ValueError, json.JSONDecodeError) as error:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
         except OSError as error:

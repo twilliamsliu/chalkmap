@@ -25,6 +25,7 @@ SHELL_SOURCES = sorted((REPO / "shell" / "mac").glob("*.swift"))
 MARK = "page-test: "
 FIRST_LAUNCH = "// page-test: first launch"        # a test file that begins so starts with the terms not agreed to
 NO_PACKS = "// page-test: no data packs"           # a test file with this line starts with no data sets added, and a cache of its own
+CARRIED = "// page-test: rivers carried"          # ... and the rivers carried, as the application comes with them
 WORKSPACE = REPO.parent
 FILE_PATIENCE_SECONDS = 480
 
@@ -48,6 +49,8 @@ def run_file(program: Path, file: Path, folder: Path) -> list:
     env = {**os.environ, paths.STATE_VARIABLE: str(folder / f"{file.stem}-state")}
     if NO_PACKS in text:
         env |= {paths.PACKS_VARIABLE: str(folder / f"{file.stem}-packs"), paths.CACHE_VARIABLE: str(folder / f"{file.stem}-cache")}
+    if CARRIED in text:          # the workspace's added rivers, laid out as the application's own are, read in their place
+        env |= {paths.CARRIED_VARIABLE: str(WORKSPACE / "data" / "packs")}
     # Each file has its own folder for what the user has said once and for all, as on a computer of its own.
     state = folder / f"{file.stem}-state"
     if not file.read_text(encoding="utf-8").startswith(FIRST_LAUNCH):

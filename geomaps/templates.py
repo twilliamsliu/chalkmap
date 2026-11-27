@@ -48,7 +48,7 @@ def offered(cat: catalog.Catalog, world_codes: list) -> list:
 def thumbnail_file(template: dict, folder: Path, version: str) -> Path:
     """Where a template's picture is kept. The name changes with the recipe, the program's version and the
     editions of the data sets it draws, so a picture is never shown for a template that has since changed."""
-    editions = [packs.source_line(catalog.PACKS_FOLDER, pack) for pack in template.get("needs", [])]
+    editions = [packs.source_line(catalog.PACKS_FOLDER, pack, catalog.CARRIED_FOLDER) for pack in template.get("needs", [])]
     mark = hashlib.sha256(json.dumps([version, template["recipe"], *([editions] if editions else [])],
                                      ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
     return folder / f"{template['id']}-{mark}.png"
@@ -62,7 +62,7 @@ def thumbnail(template_id: str, cat: catalog.Catalog, world_codes: list, folder:
     template = next((t for t in offered(cat, world_codes) if t["id"] == template_id), None)
     if template is None:
         raise UnknownTemplate(template_id)
-    if not all(packs.available(catalog.PACKS_FOLDER, pack) for pack in template["needs"]):
+    if not all(packs.available(catalog.PACKS_FOLDER, pack, catalog.CARRIED_FOLDER) for pack in template["needs"]):
         raise NeedsPacks(template_id)
     if shipped and thumbnail_file(template, shipped, version).exists():
         return thumbnail_file(template, shipped, version)

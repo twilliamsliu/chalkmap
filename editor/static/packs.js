@@ -1,6 +1,7 @@
-// The data sets a teacher downloads and adds: the elevation model and the rivers (geomaps/packs.py).
-// The dialog that says where to get them and adds them, and what the rest of the page asks of them:
-// which are added, which a recipe needs, and the note beside the sheet when a map draws one not added.
+// The data sets beyond the core (geomaps/packs.py): the elevation model, which a teacher downloads and adds,
+// and the rivers, which the application comes with. The dialog that says where to get one and adds it, and
+// what the rest of the page asks of them: which are there, which a recipe needs, and the note beside the
+// sheet when a map draws one not added.
 import { el } from "./elements.js";
 import { $, dom, s } from "./state.js";
 import { tellHost } from "./shell.js";
@@ -34,20 +35,25 @@ export const lockedOf = (template) => (template?.needs ?? []).filter((pack) => !
 
 function whatPack(pack) {
   const parts = pack.parts;
+  if (pack.available && pack.carried) return ["carried", "程式內附"];
   if (pack.available) return ["ok", "已加裝"];
   if (parts.some((p) => p.state === "broken")) return ["broken", "有問題"];
   if (parts.some((p) => p.state === "ok")) return ["partial", `還差${parts.filter((p) => p.state !== "ok").map((p) => p.title).join("、")}`];
   return ["missing", "還沒加裝"];
 }
 
+// What a part's state says. One the program carries cannot be added again: if it is damaged, the program is.
+function partState(part) {
+  if (part.carried) return part.state === "ok" ? `程式附上（${part.edition}）` : "程式附上的檔案有問題，請重新安裝地理出圖";
+  if (part.state === "ok") return `已加裝（${part.edition}${part.verified ? "" : "，程式沒有驗證過這個版本"}）`;
+  return part.state === "broken" ? `有問題：${part.problem}，請重新加裝` : STATE_WORDS[part.state];
+}
+
 function partLine(part) {
-  const state = part.state === "ok"
-    ? `已加裝（${part.edition}${part.verified ? "" : "，程式沒有驗證過這個版本"}）`
-    : part.state === "broken" ? `有問題：${part.problem}，請重新加裝` : STATE_WORDS[part.state];
   return el("li", { class: "pack-part", "data-state": part.state }, [
-    el("div", { class: "pack-part-head" }, [el("span", { class: "pack-part-name", text: part.title }), el("span", { class: "pack-part-state", text: state })]),
+    el("div", { class: "pack-part-head" }, [el("span", { class: "pack-part-name", text: part.title }), el("span", { class: "pack-part-state", text: partState(part) })]),
     el("p", { class: "pack-where" }, [
-      `${part.agency}「`, el("b", { text: part.dataset }), `」，資料集編號 `, el("b", { text: part.number }), `。下載${part.download}。`]),
+      `${part.agency}「`, el("b", { text: part.dataset }), `」，資料集編號 `, el("b", { text: part.number }), part.carried ? "。" : `。下載${part.download}。`]),
   ]);
 }
 
@@ -69,7 +75,7 @@ function removeButton(pack) {
 
 function packSection(pack) {
   const [state, words] = whatPack(pack);
-  const held = pack.parts.some((part) => part.state !== "missing");
+  const held = !pack.carried && pack.parts.some((part) => part.state !== "missing");
   return el("section", { class: "pack", "data-pack": pack.id, "data-state": state }, [
     el("header", { class: "pack-head" }, [
       el("h3", { class: "pack-name", text: pack.name }), el("span", { class: "pack-use", text: `畫${pack.usedFor}用` }),

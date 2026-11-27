@@ -8,9 +8,11 @@ GEOMAPS_RESOURCES environment variable, which the launcher sets.
 Nothing here is the user's work: recipes and exported pictures are saved by the browser wherever the
 user chooses, so replacing the application never touches them.
 
-The elevation model and the rivers do not come with the application: a teacher downloads them from the
-agencies and adds them (`geomaps.packs`). They live in the packs folder, one folder for each data set,
-under the fixed names below whichever way they came; GEOMAPS_PACKS puts that folder elsewhere.
+The elevation model does not come with the application: a teacher downloads it from the agency and adds
+it (`geomaps.packs`). It lives in the packs folder, one folder for each data set, under the fixed names
+below whichever way it came; GEOMAPS_PACKS puts that folder elsewhere. The rivers come with the
+application, laid out the same way in a folder of its own inside it (`carried`). In development they are
+added like the elevation model, unless GEOMAPS_CARRIED names a folder that holds them as the application would.
 """
 from __future__ import annotations
 
@@ -19,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 RESOURCES_VARIABLE, CACHE_VARIABLE, STATE_VARIABLE = "GEOMAPS_RESOURCES", "GEOMAPS_CACHE", "GEOMAPS_STATE"
-PACKS_VARIABLE = "GEOMAPS_PACKS"
+PACKS_VARIABLE, CARRIED_VARIABLE = "GEOMAPS_PACKS", "GEOMAPS_CARRIED"
 # Where each added data set's files are, inside the packs folder: (folder, file the program reads).
 ELEVATION_AT = ("elevation", "dem_20m.tif")
 CHANNELS_AT = ("river-channels", "riverpoly.shp")
@@ -43,6 +45,7 @@ class Paths:
     prepared: Path | None = None              # layers cut for the templates when the application was built
     state: Path | None = None                 # what the user has said once and for all (agreeing to the terms); not safe to delete
     packs: Path | None = None                 # the data sets the user has added; not safe to delete
+    carried: Path | None = None               # the data sets the application comes with, laid out as the packs folder is
 
 
 def user_data(platform: str, env: dict, home: Path) -> Path:
@@ -65,14 +68,17 @@ def resolve(env: dict, home: Path, workspace: Path, platform: str = sys.platform
         state = Path(env.get(STATE_VARIABLE) or own)
         packs = Path(env.get(PACKS_VARIABLE) or own / "packs")
         engine = root / "engine" / ("rustgis-cli.exe" if platform.startswith("win") else "rustgis-cli")
+        carried = data / "packs"
         return Paths(engine, root / "fonts", cache, data / "territory" / "county_regions.geojson",
                      data / "world" / "countries.geojson", packs.joinpath(*ELEVATION_AT),
-                     packs.joinpath(*CHANNELS_AT), packs.joinpath(*TRIBUTARIES_AT), True, data / "thumbnails",
-                     data / "prepared", state, packs)
+                     carried.joinpath(*CHANNELS_AT), carried.joinpath(*TRIBUTARIES_AT), True, data / "thumbnails",
+                     data / "prepared", state, packs, carried)
     work = workspace / "data" / "work"
     packs = Path(env.get(PACKS_VARIABLE) or workspace / "data" / "packs")
+    carried = Path(env[CARRIED_VARIABLE]) if env.get(CARRIED_VARIABLE) else None
+    rivers = carried or packs
     return Paths(workspace / DEVELOPMENT_ENGINE, workspace / "fonts" / "home",
                  Path(env.get(CACHE_VARIABLE) or workspace / "data" / "cache"),
                  work / "territory" / "county_regions.geojson", work / "world" / "countries.geojson",
-                 packs.joinpath(*ELEVATION_AT), packs.joinpath(*CHANNELS_AT), packs.joinpath(*TRIBUTARIES_AT), False,
-                 state=Path(env.get(STATE_VARIABLE) or workspace / "data" / "state"), packs=packs)
+                 packs.joinpath(*ELEVATION_AT), rivers.joinpath(*CHANNELS_AT), rivers.joinpath(*TRIBUTARIES_AT), False,
+                 state=Path(env.get(STATE_VARIABLE) or workspace / "data" / "state"), packs=packs, carried=carried)

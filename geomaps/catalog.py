@@ -19,6 +19,7 @@ ELEVATION_FILE = PATHS.elevation
 RIVER_CHANNELS_FILE = PATHS.river_channels
 RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
 PACKS_FOLDER = PATHS.packs                    # the data sets the teacher has added (geomaps.packs)
+CARRIED_FOLDER = PATHS.carried               # the data sets the application comes with, laid out the same way
 
 # The engine's family name, and what the editor calls it.
 FONTS = {"Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "LXGW WenKai TC": "霞鶩文楷",
@@ -58,13 +59,13 @@ SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）
 
 def source_elevation() -> str:
     """The elevation model's source line, with the edition of the one the teacher added."""
-    return packs.source_line(PACKS_FOLDER, "elevation")
+    return packs.source_line(PACKS_FOLDER, "elevation", CARRIED_FOLDER)
 
 
 def source_rivers() -> str:
     """The rivers' source line. The agency gives the river files no edition and no year of survey: the date
     is that of the files it serves."""
-    return packs.source_line(PACKS_FOLDER, "rivers")
+    return packs.source_line(PACKS_FOLDER, "rivers", CARRIED_FOLDER)
 
 
 SOURCE_WORLD_BORDERS = "國界：Natural Earth 5.1.2 版（公有領域）"
