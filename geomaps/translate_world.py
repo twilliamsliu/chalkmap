@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import catalog, graticule, prepare, sheet
 from .engine import cmd, gp
-from .translate import (COLOURS, NAMES, POINT_PLACEMENT, WHITE, Job, Legend, compose, frame_of, label_commands,
+from .layout import (COLOURS, NAMES, POINT_PLACEMENT, WHITE, Job, Legend, compose, frame_of, label_commands,
                         add_name_points, sql_list)
 
 DEGREE_METRES = 111_319.49                    # the engine's world projections: a degree on the equator, both ways

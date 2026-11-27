@@ -1,25 +1,19 @@
-"""Turns a normalized recipe into engine commands. The one place that knows rustgis-cli's command ids.
-
-Swapping the engine means rewriting this module (and `engine`, `sheet`); recipes stay as they are.
+"""Turns a normalized recipe into engine commands: the map of Taiwan here, the world in `translate_world`,
+and what every sheet holds in `layout`. These, with `engine` and `sheet`, are the only modules that know
+rustgis-cli's command ids: swapping the engine means rewriting them; recipes stay as they are.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, classify, contours, notes, prepare, sheet
+from . import catalog, classify, contours, prepare, sheet, translate_world
 from .engine import cmd, gp
-from .recipe import FRAME_MIN, RecipeError
+from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, WHITE, Job, Legend, add_name_points, compose,
+                     frame_of, label_commands, sql_list)
+from .recipe import RecipeError
 
 PROJECTION = "EPSG:3826"                      # TWD97 TM2 zone 121
-COLOURS = {
-    "colour": {"land": "#f6f1e4", "ink": "#444444", "text": "#1f2a44", "highlight": "#c0392b",
-               "contour": "#a0703c", "index": "#6b4423", "supplementary": "#c9a77c",
-               "channel": "#1b5fa8", "tributary": "#8ec5ea"},
-    "grey": {"land": "#ffffff", "ink": "#222222", "text": "#111111", "highlight": "#666666",
-             "contour": "#8a8a8a", "index": "#222222", "supplementary": "#b5b5b5",
-             "channel": "#333333", "tributary": "#a8a8a8"},
-}
 WIDTHS = {"contour": 0.35, "index": 0.9, "supplementary": 0.3, "tributary": 0.45, "channel": 1.8}
 CONTOUR_KINDS = [(contours.SUPPLEMENTARY, "supplementary", "助曲線"), (contours.REGULAR, "contour", "首曲線"),
                  (contours.INDEX, "index", "計曲線")]
@@ -27,23 +21,7 @@ EXTRA_LEVELS = {20: [10], 50: [10, 20], 100: [20, 50]}      # for basins and pla
 LAND, COUNTIES, HIGHLIGHT, CHANNELS, TRIBUTARIES, NAMED = "land", "counties", "highlight", "channels", "tributaries", "named"
 CLASS_LAYER, NO_DATA_LAYER = "class", "nodata"        # the fills of a map coloured by figures: "class0" is the lowest class
 NO_DATA = "#e4e4e4"                                   # a county the figures say nothing about
-NAMES, RIVER_NAMES, HEIGHTS = "names", "river_names", "heights"
-SOURCES_LEAD = "資料來源\u3000"                  # what the first line of sources starts with
 HEIGHT_GAP = 0.09                             # contour heights closer than this share of the view's diagonal are thinned
-POINT_PLACEMENT = {"position": "center", "showAll": True}
-WHITE = "#ffffff"
-
-
-@dataclass
-class Job:
-    """What one drawing needs: data files to load, commands to run, and what the editor wants to know."""
-    data: list = field(default_factory=list)
-    commands: list = field(default_factory=list)
-    meta: dict = field(default_factory=dict)
-
-
-def sql_list(values: list) -> str:
-    return ", ".join("'" + v.replace("'", "''") + "'" for v in values)
 
 
 def grey_ramp(lightest: float, darkest: float, classes: int) -> list:
@@ -68,13 +46,6 @@ def contour_plan(recipe: dict, bounds: list) -> tuple:
     if interval < finest:
         raise RecipeError(f"這個範圍太大，等高距最小只能到 {finest} 公尺；請選大一點的等高距或縮小範圍")
     return interval, (EXTRA_LEVELS.get(interval, []) if contours.step_for(bounds) <= 3 else [])
-
-
-def label_commands(layer: str, field_name: str, font: str, colour: str, size: float, **style) -> list:
-    out = cmd("labels.field", {"layer": layer, "field": field_name}) + cmd("labels.enable", {"layer": layer, "on": True})
-    out += cmd("labels.style", {"layer": layer, "size": size, "color": colour, "halo": True, "font": font,
-                                **{k: v for k, v in style.items() if k != "placement"}})
-    return out + cmd("labels.placement", {"layer": layer, **style.get("placement", {"position": "auto"})})
 
 
 def resample(colours: list, count: int) -> list:
@@ -183,20 +154,6 @@ def county_label_commands(recipe: dict, layer: str, colours: dict, placement: di
                           bold=numbered, haloWidth=2, placement=placement)
 
 
-def add_name_points(job, points: Path, layer: str, labelling: list, priority: int) -> None:
-    """Names on points of our choosing, for a zoomed or cropped map (see `labels`): an unseen marker per name.
-
-    Nothing is added when no name falls in view: the engine makes no layer from a file without features.
-    """
-    if not prepare.features_of(points):
-        return
-    job.data.append(points)
-    job.commands += cmd("layer.rename", {"layer": points.stem, "name": layer})
-    job.commands += cmd("layer.marker", {"layer": layer, "shape": "circle", "size": 1})
-    job.commands += cmd("layer.color", {"layer": layer, "color": "#00000000"})
-    job.commands += labelling + cmd("layer.priority", {"layer": layer, "value": priority})
-
-
 def river_label_commands(recipe: dict, layer: str, colours: dict, placement: dict) -> list:
     return label_commands(layer, "RIVER_NAME", recipe["font"], colours["channel"], 9, bold=True, haloWidth=2, placement=placement)
 
@@ -242,134 +199,9 @@ def river_commands(recipe: dict, channels: str, tributaries: str, colours: dict)
     return out, rows, layers
 
 
-@dataclass(frozen=True)
-class Legend:
-    title: str
-    rows: list
-
-
-def sources_of(recipe: dict) -> list:
-    """The source to credit for each data set the recipe draws."""
-    # The government's open data first, then the word on its licence, then what is not under it.
-    if recipe["base"] == "world":
-        return [catalog.SOURCE_WORLD_NAMES, catalog.SOURCE_OPEN_LICENCE, catalog.SOURCE_WORLD_BORDERS]
-    own = recipe["counties"]["fill"] == "density" and recipe["data"]["source"] == "density"
-    return [catalog.SOURCE_BOUNDARY,
-            *([catalog.SOURCE_POPULATION] if own else []),
-            *([catalog.source_elevation()] if recipe["contours"]["show"] else []),
-            *([catalog.source_rivers()] if recipe["rivers"]["show"] else []),
-            catalog.SOURCE_OPEN_LICENCE,
-            *([] if own else data_sources(recipe))]
-
-
-def data_sources(recipe: dict) -> list:
-    """Whom to credit for the figures the counties are coloured by: the program's own, or as the user says of theirs."""
-    if recipe["counties"]["fill"] != "density":
-        return []
-    if recipe["data"]["source"] == "density":
-        return [catalog.SOURCE_POPULATION]
-    return [f"資料：{recipe['data']['credit']}"] if recipe["data"]["credit"] else []
-
-
-def source_lines(recipe: dict) -> list:
-    """The sources as the lines printed under the map. They are always printed: the open data's licence
-    holds only while what is made from the data names where it came from."""
-    return sheet.wrap(sources_of(recipe), SOURCES_LEAD, recipe["page"]["width"] - 2 * sheet.MARGIN, sheet.SOURCE_SIZE)
-
-
-def frame_of(recipe: dict) -> sheet.Rect:
-    """The map frame on the recipe's page, given which elements are shown."""
-    page, show = recipe["page"], recipe["show"]
-    frame = sheet.frame_rect(page["width"], page["height"], show["title"] and bool(recipe["title"]),
-                             show["subtitle"] and bool(recipe["subtitle"]), len(source_lines(recipe)))
-    # On a narrow sheet the sources take several lines, and the room is the map's: checked here, where the lines are known.
-    if min(frame.w, frame.h) < FRAME_MIN:
-        raise RecipeError("紙張太小，放不下地圖和資料來源；請加大紙張，或關掉標題、副標題")
-    return frame
-
-
-def furniture_look(recipe: dict, kind: str) -> dict:
-    """What the engine is told about a north arrow's or a scale bar's look, beyond where it goes.
-
-    Only what differs from the engine's own look is said. A black-and-white map keeps its furniture
-    black whatever colour the recipe has: a pale colour would not survive a photocopier.
-    """
-    chosen = recipe[kind]
-    coloured = recipe["colour"] != "grey" and chosen["colour"] != sheet.FURNITURE_COLOUR
-    look = {"style": chosen["style"]}
-    if kind == "northArrow":
-        return {**look, **({"fill": chosen["colour"] + "ff", "outline": chosen["colour"]} if coloured else {})}
-    if chosen["units"] != "auto":
-        look["units"] = chosen["units"]
-    if chosen["divisions"]:
-        look["divisions"] = chosen["divisions"]
-    return {**look, **({"color": chosen["colour"]} if coloured else {})}
-
-
-def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
-            out: Path, dpi: int, insets: list, engine_graticule: bool = True, to_page=None) -> None:
-    """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.
-
-    The job's meta gets `elements`: where each thing on the sheet lies, in millimetres from the page's top
-    left, so the editor can tell which one a click on the preview lands on.
-    """
-    page, show = recipe["page"], recipe["show"]
-    title, subtitle = show["title"] and bool(recipe["title"]), show["subtitle"] and bool(recipe["subtitle"])
-    paper = sheet.Sheet(recipe["font"], page["width"], page["height"])
-    inner, big = page["width"] - 2 * sheet.MARGIN, page["width"] >= sheet.WIDE_PAGE
-    placed = []
-
-    def place(key: str, rect: sheet.Rect) -> sheet.Rect:
-        placed.append({"key": key, "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
-        return rect
-
-    if title:
-        paper.text(recipe["title"], place("title", sheet.Rect(sheet.MARGIN, sheet.MARGIN, inner, sheet.TITLE_H)),
-                   size=20 if big else 15, bold=True, align="center", color=colours["text"])
-    if subtitle:
-        top = sheet.MARGIN + (sheet.TITLE_H if title else 0)
-        paper.text(recipe["subtitle"], place("subtitle", sheet.Rect(sheet.MARGIN, top, inner, sheet.SUBTITLE_H)),
-                   size=10.5 if big else 9, align="center", color=colours["text"])
-    element = paper.frame(frame, view, show["graticule"] and engine_graticule)
-    inset_boxes = paper.insets(frame, insets, colours["ink"]) if insets else []
-    for inset in inset_boxes:
-        place("insets", inset)
-    box = None
-    if show["legend"]:
-        keep_right = sheet.inset_side(frame, max(len(insets), 4)) + sheet.INSET_GAP if insets else 0.0
-        box = paper.legend(frame, legend.title, legend.rows, colours["ink"], recipe["legend"]["position"], recipe["legend"]["layout"], keep_right)
-        if box:
-            place("legend", box)
-    # The north arrow and the scale bar go to the corners the recipe names, each clear of what is already
-    # there: the legend, the inset maps, and the one placed before it.
-    taken = [rect for rect in [box, *inset_boxes] if rect]
-    for kind, sizes in (("northArrow", sheet.ARROW_SIZES), ("scaleBar", sheet.BAR_SIZES)):
-        if not show[kind]:
-            continue
-        spot = sheet.place(frame, recipe[kind]["position"], *sizes[recipe[kind]["size"]], taken)
-        paper.furniture(kind, element, place(kind, spot), **furniture_look(recipe, kind))
-        taken.append(spot)
-    lines = source_lines(recipe)
-    if lines:
-        block = place("sources", sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.footer_height(len(lines)) - 2))
-        for row, line in enumerate(lines):
-            paper.text(line, sheet.Rect(block.x, block.y + row * sheet.SOURCE_LINE_H, block.w, sheet.FOOTER_H - 2),
-                       size=sheet.SOURCE_SIZE, color=colours["text"])
-    # The user's notes go on last, over everything. `to_page` places those held on the map; a world map has none.
-    places = notes.placed(recipe["notes"], frame, to_page, sheet.Rect(0, 0, page["width"], page["height"]))
-    notes.draw(paper, recipe["notes"], places)
-    job.meta["notes"] = places
-    job.commands += paper.commands + cmd("layout.export", {"path": str(out), "dpi": dpi})
-    job.meta.update({"page": {"width": page["width"], "height": page["height"]},
-                     "frame": {"x": frame.x, "y": frame.y, "w": frame.w, "h": frame.h},
-                     "view": {"center": view.center, "scale": view.scale}, "fitted": recipe["view"] is None,
-                     "elements": placed})
-
-
 def build(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
     """Everything needed to draw `recipe` (already normalized) to `out` (.png or .pdf)."""
     if recipe["base"] == "world":
-        from . import translate_world          # imported here: it builds on this module
         return translate_world.build(recipe, out, dpi)
     return build_taiwan(recipe, cat, out, dpi)
 

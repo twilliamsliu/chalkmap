@@ -3,13 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from geomaps import catalog, sheet, translate
+from geomaps import catalog, layout, sheet, translate
 from geomaps.recipe import RecipeError
 
 
 class HelpersTest(unittest.TestCase):
     def test_sql_list_escapes_quotes(self):
-        self.assertEqual(translate.sql_list(["臺北市", "o'x"]), "'臺北市', 'o''x'")
+        self.assertEqual(layout.sql_list(["臺北市", "o'x"]), "'臺北市', 'o''x'")
 
     def test_a_ramp_of_as_many_colours_is_itself_and_others_run_between_its_ends(self):
         five = catalog.PALETTES["藍"]
@@ -60,9 +60,9 @@ class SheetElementsTest(unittest.TestCase):
                   "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": sheet.FURNITURE_COLOUR},
                   "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0,
                                "colour": sheet.FURNITURE_COLOUR}, **changes}
-        job = translate.Job()
-        translate.compose(recipe, job, translate.COLOURS["colour"], self.FRAME, sheet.View([121.0, 23.7], 2000000),
-                          translate.Legend("圖例", list(legend_rows)), Path("out.png"), 80, list(insets))
+        job = layout.Job()
+        layout.compose(recipe, job, layout.COLOURS["colour"], self.FRAME, sheet.View([121.0, 23.7], 2000000),
+                          layout.Legend("圖例", list(legend_rows)), Path("out.png"), 80, list(insets))
         found = {}
         for element in job.meta["elements"]:
             found.setdefault(element["key"], []).append(element)
@@ -164,14 +164,14 @@ class SheetElementsTest(unittest.TestCase):
                   "northArrow": {"position": "top-right", "style": "star", "size": "large", "colour": "#aa0000"},
                   "scaleBar": {"position": "bottom-left", "style": "line", "size": "small", "units": "kilometers", "divisions": 4,
                                "colour": sheet.FURNITURE_COLOUR}}
-        self.assertEqual(translate.furniture_look(recipe, "northArrow"), {"style": "star", "fill": "#aa0000ff", "outline": "#aa0000"})
-        self.assertEqual(translate.furniture_look(recipe, "scaleBar"), {"style": "line", "units": "kilometers", "divisions": 4})
+        self.assertEqual(layout.furniture_look(recipe, "northArrow"), {"style": "star", "fill": "#aa0000ff", "outline": "#aa0000"})
+        self.assertEqual(layout.furniture_look(recipe, "scaleBar"), {"style": "line", "units": "kilometers", "divisions": 4})
 
     def test_a_black_and_white_map_keeps_its_furniture_black(self):
         recipe = {"colour": "grey", "northArrow": {"style": "classic", "colour": "#ffee00"},
                   "scaleBar": {"style": "alternating", "units": "auto", "divisions": 0, "colour": "#ffee00"}}
-        self.assertEqual(translate.furniture_look(recipe, "northArrow"), {"style": "classic"})
-        self.assertEqual(translate.furniture_look(recipe, "scaleBar"), {"style": "alternating"})
+        self.assertEqual(layout.furniture_look(recipe, "northArrow"), {"style": "classic"})
+        self.assertEqual(layout.furniture_look(recipe, "scaleBar"), {"style": "alternating"})
 
     def test_a_legend_on_the_right_stays_clear_of_the_inset_maps(self):
         found = self._elements(legend={"position": "top-right", "layout": "vertical"}, insets=[("金門", [118.3, 24.4], 500000)])
@@ -192,55 +192,55 @@ class SourcesTest(unittest.TestCase):
 
     def test_only_what_is_drawn_is_credited(self) -> None:
         licence = catalog.SOURCE_OPEN_LICENCE
-        self.assertEqual(translate.sources_of(self._recipe()), [catalog.SOURCE_BOUNDARY, licence])
-        self.assertEqual(translate.sources_of(self._recipe(fill="density", contours=True, rivers=True)),
+        self.assertEqual(layout.sources_of(self._recipe()), [catalog.SOURCE_BOUNDARY, licence])
+        self.assertEqual(layout.sources_of(self._recipe(fill="density", contours=True, rivers=True)),
                          [catalog.SOURCE_BOUNDARY, catalog.SOURCE_POPULATION, catalog.source_elevation(), catalog.source_rivers(), licence])
         # The word on the licence follows the open data and comes before what is not under it.
-        self.assertEqual(translate.sources_of({"base": "world"}), [catalog.SOURCE_WORLD_NAMES, licence, catalog.SOURCE_WORLD_BORDERS])
+        self.assertEqual(layout.sources_of({"base": "world"}), [catalog.SOURCE_WORLD_NAMES, licence, catalog.SOURCE_WORLD_BORDERS])
         self.assertIn("政府資料開放授權條款第 1 版", licence)
 
     def test_every_line_fits_between_the_margins(self) -> None:
         for width in (210, 148, 297):
             recipe = self._recipe(width, fill="density", contours=True, rivers=True)
-            lines = translate.source_lines(recipe)
+            lines = layout.source_lines(recipe)
             self.assertEqual("".join(lines).count("："), 4)
             for line in lines:
                 self.assertLessEqual(sheet.text_width(line, sheet.SOURCE_SIZE), width - 2 * sheet.MARGIN)
 
     def test_more_lines_take_room_from_the_map(self) -> None:
         one, many = self._recipe(), self._recipe(fill="density", contours=True, rivers=True)
-        extra = len(translate.source_lines(many)) - len(translate.source_lines(one))
+        extra = len(layout.source_lines(many)) - len(layout.source_lines(one))
         self.assertGreater(extra, 0)
-        self.assertAlmostEqual(translate.frame_of(one).h - translate.frame_of(many).h, extra * sheet.SOURCE_LINE_H)
+        self.assertAlmostEqual(layout.frame_of(one).h - layout.frame_of(many).h, extra * sheet.SOURCE_LINE_H)
 
     def test_the_sources_are_printed_whatever_the_switch_says(self) -> None:
         recipe = self._recipe()
         recipe["show"]["sources"] = False
-        self.assertIn(catalog.SOURCE_BOUNDARY, translate.source_lines(recipe)[0])
-        self.assertLess(translate.frame_of(recipe).h, 297 - 2 * sheet.MARGIN)
+        self.assertIn(catalog.SOURCE_BOUNDARY, layout.source_lines(recipe)[0])
+        self.assertLess(layout.frame_of(recipe).h, 297 - 2 * sheet.MARGIN)
 
     def test_a_long_credit_is_broken_into_lines_that_fit_and_the_map_gives_them_room(self) -> None:
         recipe = self._recipe(width=105, fill="density", source="custom", credit="某某研究機構" * 30, contours=True, rivers=True)
-        lines = translate.source_lines(recipe)
+        lines = layout.source_lines(recipe)
         self.assertGreater(len(lines), 6)
         for line in lines:
             self.assertLessEqual(sheet.text_width(line, sheet.SOURCE_SIZE), 105 - 2 * sheet.MARGIN)
-        frame = translate.frame_of(recipe)
+        frame = layout.frame_of(recipe)
         self.assertAlmostEqual(frame.y + frame.h + sheet.footer_height(len(lines)), 297 - sheet.MARGIN)       # the lines end at the margin, under the map
 
     def test_a_sheet_the_sources_leave_no_room_on_is_refused_with_a_reason(self) -> None:
         recipe = self._recipe(width=62, fill="density", source="custom", credit="長" * 190, contours=True, rivers=True)
         recipe["page"]["height"] = 80
         with self.assertRaises(translate.RecipeError) as refused:
-            translate.frame_of(recipe)
+            layout.frame_of(recipe)
         self.assertIn("紙張太小", str(refused.exception))
 
 
     def test_the_users_own_figures_are_credited_as_the_user_says_or_not_at_all(self) -> None:
-        self.assertNotIn(catalog.SOURCE_POPULATION, translate.sources_of(self._recipe(fill="density", source="custom")))
-        credited = translate.sources_of(self._recipe(fill="density", source="custom", credit="主計總處（2025 年）"))
+        self.assertNotIn(catalog.SOURCE_POPULATION, layout.sources_of(self._recipe(fill="density", source="custom")))
+        credited = layout.sources_of(self._recipe(fill="density", source="custom", credit="主計總處（2025 年）"))
         self.assertEqual(credited[-2:], [catalog.SOURCE_OPEN_LICENCE, "資料：主計總處（2025 年）"])        # after the licence: the user's figures are not said to be under it
-        self.assertEqual(translate.sources_of(self._recipe(fill="plain", source="custom", credit="不該出現")), [catalog.SOURCE_BOUNDARY, catalog.SOURCE_OPEN_LICENCE])
+        self.assertEqual(layout.sources_of(self._recipe(fill="plain", source="custom", credit="不該出現")), [catalog.SOURCE_BOUNDARY, catalog.SOURCE_OPEN_LICENCE])
 
 
 class ClassesTest(unittest.TestCase):
@@ -313,8 +313,8 @@ class ClassesTest(unittest.TestCase):
     def test_on_a_black_and_white_map_a_county_without_a_figure_is_white_which_no_class_is(self):
         recipe = {**self.recipe(source="custom", values={"甲": 1, "乙": 9}, method="equal", classes=7), "colour": "grey"}
         found = translate.classes_of(recipe, None, self.features(甲=0.0, 乙=0.0, 丙=0.0))
-        self.assertEqual(found.no_data, translate.WHITE)
-        self.assertNotIn(translate.WHITE, found.colours)
+        self.assertEqual(found.no_data, layout.WHITE)
+        self.assertNotIn(layout.WHITE, found.colours)
 
     def test_whole_figures_read_as_ranges_in_the_legend(self):
         found = translate.classes_of(self.recipe(source="custom", values={"甲": 3, "乙": 12}, breaks=[5, 10]), None, self.features(甲=0.0, 乙=0.0))
@@ -327,7 +327,7 @@ class CountyCommandsTest(unittest.TestCase):
     def commands(self, classes, **counties) -> tuple:
         recipe = {"font": "Noto Sans TC", "view": {"center": [121, 24], "scale": 1}, "colour": "colour",
                   "counties": {"fill": "density" if classes else "plain", "borders": True, "borderWidth": 0.6, "labels": "none", "highlight": [], **counties}}
-        out, fills = translate.county_commands(recipe, "area_x", translate.COLOURS["colour"], classes)
+        out, fills = translate.county_commands(recipe, "area_x", layout.COLOURS["colour"], classes)
         return [c for c in out if c != "--cmd"], fills
 
     def classes(self, members, missing=()) -> translate.Classes:
@@ -353,7 +353,7 @@ class CountyCommandsTest(unittest.TestCase):
     def test_the_counties_themselves_keep_only_their_borders(self):
         out, _ = self.commands(self.classes([["甲"]]))
         self.assertIn('layer.noFill={"layer": "counties"}', out)
-        self.assertIn('layer.outline={"layer": "counties", "color": "%sff", "width": 0.6}' % translate.COLOURS["colour"]["ink"], out)
+        self.assertIn('layer.outline={"layer": "counties", "color": "%sff", "width": 0.6}' % layout.COLOURS["colour"]["ink"], out)
 
     def test_a_name_with_a_quote_cannot_end_the_condition(self):
         out, _ = self.commands(self.classes([["o'x"]]))
@@ -375,15 +375,15 @@ class NamePointsTest(unittest.TestCase):
 
     def test_no_name_in_view_adds_no_layer(self):
         # The engine makes no layer from a file without features, so renaming one would fail the whole drawing.
-        job = translate.Job(data=[], commands=[])
-        translate.add_name_points(job, self.points([]), "names", ["--cmd", "label"], 3)
+        job = layout.Job(data=[], commands=[])
+        layout.add_name_points(job, self.points([]), "names", ["--cmd", "label"], 3)
         self.assertEqual((job.data, job.commands), ([], []))
 
     def test_names_in_view_are_loaded_and_renamed(self):
         point = {"type": "Feature", "properties": {"LABEL": "臺北市"}, "geometry": {"type": "Point", "coordinates": [121.5, 25.0]}}
         file = self.points([point])
-        job = translate.Job(data=[], commands=[])
-        translate.add_name_points(job, file, "names", ["--cmd", "label"], 3)
+        job = layout.Job(data=[], commands=[])
+        layout.add_name_points(job, file, "names", ["--cmd", "label"], 3)
         self.assertEqual(job.data, [file])
         self.assertIn('layer.rename={"layer": "names_x", "name": "names"}', job.commands)
 

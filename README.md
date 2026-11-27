@@ -83,7 +83,8 @@ a way to look at a state of the page that takes steps to reach.
 | Path | What it holds |
 |---|---|
 | `geomaps/recipe.py` | The recipe: defaults, and `normalize`, which completes and checks one |
-| `geomaps/translate.py` | Recipe to engine commands. With `engine.py` and `sheet.py`, the only code that knows the engine |
+| `geomaps/translate.py` | Recipe to engine commands, for the map of Taiwan. With `layout.py`, `translate_world.py`, `engine.py` and `sheet.py`, the only code that knows the engine |
+| `geomaps/layout.py` | What every sheet holds whatever its base: frame, legend, furniture, notes, titles, sources, names drawn as points |
 | `geomaps/translate_world.py` | The world branch of the translation: countries, continents, projections |
 | `geomaps/sheet.py` | The printed sheet: title, map frame, legend, insets, built from a blank layout |
 | `geomaps/prepare.py` | Layers cut to the map's area ahead of drawing, cached in `data/cache/`; the packaged application carries the templates' own |

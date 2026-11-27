@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from geomaps import render
+from geomaps import layout, render
 
 A4 = {"width": 210, "height": 297}
 A2 = {"width": 420, "height": 594}
@@ -39,7 +39,7 @@ class MissingDataTest(unittest.TestCase):
 
         def build(recipe, cat, out, dpi):
             seen["rivers"] = recipe["rivers"]["show"]
-            return translate.Job([], [], {})
+            return layout.Job([], [], {})
 
         def run(data, commands):
             out.write_bytes(b"png")
