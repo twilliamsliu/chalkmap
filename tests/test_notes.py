@@ -142,7 +142,7 @@ class PlacedTest(unittest.TestCase):
 
     def test_a_level_line_still_has_a_box_the_engine_will_take(self):
         place = self.one({"type": "line", "anchor": "page", "from": [20, 50], "to": [80, 50]})
-        self.assertEqual((place["box"]["w"], place["box"]["h"]), (60, notes.FLAT))
+        self.assertEqual((place["box"]["w"], place["box"]["h"]), (60, sheet.FLAT))
 
 
 class LineLookTest(unittest.TestCase):
@@ -152,13 +152,13 @@ class LineLookTest(unittest.TestCase):
         cases = {((0, 10), (10, 0)): "rising", ((10, 0), (0, 10)): "rising", ((0, 0), (10, 10)): "falling", ((10, 10), (0, 0)): "falling",
                  ((0, 5), (10, 5)): "horizontal", ((5, 0), (5, 10)): "vertical"}
         for (start, end), lean in cases.items():
-            self.assertEqual(notes.line_look(list(start), list(end), False), {"dir": lean, "head": "none"}, (start, end))
+            self.assertEqual(sheet.line_look(list(start), list(end), False), {"dir": lean, "head": "none"}, (start, end))
 
     def test_the_head_is_at_the_end_the_arrow_points_to(self):
         cases = {((0, 10), (10, 0)): "end", ((10, 0), (0, 10)): "start", ((0, 0), (10, 10)): "end", ((10, 10), (0, 0)): "start",
                  ((0, 5), (10, 5)): "end", ((10, 5), (0, 5)): "start", ((5, 0), (5, 10)): "end", ((5, 10), (5, 0)): "start"}
         for (start, end), head in cases.items():
-            self.assertEqual(notes.line_look(list(start), list(end), True)["head"], head, (start, end))
+            self.assertEqual(sheet.line_look(list(start), list(end), True)["head"], head, (start, end))
 
 
 class DrawTest(unittest.TestCase):

@@ -31,7 +31,6 @@ BACKING, SOFT_FILL = "#ffffff", "30"           # what stands behind a text; how 
 DIGIT, UPPER, LOWER, SPACE, THIN, NARROW, OTHER = 0.56, 0.64, 0.53, 0.22, 0.28, 0.37, 0.7
 THIN_ONES, NARROW_ONES = ",.:;'!|", "-()[]/"
 BOLDER = 1.06                                  # bold type against regular
-FLAT = 0.2                                     # millimetres: a line that rises or runs less than this is drawn level or upright
 DEFAULTS = {
     "text": {"text": "", "size": 11, "colour": TEXT_COLOUR, "bold": False, "backed": True, "pad": 1.2, "shade": 85},
     "arrow": {"colour": SHAPE_COLOUR, "width": 1.2},
@@ -134,7 +133,7 @@ def text_box(note: dict, at: list) -> sheet.Rect:
 def bounds(points: list) -> sheet.Rect:
     """The rectangle that holds these points; never thinner than the engine will draw."""
     xs, ys = [p[0] for p in points], [p[1] for p in points]
-    return sheet.Rect(min(xs), min(ys), max(max(xs) - min(xs), FLAT), max(max(ys) - min(ys), FLAT))
+    return sheet.Rect(min(xs), min(ys), max(max(xs) - min(xs), sheet.FLAT), max(max(ys) - min(ys), sheet.FLAT))
 
 
 def _inked(note: dict, box: sheet.Rect) -> sheet.Rect:
@@ -170,21 +169,6 @@ def placed(notes: list, frame: sheet.Rect, to_page, page: sheet.Rect) -> list:
     return out
 
 
-def line_look(start: list, end: list, arrow: bool) -> dict:
-    """How the engine is told of a line from `start` to `end`: the way it leans in its box, and which end has the head.
-
-    The engine calls the right-hand end of a line its end (the lower one, of an upright line).
-    """
-    dx, dy = end[0] - start[0], end[1] - start[1]
-    if abs(dx) < FLAT:
-        lean, last = "vertical", dy >= 0
-    elif abs(dy) < FLAT:
-        lean, last = "horizontal", dx >= 0
-    else:
-        lean, last = ("falling" if (dy > 0) == (dx > 0) else "rising"), dx > 0
-    return {"dir": lean, "head": ("end" if last else "start") if arrow else "none"}
-
-
 def draw(paper: sheet.Sheet, notes: list, places: list) -> None:
     """Adds the notes that are to be drawn to the sheet, in their order: a later one lies over an earlier."""
     for place in places:
@@ -197,10 +181,9 @@ def draw(paper: sheet.Sheet, notes: list, places: list) -> None:
             # The type keeps its own box about the note's point, whatever the backing's size: the engine sets a line from its box's top.
             tall = note["size"] * sheet.POINT_MM * LINE_BOX
             line = sheet.Rect(box.x, round(place["points"][0][1] - tall / 2, 2), box.w, round(tall, 2))
-            paper.text(note["text"], line, size=note["size"], bold=note["bold"], align="center", color=note["colour"])
+            paper.note_text(note["text"], line, note["size"], note["bold"], note["colour"])
         elif note["type"] in ("arrow", "line"):
-            paper.shape("line", box, color=note["colour"], width=note["width"],
-                        **line_look(*place["points"], note["type"] == "arrow"))
+            paper.note_line(box, *place["points"], note["colour"], note["width"], note["type"] == "arrow")
         else:
             fill = note["colour"] + (SOFT_FILL if note["filled"] else "00")
-            paper.shape("rectangle" if note["type"] == "box" else "ellipse", box, fill=fill, color=note["colour"], width=note["width"])
+            paper.note_shape("ellipse" if note["type"] == "ellipse" else "box", box, note["colour"], note["width"], fill)

@@ -36,6 +36,7 @@ BAR_DIVISIONS = (0, 2, 3, 4, 5)               # 0 leaves it to the engine
 FURNITURE_COLOUR = "#222222"                  # the engine's own: a recipe with this colour asks for nothing special
 LEGEND_LAYOUTS = ("vertical", "horizontal")
 INSET_GAP = 4.0
+FLAT = 0.2                      # millimetres: a line that rises or runs less than this is drawn level or upright
 INSET_MIN = 6.0                 # the smallest side of an inset frame: its caption takes 5 millimetres
 FIT_MARGIN = 1.08                             # the area fills this much less than the whole frame
 WIDE_PAGE = 190                               # millimetres; narrower pages get smaller type
@@ -150,6 +151,21 @@ def to_page(view: View, frame: Rect):
     return place
 
 
+def line_look(start: list, end: list, arrow: bool) -> dict:
+    """How the engine is told of a line from `start` to `end`: the way it leans in its box, and which end has the head.
+
+    The engine calls the right-hand end of a line its end (the lower one, of an upright line).
+    """
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    if abs(dx) < FLAT:
+        lean, last = "vertical", dy >= 0
+    elif abs(dy) < FLAT:
+        lean, last = "horizontal", dx >= 0
+    else:
+        lean, last = ("falling" if (dy > 0) == (dx > 0) else "rising"), dx > 0
+    return {"dir": lean, "head": ("end" if last else "start") if arrow else "none"}
+
+
 def inset_side(frame: Rect, count: int) -> float:
     """The side of each square inset frame, so `count` of them fit down the frame's right edge."""
     return min(42.0, frame.w * 0.24, (frame.h - 40) / max(count, 1) - INSET_GAP)
@@ -252,6 +268,18 @@ class Sheet:
     def shape(self, kind: str, rect: Rect, **look) -> int:
         """A line, rectangle or ellipse in its box, looking as the engine takes it for that kind."""
         return self._add("layout.addElement", {"kind": kind, "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h, **look})
+
+    def note_text(self, text: str, rect: Rect, size: float, bold: bool, colour: str) -> int:
+        """A note's text, centred in its box."""
+        return self.text(text, rect, size=size, bold=bold, align="center", color=colour)
+
+    def note_line(self, rect: Rect, start: list, end: list, colour: str, width: float, arrow: bool) -> int:
+        """A line from `start` to `end` (millimetres) across its box, with a head at `end` if it is an arrow."""
+        return self.shape("line", rect, color=colour, width=width, **line_look(start, end, arrow))
+
+    def note_shape(self, kind: str, rect: Rect, colour: str, width: float, fill: str) -> int:
+        """A "box" or an "ellipse" filling its box."""
+        return self.shape("rectangle" if kind == "box" else "ellipse", rect, fill=fill, color=colour, width=width)
 
     def frame(self, rect: Rect, view: View, graticule: bool = False) -> int:
         """A map frame at a view. `graticule` asks the engine for labelled latitude and longitude lines,
