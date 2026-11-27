@@ -107,15 +107,11 @@ def country_label_commands(recipe: dict, layer: str, colours: dict, placement: d
                           haloWidth=1.5, placement=placement)
 
 
-def build(recipe: dict, out: Path, dpi: int) -> Job:
-    """Everything needed to draw a normalized world recipe to `out`."""
-    layer, colours, grey = recipe["world"], COLOURS[recipe["colour"]], recipe["colour"] == "grey"
-    world = catalog.load_world()
-    file = prepare.world(world, layer["continents"])
-    job = Job(data=[file])
-    job.commands += cmd("layer.rename", {"layer": file.stem, "name": COUNTRIES})
+def add_fills(job: Job, recipe: dict, colours: dict) -> tuple:
+    """The countries' fill, borders and highlight. Gives (the legend's rows, the layers from the bottom up)."""
+    layer = recipe["world"]
     rows, stack = [], [COUNTRIES]
-    if layer["fill"] == "continent" and not grey:
+    if layer["fill"] == "continent" and recipe["colour"] != "grey":
         shown = [*layer["continents"], catalog.OTHER_CONTINENT]
         for name in shown:
             colour = catalog.CONTINENTS[name][1] if name in catalog.CONTINENTS else catalog.OTHER_COLOUR
@@ -137,6 +133,27 @@ def build(recipe: dict, out: Path, dpi: int) -> Job:
         job.commands += cmd("layer.color", {"layer": HIGHLIGHT, "color": colours["highlight"] + "ff"})
         job.commands += cmd("layer.outline", {"layer": HIGHLIGHT, "color": colours["ink"], "width": 0.6})
         stack.append(HIGHLIGHT)
+    return rows, stack
+
+
+def add_graticule(job: Job, view: sheet.View, frame: sheet.Rect, projection: str, middle: float, ink: str) -> None:
+    """Our own lines of latitude and longitude: the engine's do not appear in these projections."""
+    west, _, east, _ = visible_rect(view, frame, projection, middle, inset=1.0)
+    lines = prepare.graticule_lines(graticule.step_for(east - west), middle)
+    job.data.append(lines)
+    job.commands += cmd("layer.rename", {"layer": lines.stem, "name": GRATICULE})
+    job.commands += cmd("layer.lineStrokes", {"layer": GRATICULE, "strokes": [{"color": ink + "55", "width": 0.25}]})
+    job.commands += cmd("layer.priority", {"layer": GRATICULE, "value": -1})      # under the land: it shows over the sea
+
+
+def build(recipe: dict, out: Path, dpi: int) -> Job:
+    """Everything needed to draw a normalized world recipe to `out`."""
+    layer, colours = recipe["world"], COLOURS[recipe["colour"]]
+    world = catalog.load_world()
+    file = prepare.world(world, layer["continents"])
+    job = Job(data=[file])
+    job.commands += cmd("layer.rename", {"layer": file.stem, "name": COUNTRIES})
+    rows, stack = add_fills(job, recipe, colours)
     box = box_of(layer["continents"])
     whole_world = box == catalog.WORLD_BOX
     # Only a map of the whole world shows every country whole. Any other, a continent as much as a zoomed
@@ -154,12 +171,7 @@ def build(recipe: dict, out: Path, dpi: int) -> Job:
     projection = projection_of(recipe, whole_world, fitted)
     middle = 0.0 if layer["projection"] == "mercator" else float(round(fitted.center[0]))    # the map's central meridian
     if recipe["show"]["graticule"]:
-        west, _, east, _ = visible_rect(view, frame, layer["projection"], middle, inset=1.0)
-        lines = prepare.graticule_lines(graticule.step_for(east - west), middle)
-        job.data.append(lines)
-        job.commands += cmd("layer.rename", {"layer": lines.stem, "name": GRATICULE})
-        job.commands += cmd("layer.lineStrokes", {"layer": GRATICULE, "strokes": [{"color": colours["ink"] + "55", "width": 0.25}]})
-        job.commands += cmd("layer.priority", {"layer": GRATICULE, "value": -1})      # under the land: it shows over the sea
+        add_graticule(job, view, frame, layer["projection"], middle, colours["ink"])
     if own_names:
         points = prepare.name_points(catalog.WORLD_FILE, prepare.features_of(file), tuple(LABEL_FIELDS.values()),
                                      visible_rect(view, frame, layer["projection"], middle), file.name, gap=NAME_GAP, centre=middle)

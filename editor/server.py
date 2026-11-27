@@ -51,6 +51,7 @@ EXPORTS = {"png": "image/png", "pdf": "application/pdf"}
 MAX_BODY = 256 * 1024                          # a recipe is a few kilobytes
 OUTLINES = threading.Lock()                    # one request at a time prepares an area's outlines
 ADDING = threading.Lock()                      # one data set added at a time (geomaps.packs)
+HOSTED_ONLY = ("/api/packs/add", "/api/packs/remove")     # a browser has no shell to hand over files
 MAX_SOURCES = 20                               # files and folders handed over at once to add data from
 log = logging.getLogger("editor")
 
@@ -199,21 +200,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_request():
             return self._json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
         path = self.path.split("?", 1)[0]
-        if path == "/api/cancel":
-            return self._cancel()
-        if path == "/api/outlines":
-            return self._outlines()
-        if path == "/api/terms":
-            return self._agree()
-        if path in ("/api/packs/add", "/api/packs/remove") and not getattr(self.server, "hosted", False):
+        if path in HOSTED_ONLY and not getattr(self.server, "hosted", False):
             # Only an application shell hands over files; the page in a browser says so and offers no way to add (canAddData).
             return self._json(HTTPStatus.FORBIDDEN, {"error": "在瀏覽器裡沒辦法加裝或移除圖資，請用「地理出圖」app"})
-        if path == "/api/packs/add":
-            return self._add_data()
-        if path == "/api/packs/remove":
-            return self._remove_data()
-        if path not in ("/api/render", "/api/export"):
+        answer = {"/api/cancel": self._cancel, "/api/outlines": self._outlines, "/api/terms": self._agree,
+                  "/api/packs/add": self._add_data, "/api/packs/remove": self._remove_data,
+                  "/api/render": self._picture, "/api/export": self._picture}.get(path)
+        if answer is None:
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        return answer()
+
+    def _picture(self) -> None:
+        """/api/render (a preview, as a data URL beside the recipe completed) or /api/export (the file itself)."""
+        path = self.path.split("?", 1)[0]
         watch = None
         try:
             payload = self._body()

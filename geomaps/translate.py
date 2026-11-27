@@ -214,6 +214,48 @@ def taiwan_view(recipe: dict, cat: catalog.Catalog) -> tuple:
     return frame, sheet.fit_beside_insets(cat.extent(area["counties"], area["regions"]), frame, bool(area["insets"]))
 
 
+def add_contours(job: Job, recipe: dict, area_file: Path, bounds: list, colours: dict) -> tuple:
+    """The contours of the area, cut and added to the job. Gives (their file, their legend rows, their layers)."""
+    interval, extra = contour_plan(recipe, bounds)
+    file = prepare.clipped_contours(area_file, bounds, interval, extra)
+    commands, contour_rows, layers = contour_commands(recipe, file.stem, colours, bool(extra))
+    job.data.append(file)
+    job.commands += commands
+    labels = {"index": f"計曲線（每 {contours.INDEX_EVERY[interval]:,} 公尺）", "contour": f"首曲線（每 {interval} 公尺）",
+              "supplementary": f"助曲線（{'、'.join(str(e) for e in extra)} 公尺）"}
+    job.meta["contourInterval"] = interval
+    return file, [(*row[:3], labels[kind]) for row, kind in zip(contour_rows, reversed(layers))], layers
+
+
+def add_rivers(job: Job, recipe: dict, area_file: Path, colours: dict) -> tuple:
+    """The rivers of the area, cut and added to the job. Gives (the channels' file, their legend rows, their layers)."""
+    channels, tributaries = prepare.clipped_rivers(area_file)
+    commands, river_rows, layers = river_commands(recipe, channels.stem, tributaries.stem, colours)
+    job.data += [channels, tributaries]
+    job.commands += commands
+    job.meta["riverNames"] = prepare.river_names(channels)
+    return channels, river_rows, layers
+
+
+def add_zoomed_names(job: Job, recipe: dict, colours: dict, visible: tuple, files: tuple, top: int) -> None:
+    """On a zoomed map, the names as points inside what shows: the engine would put each at a point of the
+    whole feature, often off the sheet. `files` are the area's, the contours' and the channels' (None if not drawn);
+    `top` is the priority above the map's layers."""
+    area_file, contour_file, channels = files
+    if recipe["counties"]["labels"] != "none":
+        points = prepare.name_points(catalog.COUNTIES_FILE, prepare.features_of(area_file), ("LABEL", "NUM"), visible, area_file.name)
+        add_name_points(job, points, NAMES, county_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), top)
+    if contour_file and recipe["contours"]["labels"]:
+        lines = [f for f in prepare.features_of(contour_file) if f["properties"].get("KIND") != contours.REGULAR]
+        points = prepare.name_points(contour_file, lines, ("LABEL",), visible, gap=HEIGHT_GAP)
+        add_name_points(job, points, HEIGHTS, height_label_commands(recipe, HEIGHTS, colours, POINT_PLACEMENT), top + 2)
+    if channels and recipe["rivers"]["names"]:
+        wanted = set(recipe["rivers"]["names"])
+        rivers = [f for f in prepare.features_of(channels) if f["properties"].get("RIVER_NAME") in wanted]
+        points = prepare.name_points(channels, rivers, ("RIVER_NAME",), visible, sorted(wanted))
+        add_name_points(job, points, RIVER_NAMES, river_label_commands(recipe, RIVER_NAMES, colours, POINT_PLACEMENT), top + 1)
+
+
 def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
     """A map of Taiwan: counties, with contours and rivers over them when asked for."""
     area, colours = recipe["area"], COLOURS[recipe["colour"]]
@@ -231,24 +273,13 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         job.meta["classes"] = {"breaks": list(classes.breaks), "counts": [len(m) for m in classes.members], "missing": list(classes.missing)}
     if recipe["counties"]["highlight"]:
         order.append(HIGHLIGHT)
+    file = channels = None
     if recipe["contours"]["show"]:
-        interval, extra = contour_plan(recipe, bounds)
-        file = prepare.clipped_contours(area_file, bounds, interval, extra)
-        commands, contour_rows, layers = contour_commands(recipe, file.stem, colours, bool(extra))
-        job.data.append(file)
-        job.commands += commands
-        labels = {"index": f"計曲線（每 {contours.INDEX_EVERY[interval]:,} 公尺）", "contour": f"首曲線（每 {interval} 公尺）",
-                  "supplementary": f"助曲線（{'、'.join(str(e) for e in extra)} 公尺）"}
-        rows += [(*row[:3], labels[kind]) for row, kind in zip(contour_rows, reversed(layers))]
-        order = [*order, *layers]
-        job.meta["contourInterval"] = interval
+        file, contour_rows, layers = add_contours(job, recipe, area_file, bounds, colours)
+        rows, order = [*rows, *contour_rows], [*order, *layers]
     if recipe["rivers"]["show"]:
-        channels, tributaries = prepare.clipped_rivers(area_file)
-        commands, river_rows, layers = river_commands(recipe, channels.stem, tributaries.stem, colours)
-        job.data += [channels, tributaries]
-        job.commands += commands
+        channels, river_rows, layers = add_rivers(job, recipe, area_file, colours)
         rows, order = [*rows, *river_rows], [*order, *layers]
-        job.meta["riverNames"] = prepare.river_names(channels)
     # County borders and names go over the lines unless the counties are filled; a higher priority draws on top.
     stack = [LAND, *[name for name in order if name not in (LAND, COUNTIES)], COUNTIES] if recipe["counties"]["fill"] != "density" \
         else [LAND, *fills, COUNTIES, *[name for name in order if name not in (LAND, COUNTIES)]]
@@ -259,20 +290,7 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     frame, view = taiwan_view(recipe, cat)
     insets = [catalog.INSETS[name] for name in area["insets"]]
     if recipe["view"]:
-        # A zoomed map: the engine would put each name at a point of the whole feature, often off the sheet.
-        visible = sheet.visible_rect(view, frame)
-        if recipe["counties"]["labels"] != "none":
-            points = prepare.name_points(catalog.COUNTIES_FILE, prepare.features_of(area_file), ("LABEL", "NUM"), visible, area_file.name)
-            add_name_points(job, points, NAMES, county_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), len(stack))
-        if recipe["contours"]["show"] and recipe["contours"]["labels"]:
-            lines = [f for f in prepare.features_of(file) if f["properties"].get("KIND") != contours.REGULAR]
-            points = prepare.name_points(file, lines, ("LABEL",), visible, gap=HEIGHT_GAP)
-            add_name_points(job, points, HEIGHTS, height_label_commands(recipe, HEIGHTS, colours, POINT_PLACEMENT), len(stack) + 2)
-        if recipe["rivers"]["show"] and recipe["rivers"]["names"]:
-            wanted = set(recipe["rivers"]["names"])
-            rivers = [f for f in prepare.features_of(channels) if f["properties"].get("RIVER_NAME") in wanted]
-            points = prepare.name_points(channels, rivers, ("RIVER_NAME",), visible, sorted(wanted))
-            add_name_points(job, points, RIVER_NAMES, river_label_commands(recipe, RIVER_NAMES, colours, POINT_PLACEMENT), len(stack) + 1)
+        add_zoomed_names(job, recipe, colours, sheet.visible_rect(view, frame), (area_file, file, channels), len(stack))
     compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets, to_page=sheet.to_page(view, frame))
     job.meta["metresPerDegree"] = list(contours.tm.metres_per_degree(view.center[1]))
     return job

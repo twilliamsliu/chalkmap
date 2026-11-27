@@ -123,6 +123,44 @@ def furniture_look(recipe: dict, kind: str) -> dict:
     return {**look, **({"color": chosen["colour"]} if coloured else {})}
 
 
+def _titles(paper: sheet.Sheet, recipe: dict, ink: str, place) -> None:
+    """The title and the subtitle across the top, when shown and written."""
+    show, width = recipe["show"], recipe["page"]["width"]
+    title, subtitle = show["title"] and bool(recipe["title"]), show["subtitle"] and bool(recipe["subtitle"])
+    inner, big = width - 2 * sheet.MARGIN, width >= sheet.WIDE_PAGE
+    if title:
+        paper.text(recipe["title"], place("title", sheet.Rect(sheet.MARGIN, sheet.MARGIN, inner, sheet.TITLE_H)),
+                   size=20 if big else 15, bold=True, align="center", color=ink)
+    if subtitle:
+        top = sheet.MARGIN + (sheet.TITLE_H if title else 0)
+        paper.text(recipe["subtitle"], place("subtitle", sheet.Rect(sheet.MARGIN, top, inner, sheet.SUBTITLE_H)),
+                   size=10.5 if big else 9, align="center", color=ink)
+
+
+def _arrow_and_bar(paper: sheet.Sheet, recipe: dict, frame: sheet.Rect, element: int, taken: list, place) -> None:
+    """The north arrow and the scale bar, in the corners the recipe names, each clear of what is already
+    there (`taken`: the legend, the inset maps) and of the one placed before it."""
+    taken = list(taken)
+    for kind, sizes in (("northArrow", sheet.ARROW_SIZES), ("scaleBar", sheet.BAR_SIZES)):
+        if not recipe["show"][kind]:
+            continue
+        spot = sheet.place(frame, recipe[kind]["position"], *sizes[recipe[kind]["size"]], taken)
+        paper.furniture(kind, element, place(kind, spot), **furniture_look(recipe, kind))
+        taken.append(spot)
+
+
+def _sources(paper: sheet.Sheet, recipe: dict, frame: sheet.Rect, ink: str, place) -> None:
+    """The lines of sources under the map frame."""
+    lines = source_lines(recipe)
+    if not lines:
+        return
+    inner = recipe["page"]["width"] - 2 * sheet.MARGIN
+    block = place("sources", sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.footer_height(len(lines)) - 2))
+    for row, line in enumerate(lines):
+        paper.text(line, sheet.Rect(block.x, block.y + row * sheet.SOURCE_LINE_H, block.w, sheet.FOOTER_H - 2),
+                   size=sheet.SOURCE_SIZE, color=ink)
+
+
 def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
             out: Path, dpi: int, insets: list, engine_graticule: bool = True, to_page=None) -> None:
     """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.
@@ -131,22 +169,14 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
     left, so the editor can tell which one a click on the preview lands on.
     """
     page, show = recipe["page"], recipe["show"]
-    title, subtitle = show["title"] and bool(recipe["title"]), show["subtitle"] and bool(recipe["subtitle"])
     paper = sheet.Sheet(recipe["font"], page["width"], page["height"])
-    inner, big = page["width"] - 2 * sheet.MARGIN, page["width"] >= sheet.WIDE_PAGE
     placed = []
 
     def place(key: str, rect: sheet.Rect) -> sheet.Rect:
         placed.append({"key": key, "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
         return rect
 
-    if title:
-        paper.text(recipe["title"], place("title", sheet.Rect(sheet.MARGIN, sheet.MARGIN, inner, sheet.TITLE_H)),
-                   size=20 if big else 15, bold=True, align="center", color=colours["text"])
-    if subtitle:
-        top = sheet.MARGIN + (sheet.TITLE_H if title else 0)
-        paper.text(recipe["subtitle"], place("subtitle", sheet.Rect(sheet.MARGIN, top, inner, sheet.SUBTITLE_H)),
-                   size=10.5 if big else 9, align="center", color=colours["text"])
+    _titles(paper, recipe, colours["text"], place)
     element = paper.frame(frame, view, show["graticule"] and engine_graticule)
     inset_boxes = paper.insets(frame, insets, colours["ink"]) if insets else []
     for inset in inset_boxes:
@@ -157,21 +187,8 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
         box = paper.legend(frame, legend.title, legend.rows, colours["ink"], recipe["legend"]["position"], recipe["legend"]["layout"], keep_right)
         if box:
             place("legend", box)
-    # The north arrow and the scale bar go to the corners the recipe names, each clear of what is already
-    # there: the legend, the inset maps, and the one placed before it.
-    taken = [rect for rect in [box, *inset_boxes] if rect]
-    for kind, sizes in (("northArrow", sheet.ARROW_SIZES), ("scaleBar", sheet.BAR_SIZES)):
-        if not show[kind]:
-            continue
-        spot = sheet.place(frame, recipe[kind]["position"], *sizes[recipe[kind]["size"]], taken)
-        paper.furniture(kind, element, place(kind, spot), **furniture_look(recipe, kind))
-        taken.append(spot)
-    lines = source_lines(recipe)
-    if lines:
-        block = place("sources", sheet.Rect(sheet.MARGIN, frame.y + frame.h + 2, inner, sheet.footer_height(len(lines)) - 2))
-        for row, line in enumerate(lines):
-            paper.text(line, sheet.Rect(block.x, block.y + row * sheet.SOURCE_LINE_H, block.w, sheet.FOOTER_H - 2),
-                       size=sheet.SOURCE_SIZE, color=colours["text"])
+    _arrow_and_bar(paper, recipe, frame, element, [rect for rect in [box, *inset_boxes] if rect], place)
+    _sources(paper, recipe, frame, colours["text"], place)
     # The user's notes go on last, over everything. `to_page` places those held on the map; a world map has none.
     places = notes.placed(recipe["notes"], frame, to_page, sheet.Rect(0, 0, page["width"], page["height"]))
     notes.draw(paper, recipe["notes"], places)

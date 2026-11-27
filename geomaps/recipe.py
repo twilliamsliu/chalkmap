@@ -211,6 +211,61 @@ def _world(world: dict, codes: list) -> dict:
     }
 
 
+def _room(page: dict, show: dict, title: str, subtitle: str, area: dict) -> None:
+    """Refuses a sheet with too little room for the map and its sources, or for the inset maps asked for."""
+    frame = sheet.frame_rect(page["width"], page["height"], bool(show["title"]) and bool(title),
+                             bool(show["subtitle"]) and bool(subtitle), True)       # one line of sources at the least: translate checks the lines there are
+    if min(frame.w, frame.h) < FRAME_MIN:
+        raise RecipeError("紙張太小，放不下地圖和資料來源；請加大紙張，或關掉標題、副標題")
+    if area["insets"] and sheet.inset_side(frame, max(len(area["insets"]), 4)) < sheet.INSET_MIN:
+        raise RecipeError("紙張太矮，放不下離島插圖框；請把紙張加高，或拿掉插圖框")
+
+
+def _furniture(r: dict) -> dict:
+    """The legend, the north arrow and the scale bar."""
+    arrow, bar = r["northArrow"], r["scaleBar"]
+    return {
+        "legend": {"position": _choice(r["legend"]["position"], list(sheet.LEGEND_POSITIONS), "圖例位置"),
+                   "layout": _choice(r["legend"]["layout"], list(sheet.LEGEND_LAYOUTS), "圖例排法")},
+        "northArrow": {"position": _choice(arrow["position"], list(sheet.CORNERS), "指北針位置"),
+                       "style": _choice(arrow["style"], list(sheet.ARROW_STYLES), "指北針樣式"),
+                       "size": _choice(arrow["size"], list(sheet.SIZES), "指北針大小"),
+                       "colour": _colours([arrow["colour"]], 1, "指北針顏色")[0]},
+        "scaleBar": {"position": _choice(bar["position"], list(sheet.CORNERS), "比例尺位置"),
+                     "style": _choice(bar["style"], list(sheet.BAR_STYLES), "比例尺樣式"),
+                     "size": _choice(bar["size"], list(sheet.SIZES), "比例尺大小"),
+                     "units": _choice(bar["units"], list(sheet.BAR_UNITS), "比例尺單位"),
+                     "divisions": _choice(bar["divisions"], list(sheet.BAR_DIVISIONS), "比例尺分段"),
+                     "colour": _colours([bar["colour"]], 1, "比例尺顏色")[0]},
+    }
+
+
+def _counties(layer: dict, area: dict) -> dict:
+    grey = [_number(v, 0, 100, "灰階深淺") for v in layer["grey"]] if isinstance(layer["grey"], list) else []
+    if len(grey) != 2 or grey[0] >= grey[1]:
+        raise RecipeError("灰階深淺：最淺要比最深小")
+    return {
+        "fill": _choice(layer["fill"], ["none", "plain", "density"], "縣市底色"),
+        "palette": _choice(layer["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE, catalog.CUSTOM_PALETTE], "色票"),
+        "custom": _custom(layer),
+        "borderWidth": _number(layer["borderWidth"], BORDER_WIDTH[0], BORDER_WIDTH[1], "縣市界線粗細"),
+        "grey": grey,
+        "borders": bool(layer["borders"]),
+        "labels": _choice(layer["labels"], ["none", "name", "number"], "縣市名稱"),
+        "highlight": _names(layer["highlight"], area["counties"], "塗深的縣市"),
+    }
+
+
+def _rivers(layer: dict) -> dict:
+    if not isinstance(layer["names"], list):
+        raise RecipeError("河川名稱：格式不對")
+    return {
+        "show": bool(layer["show"]),
+        "tributaries": bool(layer["tributaries"]),
+        "names": [_text(n, "河川名稱") for n in layer["names"] if isinstance(n, str) and n.strip()][:60],
+    }
+
+
 def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None) -> dict:
     """A complete, valid recipe from a partial or untrusted one. Raises RecipeError.
 
@@ -221,65 +276,32 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
     if given.get("version", VERSION) != VERSION:
         raise RecipeError(f"這份配方是第 {given.get('version')} 版，這個程式只讀第 {VERSION} 版")
     r = _merged(given)
-    area = _area(r["area"], cat)
-    counties, show, layer_c, layer_k, layer_r = r["counties"], r["show"], r["counties"], r["contours"], r["rivers"]
-    grey = [_number(v, 0, 100, "灰階深淺") for v in counties["grey"]] if isinstance(counties["grey"], list) else []
-    if len(grey) != 2 or grey[0] >= grey[1]:
-        raise RecipeError("灰階深淺：最淺要比最深小")
-    if not isinstance(layer_r["names"], list):
-        raise RecipeError("河川名稱：格式不對")
+    area, show = _area(r["area"], cat), r["show"]
+    counties, rivers = _counties(r["counties"], area), _rivers(r["rivers"])
     page, title, subtitle = _page(r["page"]), _text(r["title"], "標題"), _text(r["subtitle"], "副標題")
-    frame = sheet.frame_rect(page["width"], page["height"], bool(show["title"]) and bool(title),
-                             bool(show["subtitle"]) and bool(subtitle), True)       # one line of sources at the least: translate checks the lines there are
-    if min(frame.w, frame.h) < FRAME_MIN:
-        raise RecipeError("紙張太小，放不下地圖和資料來源；請加大紙張，或關掉標題、副標題")
-    if area["insets"] and sheet.inset_side(frame, max(len(area["insets"]), 4)) < sheet.INSET_MIN:
-        raise RecipeError("紙張太矮，放不下離島插圖框；請把紙張加高，或拿掉插圖框")
+    _room(page, show, title, subtitle, area)
+    base = _choice(r["base"], ["taiwan", "world"], "地圖範圍")
     return {
         "version": VERSION,
-        "base": _choice(r["base"], ["taiwan", "world"], "地圖範圍"),
+        "base": base,
         "world": _world(r["world"], world_codes or []),
         "page": page,
         "area": area,
-        "view": _view(r["view"], _choice(r["base"], ["taiwan", "world"], "地圖範圍")),
+        "view": _view(r["view"], base),
         "colour": _choice(r["colour"], ["colour", "grey"], "色彩"),
         "font": _choice(r["font"], list(catalog.FONTS), "字型"),
         "title": title,
         "subtitle": subtitle,
         # The sources are always shown, whatever a file from before says: the data's licence asks it of every map made from it.
         "show": {**{key: bool(show[key]) for key in DEFAULT["show"]}, "sources": True},
-        "legend": {"position": _choice(r["legend"]["position"], list(sheet.LEGEND_POSITIONS), "圖例位置"),
-                   "layout": _choice(r["legend"]["layout"], list(sheet.LEGEND_LAYOUTS), "圖例排法")},
-        "northArrow": {"position": _choice(r["northArrow"]["position"], list(sheet.CORNERS), "指北針位置"),
-                       "style": _choice(r["northArrow"]["style"], list(sheet.ARROW_STYLES), "指北針樣式"),
-                       "size": _choice(r["northArrow"]["size"], list(sheet.SIZES), "指北針大小"),
-                       "colour": _colours([r["northArrow"]["colour"]], 1, "指北針顏色")[0]},
-        "scaleBar": {"position": _choice(r["scaleBar"]["position"], list(sheet.CORNERS), "比例尺位置"),
-                     "style": _choice(r["scaleBar"]["style"], list(sheet.BAR_STYLES), "比例尺樣式"),
-                     "size": _choice(r["scaleBar"]["size"], list(sheet.SIZES), "比例尺大小"),
-                     "units": _choice(r["scaleBar"]["units"], list(sheet.BAR_UNITS), "比例尺單位"),
-                     "divisions": _choice(r["scaleBar"]["divisions"], list(sheet.BAR_DIVISIONS), "比例尺分段"),
-                     "colour": _colours([r["scaleBar"]["colour"]], 1, "比例尺顏色")[0]},
-        "counties": {
-            "fill": _choice(layer_c["fill"], ["none", "plain", "density"], "縣市底色"),
-            "palette": _choice(layer_c["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE, catalog.CUSTOM_PALETTE], "色票"),
-            "custom": _custom(layer_c),
-            "borderWidth": _number(layer_c["borderWidth"], BORDER_WIDTH[0], BORDER_WIDTH[1], "縣市界線粗細"),
-            "grey": grey,
-            "borders": bool(layer_c["borders"]),
-            "labels": _choice(layer_c["labels"], ["none", "name", "number"], "縣市名稱"),
-            "highlight": _names(layer_c["highlight"], area["counties"], "塗深的縣市"),
-        },
+        **_furniture(r),
+        "counties": counties,
         "data": _data(r["data"], list(cat.counties)),
         "notes": _notes(r["notes"]),
         "contours": {
-            "show": bool(layer_k["show"]),
-            "interval": _choice(layer_k["interval"], [0, *contours.INTERVALS], "等高距"),
-            "labels": bool(layer_k["labels"]),
+            "show": bool(r["contours"]["show"]),
+            "interval": _choice(r["contours"]["interval"], [0, *contours.INTERVALS], "等高距"),
+            "labels": bool(r["contours"]["labels"]),
         },
-        "rivers": {
-            "show": bool(layer_r["show"]),
-            "tributaries": bool(layer_r["tributaries"]),
-            "names": [_text(n, "河川名稱") for n in layer_r["names"] if isinstance(n, str) and n.strip()][:60],
-        },
+        "rivers": rivers,
     }
