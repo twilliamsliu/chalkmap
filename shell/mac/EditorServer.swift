@@ -74,6 +74,9 @@ final class EditorServer {
         }
     }
 
+    /// The server's process, for a shell test that ends it as a crash would (ShellTest.swift).
+    var processIdentifier: Int32 { process.processIdentifier }
+
     func stop() {
         stopping = true
         fromServer.fileHandleForReading.readabilityHandler = nil

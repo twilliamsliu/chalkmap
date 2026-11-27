@@ -118,14 +118,15 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     private var asking = false                                  // the closing question is on its way or on screen
     private(set) var mayClose = false                           // the user has settled what happens to unsaved changes
     private var serverGone = false                              // the server ended: the window is closing, staying is not offered
+    private(set) var question: NSAlert?                         // the question about unsaved changes, while it is on screen (for ShellTest.swift)
     private var reloads = 0
 
     /// The window comes up at once, showing the splash; `load` then brings the editor in beneath it.
-    /// `testing` is for `--page-test`: the page starts with nothing remembered and keeps nothing, and the
-    /// shell stands aside (see `muted`), so a test script can play the shell's part itself.
-    init(inspectable: Bool, recent: RecentFiles, testing: Bool = false) {
+    /// `testing` is for `--page-test` and `--shell-test`: the page starts with nothing remembered and keeps
+    /// nothing. `muted` is for `--page-test`: the shell stands aside, so a test script can play its part itself.
+    init(inspectable: Bool, recent: RecentFiles, testing: Bool = false, muted: Bool = false) {
         self.recent = recent
-        muted = testing
+        self.muted = muted
         let configuration = WKWebViewConfiguration()
         if testing { configuration.websiteDataStore = .nonPersistent() }
         web = EditorView(frame: NSRect(origin: .zero, size: Self.size), configuration: configuration)
@@ -230,6 +231,11 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         web.callAsyncJavaScript(script, arguments: ["backlog": unheard], in: nil, in: .page) { result in
             done(result.map { $0 as? String ?? String(describing: $0) })
         }
+    }
+
+    /// Runs a script in the page as the body of an async function and gives what it returns (nil when it fails).
+    func evaluate(_ script: String, then done: @escaping (Any?) -> Void) {
+        web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in done(try? result.get()) }
     }
 
     /// Clicks a control of the page by its id. For `--check`, which has no mouse.
@@ -642,8 +648,10 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         alert.addButton(withTitle: Text.dontSave)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        question = alert
         alert.beginSheetModal(for: window) { [weak self] answer in
             guard let self else { return }
+            if self.question === alert { self.question = nil }
             self.asking = false
             // Once the server is gone there are two buttons, the second being Don't Save. (A question ended
             // because the server went is neither: it is asked again.)

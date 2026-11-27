@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var editor: EditorWindow?
     private var launch: Launch?
     private var filesToOpen: [URL] = []                         // handed over by the system before the window exists
+    private(set) var lossAlert: NSAlert?                        // what is said when the server ends unexpectedly, while it is on screen (ShellTest.swift)
+    private var shellTest: ShellTest?
 
     /// The window comes up at once with the splash in it. Starting has three steps, each named there while it runs: clearing the "downloaded" mark
     /// from the application's own files (installed copies only), starting the server, loading the page.
@@ -30,7 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .success(let launch):
             self.launch = launch
             if launch.installed && Launch.runsFromTemporaryCopy(Bundle.main.bundleURL) { return giveUp(Text.moveFirst, Text.moveFirstDetail) }
-            let editor = EditorWindow(inspectable: !launch.installed, recent: recent, testing: launch.pageTest != nil)
+            if launch.shellTest == "list" { print(ShellTest.names.joined(separator: "\n")); exit(0) }
+            let editor = EditorWindow(inspectable: !launch.installed, recent: recent,
+                                      testing: launch.pageTest != nil || launch.shellTest != nil, muted: launch.pageTest != nil)
             self.editor = editor
             // The "downloaded" mark is cleared from the application's own files first, when it has one.
             let bundle = Bundle.main.bundleURL
@@ -74,6 +78,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             editor.handOver(filesToOpen + [launch.recipe].compactMap { $0 })
             filesToOpen = []
             if let script = launch.pageTest { pageTest(editor, script, picture: launch.snapshot) }
+            else if let name = launch.shellTest {
+                let server = self.server
+                Task { @MainActor [weak self] in
+                    let test = ShellTest(name, editor: editor, loseServer: { kill(server.processIdentifier, SIGKILL) },
+                                         lossAlert: { self?.lossAlert })
+                    self?.shellTest = test
+                    test.run()
+                }
+            }
             else if let file = launch.snapshot { check(editor, into: file, startCard: launch.startCard) }
         }
     }
@@ -166,7 +179,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return .terminateCancel
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// A shell test watches the window close, and ends the program itself once it has seen what it waits for.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { launch?.shellTest == nil }
 
     func applicationWillTerminate(_ notification: Notification) { server.stop() }
 
@@ -191,7 +205,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         alert.informativeText = Text.reopenAfterSaving
         alert.addButton(withTitle: Text.ok)
         NSApp.activate(ignoringOtherApps: true)
+        lossAlert = alert
         alert.runModal()
+        lossAlert = nil
         editor.closeAfterLoss()
     }
 

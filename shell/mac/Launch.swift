@@ -48,7 +48,7 @@ enum LaunchError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]] [--page-test SCRIPT.js [--check SNAPSHOT.png]]"
+        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]] [--page-test SCRIPT.js [--check SNAPSHOT.png]] [--shell-test NAME|list]"
         case .missing(let path): return "找不到必要的檔案：\(path)"
         }
     }
@@ -69,6 +69,7 @@ struct Launch {
     let recipe: URL?                                            // with `snapshot`: a recipe to open first
     let startCard: Bool                                         // with `snapshot`: picture the start card, and draw nothing
     var pageTest: URL? = nil                                    // development: run this script in the page, print what it returns, quit
+    var shellTest: String? = nil                                // development: act out this scenario of the shell's own (ShellTest.swift), quit
 
     /// The help text, which lies beside the server so that every shell shows the same one.
     var help: URL { server.deletingLastPathComponent().appendingPathComponent("help.md") }
@@ -108,6 +109,7 @@ struct Launch {
                             environment: pageTest == nil ? checking(environment, snapshot) : environment,
                             installed: false, snapshot: snapshot, recipe: recipe, startCard: startCard)
         launch.pageTest = pageTest
+        launch.shellTest = value(after: "--shell-test", in: arguments)
         return .success(launch)
     }
 

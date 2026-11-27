@@ -80,6 +80,11 @@ for each file. `helpers.js` is put in front of every test file.
 With `--check FILE.png` beside `--page-test`, the shell saves a picture of the page as the script left it:
 a way to look at a state of the page that takes steps to reach.
 
+After the page's files the same run acts out the shell's own scenarios (`shell/mac/ShellTest.swift`, run as
+`--shell-test NAME`; `--shell-test list` names them): closing the window with and without changes, and the
+server ending under it. There the shell does all it always does, and the scenario presses the buttons of its
+questions as a user would. `python3 tests/page/run.py shell` runs only these.
+
 ## Before taking a new engine
 
 The engine's version is pinned. Before taking another, draw the samples with both and look at what changed:

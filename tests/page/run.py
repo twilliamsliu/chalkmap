@@ -71,10 +71,39 @@ def run_file(program: Path, file: Path, folder: Path) -> list:
     return results
 
 
+SHELL_MARK = "shell-test: "
+SHELL_TESTS = "shell"                  # the name that picks the shell's own scenarios (shell/mac/ShellTest.swift)
+SCENARIO_PATIENCE_SECONDS = 300
+
+
+def run_scenario(program: Path, name: str, folder: Path) -> dict:
+    """One of the shell's own scenarios, in a program of its own, with the terms agreed to in a folder of its own."""
+    state = folder / f"shell-{abs(hash(name))}-state"
+    version, text = terms.read()
+    terms.accept(state, version, text, "shell-test")
+    env = {**os.environ, paths.STATE_VARIABLE: str(state)}
+    try:
+        done = subprocess.run([str(program), "--server", str(REPO / "editor" / "server.py"), "--shell-test", name],
+                              capture_output=True, text=True, timeout=SCENARIO_PATIENCE_SECONDS, env=env)
+    except subprocess.TimeoutExpired:
+        return {"name": name, "ok": False, "why": f"not finished after {SCENARIO_PATIENCE_SECONDS} seconds"}
+    said = next((line[len(SHELL_MARK):] for line in done.stdout.splitlines() if line.startswith(SHELL_MARK)), None)
+    if said == "ok":
+        return {"name": name, "ok": True}
+    return {"name": name, "ok": False, "why": said or (done.stdout + done.stderr)[-800:] or "the shell said nothing"}
+
+
+def scenarios(program: Path) -> list:
+    listed = subprocess.run([str(program), "--server", str(REPO / "editor" / "server.py"), "--shell-test", "list"],
+                            capture_output=True, text=True, timeout=60, check=True)
+    return [line for line in listed.stdout.splitlines() if line.strip()]
+
+
 def main() -> int:
     wanted = sys.argv[1:]
     files = sorted(file for file in HERE.glob("*.test.js") if not wanted or file.name.removesuffix(".test.js") in wanted)
-    if not files:
+    with_shell = not wanted or SHELL_TESTS in wanted
+    if not files and not with_shell:
         print("no such test file")
         return 2
     failed = total = 0
@@ -87,6 +116,15 @@ def main() -> int:
                 total += 1
                 failed += not result["ok"]
                 print(f"  {'ok  ' if result['ok'] else 'FAIL'} {result['name']}")
+                if not result["ok"]:
+                    print("       " + str(result.get("why", "")).replace("\n", "\n       "))
+        if with_shell:
+            print("the shell's own scenarios")
+            for name in scenarios(program):
+                result = run_scenario(program, name, folder)
+                total += 1
+                failed += not result["ok"]
+                print(f"  {'ok  ' if result['ok'] else 'FAIL'} {name}")
                 if not result["ok"]:
                     print("       " + str(result.get("why", "")).replace("\n", "\n       "))
     print(f"\n{total - failed} passed, {failed} failed")
