@@ -26,6 +26,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from geomaps import packs, prepare                 # noqa: E402  what the added data sets' files and prepared layers are called
+from geomaps.paths import CHANNELS_AT, TRIBUTARIES_AT       # noqa: E402
 WORKSPACE = REPO.parent
 APP_NAME, BUNDLE_ID = "地理出圖", "tw.geo-teacher-maps.editor"
 EXECUTABLE, ICON = "GeoTeacherMaps", "AppIcon"
@@ -40,8 +41,8 @@ FONTS = WORKSPACE / "fonts/src"
 FONT_FOLDERS = ["noto-sans-tc", "noto-serif-tc", "lxgw-wenkai-tc", "jf-openhuninn", "iansui"]
 WORK = WORKSPACE / "data/work"
 # Run as the installed program, with no data sets added: draws the small picture of every template that
-# needs none, which also prepares the layers it needs. A template that draws the elevation model or the
-# rivers gets no picture: they are the teacher's own downloads, and nothing made from them is shipped.
+# needs none but the rivers it carries, which also prepares the layers it needs. A template that draws the
+# elevation model gets no picture: that is the teacher's own download, and nothing made from it is shipped.
 DRAW_TEMPLATES = """
 import sys
 from pathlib import Path
@@ -55,10 +56,15 @@ for template in templates.offered(cat, world):
     except templates.NeedsPacks:
         pass
 """
-PREPARED_KINDS = ("area_", "world_", "graticule_")   # not names_ (they depend on the view), nor anything of the added data sets
+# Not names_ (they depend on the view), nor anything of the elevation model. The rivers are cut for their templates.
+PREPARED_KINDS = ("area_", "world_", "graticule_", *(f"{kind}_" for part in (CHANNELS_AT[0], TRIBUTARIES_AT[0])
+                                                     for kind in prepare.KINDS_OF_PART[part]))
 # Source under data/work, and where it goes under Resources/data. Matches geomaps.paths. The elevation model
-# and the rivers are not here: a teacher downloads them and adds them (geomaps/packs.py).
+# is not here: a teacher downloads it and adds it (geomaps/packs.py).
 DATA = {"territory/county_regions.geojson": "territory", "world/countries.geojson": "world"}
+# The agency's own downloads of the rivers, put in as a teacher would add them (geomaps/packs.py), into the
+# application's carried folder (Resources/data/packs, as geomaps.paths has it). Each must be a known edition.
+CARRIED_SOURCES = [WORKSPACE / "data/raw/rivers/riverpoly.zip", WORKSPACE / "data/raw/rivers/rivertrib.zip"]
 # Parts of the Python runtime the editor never imports: its test suite, Tk, IDLE, pip, C headers.
 PYTHON_UNUSED = ["include", "share", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "bin/python3*-config",
                  "lib/python3.*/test", "lib/python3.*/idlelib", "lib/python3.*/tkinter", "lib/python3.*/turtledemo",
@@ -110,6 +116,8 @@ NOTICE = """# 地理出圖 {version}
 - 內政部國土測繪中心 [2025] [直轄市、縣市界線(TWD97經緯度)，1140318 版]
 - 國家發展委員會 [2024] [1-1 土地面積、戶數、人口數、人口密度、年齡結構及扶養比例，2024 年底資料]（原始統計：內政部）
 - 外交部 [2026] [外交部全球資訊網地區與國家中英文名稱對照表，2026 年 11 月下載]
+- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 {numbers[river-channels]}，見下方「河川圖資的授權」）
+- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（資料集 {numbers[river-tributaries]}，見下方「河川圖資的授權」）
 
 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。
 
@@ -120,14 +128,12 @@ NOTICE = """# 地理出圖 {version}
 
 ### 使用者自己加裝的資料（不隨程式散布）
 
-地形（數值地形模型）與河川（河道、支流）的圖資**不包含在這個應用程式裡**。使用者自行從機關網站下載後，在「圖資管理」加裝；
-本程式只在使用者的電腦上讀取、檢查與轉換，不會散布這些資料，也不會連上網路下載。
+地形（數值地形模型）的圖資**不包含在這個應用程式裡**。使用者自行從機關網站下載後，在「圖資管理」加裝；
+本程式只在使用者的電腦上讀取、檢查與轉換，不會散布這份資料，也不會連上網路下載。
 
 - 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]（資料集 {numbers[elevation]}）
-- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 {numbers[river-channels]}，見下方「河川圖資的授權」）
-- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（資料集 {numbers[river-tributaries]}，見下方「河川圖資的授權」）
 
-上面是本程式認得的版本。加裝其他版本時，地圖下方的資料來源會印出實際加裝的版本或檔案日期。
+上面是本程式認得的版本。加裝其他版本時，地圖下方的資料來源會印出實際加裝的版本。
 
 ### 各份資料的年份是什麼意思
 
@@ -146,9 +152,10 @@ NOTICE = """# 地理出圖 {version}
 ### 河川圖資的授權
 
 兩份河川資料集在政府資料開放平臺上標示為「政府資料開放授權條款－第 1 版」，但資料集說明另外寫著
-「用以提供各政府機關及受政府機關委託計畫之民間機構、團體或學術單位使用」。兩者並不一致。
-作者已於 2026 年 11 月 16 日去函經濟部水利署詢問，這一版發行時尚未收到答覆。
-因此本程式不附河川資料；是否符合資料集說明的使用對象，請使用者自行判斷。
+「用以提供各政府機關及受政府機關委託計畫之民間機構、團體或學術單位使用」，兩者不一致。
+作者於 2026 年 11 月 16 日去函經濟部水利署詢問，水利署於 2026 年 11 月 27 日回覆（案件編號 11511017）：
+這兩項圖資都依「政府資料開放授權條款－第 1 版」開放，使用者可依該條款使用，不限目的、時間及地域；
+資料集說明的不一致之處，水利署將調整。本程式因此附上這兩份河川資料。
 
 ### 其他
 
@@ -158,12 +165,12 @@ NOTICE = """# 地理出圖 {version}
 
 - 縣市界線：依地區（臺灣本島、澎湖、金門、馬祖等）拆開，並加上人口數與人口密度欄位。
 - 數值地形模型（使用者加裝時，在使用者的電腦上）：高度四捨五入為整數公尺，格網與範圍不變。
-- 河川河道、河川支流（使用者加裝時）：檔案未修改；出圖時才裁切，並把同名的河道合併。
+- 河川河道、河川支流：檔案原樣附上，未修改；出圖時才裁切，並把同名的河道合併。
 - 世界各國：加上中文國名與所屬洲別。國名依外交部對照表，表中沒有的沿用 Natural Earth 的中文名。
   下列六個是本程式自行設定的課堂慣用稱呼，不是外交部對照表或 Natural Earth 的用語：臺灣（TWN）、中國（CHN）、南韓（KOR）、北韓（PRK）、美國（USA）、英國（GBR）。
   錫亞琴冰川（KAS，爭議地區）不標名稱。國界依 Natural Earth 的畫法，它以各地實際管轄的現況為準。
-- 為了加快第一次出圖，應用程式裡附有幾個範本預先算好的行政區圖層與範本縮圖，都是由上列隨程式附上的圖資依上述方式做出來的衍生物。
-  需要地形或河川的範本，縮圖是在使用者加裝後才在使用者的電腦上畫出來的。
+- 為了加快第一次出圖，應用程式裡附有幾個範本預先算好的行政區圖層、河川圖層與範本縮圖，都是由上列隨程式附上的圖資依上述方式做出來的衍生物。
+  需要地形的範本，縮圖是在使用者加裝後才在使用者的電腦上畫出來的。
 
 ## 聲明
 
@@ -208,16 +215,32 @@ def add_fonts(resources: Path) -> None:
                 copy(file, resources / "licenses/fonts" / folder / file.name)
 
 
+def add_carried(resources: Path) -> None:
+    """Puts the rivers in, from the agency's own zips, as the program adds data: checked, with their manifests.
+    Stops the build unless both parts go in as editions the program knows."""
+    carried = resources / "data/packs"
+    outcome = packs.add(CARRIED_SOURCES, carried, lambda what: None, "build")
+    added = {entry["part"]: entry["verified"] for entry in outcome.added}
+    wanted = {part for pack in packs.CARRIED_PACKS for part in packs.PACKS[pack].parts}
+    if outcome.problems or outcome.unverified or set(added) != wanted or not all(added.values()):
+        sys.exit(f"the rivers did not go in as known editions: {outcome.as_json()}")
+    (carried / packs.LOCK).unlink(missing_ok=True)       # nothing is added inside the application: no lock to keep
+    # Adding keeps a teacher's own folders to the teacher; the application's are read by every account on the Mac.
+    for path in [carried, *carried.rglob("*")]:
+        path.chmod(0o755 if path.is_dir() else 0o644)
+
+
 def add_drawn(resources: Path, version: str) -> None:
     """Draws each template once with the bundle's own data, and keeps what that leaves behind.
 
     The small pictures go to data/thumbnails, so the first screen of a new installation shows them at once.
     The layers cut for the templates go to data/prepared, so a template opens at once the first time too.
-    Templates that draw the elevation model or the rivers are passed over (see DRAW_TEMPLATES). Both are named as the
+    Templates that draw the elevation model are passed over (see DRAW_TEMPLATES). Both are named as the
     installed program will name them (geomaps.templates, geomaps.prepare): it runs here as if installed.
     """
     with tempfile.TemporaryDirectory(prefix="geomaps-build-") as cache:
         # A packs folder of its own, empty: the builder's own added data must not end up in the application.
+        # The rivers are read from the application's carried folder, put in before (add_carried).
         subprocess.run([sys.executable, "-c", DRAW_TEMPLATES, str(REPO), str(resources / "data/thumbnails"), version], check=True,
                        env={**os.environ, "GEOMAPS_RESOURCES": str(resources), "GEOMAPS_CACHE": cache,
                             "GEOMAPS_PACKS": str(Path(cache) / "no-packs")})
@@ -226,10 +249,11 @@ def add_drawn(resources: Path, version: str) -> None:
                 copy(file, resources / "data/prepared" / file.name)
 
 
-# Names of files made from the elevation model or the rivers, which must never be in the application.
-# Taken from geomaps.packs (the files) and geomaps.prepare (the layers cut from them), which say what they are.
-ADDED_DATA_NAMES = tuple(sorted({Path(name).stem for part in packs.PARTS.values() for name in part.files}
-                                | {f"{kind}_" for kinds in prepare.KINDS_OF_PART.values() for kind in kinds}))
+# Names of files made from the data sets a teacher adds (the elevation model), which must never be in the
+# application. Taken from geomaps.packs (the files) and geomaps.prepare (the layers cut from them), which say what they are.
+ADDED_PARTS = [part for part in packs.PARTS.values() if packs.PACK_OF_PART[part.id] not in packs.CARRIED_PACKS]
+ADDED_DATA_NAMES = tuple(sorted({Path(name).stem for part in ADDED_PARTS for name in part.files}
+                                | {f"{kind}_" for part in ADDED_PARTS for kind in prepare.KINDS_OF_PART[part.id]}))
 
 
 def notice(version: str, python_version: str) -> str:
@@ -323,6 +347,7 @@ def build(runtime: Path, out: Path) -> Path:
     add_fonts(resources)
     for source, folder in DATA.items():
         copy(WORK / source, resources / "data" / folder / Path(source).name)
+    add_carried(resources)
     add_drawn(resources, version)
     if shipped_added_data(resources):
         sys.exit(f"the application would carry data the teacher adds: {shipped_added_data(resources)}")

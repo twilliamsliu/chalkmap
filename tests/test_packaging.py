@@ -44,7 +44,7 @@ class InfoPlistTest(unittest.TestCase):
 
 
 class AddedDataTest(unittest.TestCase):
-    """The elevation model and the rivers are the teacher's own downloads: nothing of them goes into the application."""
+    """The elevation model is the teacher's own download: nothing of it goes into the application. The rivers do."""
 
     def test_the_data_copied_in_is_the_programs_own(self):
         self.assertEqual(sorted(build_mac.DATA.values()), ["territory", "world"])
@@ -56,10 +56,14 @@ class AddedDataTest(unittest.TestCase):
     def test_every_file_and_prepared_layer_of_added_data_is_named(self):
         from geomaps import packs, prepare
         for part in packs.PARTS.values():
+            carried = packs.PACK_OF_PART[part.id] in packs.CARRIED_PACKS
             for name in part.files:
-                self.assertTrue(name.startswith(build_mac.ADDED_DATA_NAMES), name)
+                self.assertEqual(name.startswith(build_mac.ADDED_DATA_NAMES), not carried, name)
             for kind in prepare.KINDS_OF_PART[part.id]:
-                self.assertTrue(f"{kind}_1.geojson".startswith(build_mac.ADDED_DATA_NAMES), kind)
+                self.assertEqual(f"{kind}_1.geojson".startswith(build_mac.ADDED_DATA_NAMES), not carried, kind)
+
+    def test_the_rivers_cut_for_the_templates_are_kept(self):
+        self.assertTrue({"channels_", "tributaries_"} <= set(build_mac.PREPARED_KINDS))
 
     def test_the_notice_and_the_instructions_name_the_data_sets_the_program_knows(self):
         from geomaps import packs
@@ -82,8 +86,26 @@ class AddedDataTest(unittest.TestCase):
             (resources / "data/prepared").mkdir(parents=True)
             (resources / "data/prepared/area_1.geojson").write_text("{}")
             self.assertEqual(build_mac.shipped_added_data(resources), [])
-            (resources / "data/prepared/channels_1.geojson").write_text("{}")
-            self.assertEqual(build_mac.shipped_added_data(resources), ["data/prepared/channels_1.geojson"])
+            (resources / "data/prepared/channels_1.geojson").write_text("{}")         # the rivers, carried
+            self.assertEqual(build_mac.shipped_added_data(resources), [])
+            (resources / "data/prepared/contours_1.geojson").write_text("{}")
+            self.assertEqual(build_mac.shipped_added_data(resources), ["data/prepared/contours_1.geojson"])
+
+    @unittest.skipUnless(all(source.exists() for source in build_mac.CARRIED_SOURCES), "needs the agencies' river zips in data/raw")
+    def test_the_rivers_go_in_as_the_agency_serves_them_and_as_a_known_edition(self):
+        import tempfile
+        from geomaps import packs
+        with tempfile.TemporaryDirectory() as folder:
+            resources = Path(folder)
+            build_mac.add_carried(resources)
+            carried = resources / "data/packs"
+            status = packs.pack_status(resources / "no-packs", "rivers", carried)
+            self.assertTrue(status["available"] and status["carried"])
+            self.assertTrue(all(part["verified"] for part in status["parts"]))
+            self.assertEqual(sorted(p.name for p in carried.iterdir()), ["river-channels", "river-tributaries"])
+            # The application may be put where every account on the Mac runs it: each of them reads the rivers.
+            for path in [carried, *carried.rglob("*")]:
+                self.assertEqual(path.stat().st_mode & 0o755, 0o755 if path.is_dir() else 0o644, path)
 
     def test_takes_data_dropped_on_its_icon_without_claiming_it(self):
         data = build_mac.info_plist("1.0")["CFBundleDocumentTypes"][1]

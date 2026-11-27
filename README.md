@@ -15,9 +15,9 @@ python3 editor/server.py          # then open http://127.0.0.1:8765/
 
 Standard library only, Python 3.9 or later; nothing to install. The server listens on 127.0.0.1 only.
 
-The elevation model and the rivers are not part of the program: a teacher downloads them from the
-agencies and adds them (圖資管理, `geomaps/packs.py`). For a development workspace, add the
-downloads kept in `data/raw/` once:
+The elevation model is not part of the program: a teacher downloads it from the agency and adds it
+(圖資管理, `geomaps/packs.py`). The rivers come with the application, but in development they are
+added the same way. For a development workspace, add the downloads kept in `data/raw/` once:
 
 ```sh
 python3 prep/packs.py add ../data/raw/dem/taiwan_20m_2026.zip ../data/raw/rivers/riverpoly.zip ../data/raw/rivers/rivertrib.zip
@@ -25,7 +25,8 @@ python3 prep/packs.py status
 ```
 
 They go to the workspace's `data/packs/` (`GEOMAPS_PACKS` puts them elsewhere). Without them the
-editor works, and the contours and rivers say what to add.
+editor works, and the contours and rivers say what to add. `GEOMAPS_CARRIED` names a folder laid out
+the same way whose rivers are read as the application's own, never added to or removed.
 
 ## Run it as a Mac application
 
@@ -47,8 +48,8 @@ python3 packaging/build_mac.py --python PATH/TO/unpacked-python-build-standalone
 ```
 
 It compiles the shell, puts Python, the engine, the fonts and the program's own data inside (the
-counties, population and countries; never the elevation model or the rivers, which the build checks),
-draws each template that needs only those once (for its small picture, and to carry the layers that
+counties, population and countries, and the rivers from the agency's zips in `data/raw/rivers/`, which must
+be editions the program knows; never the elevation model, which the build checks), draws each template that needs only those once (for its small picture, and to carry the layers that
 drawing prepares), declares `.geomap` files as the application's own, takes zips, .tifs and folders
 dropped on its icon as data to add, and seals the result with an ad hoc signature (no developer
 identity). Add `--check OUT.png` when starting the built program from a terminal
@@ -72,7 +73,8 @@ looking at the output.
 `tests/page/` holds the page's flows (starting a map, templates, undo, waiting and calling off, files,
 focus mode, preferences, adding data). A file whose text has `// page-test: no data packs` starts with
 no data sets added and a cache of its own; `packs.test.js` then adds the river zips from `data/raw/` as
-the shell would hand them over. Each file is run by the Mac shell (`--page-test`) in the editor page itself,
+the shell would hand them over. With `// page-test: rivers carried` as well, the workspace's rivers are
+read as the application's own (`carried.test.js`). Each file is run by the Mac shell (`--page-test`) in the editor page itself,
 against this checkout's server; the shell stands aside and the test plays its part. A window comes up
 for each file. `helpers.js` is put in front of every test file.
 With `--check FILE.png` beside `--page-test`, the shell saves a picture of the page as the script left it:
@@ -108,7 +110,7 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `geomaps/contours.py` | Contour lines traced from the 20 m elevation GeoTIFF (marching squares) |
 | `geomaps/tm.py` | TWD97 TM2 to and from longitude and latitude |
 | `geomaps/catalog.py` | Data files, fonts, palettes, counties and regions |
-| `geomaps/packs.py`, `intake.py` | The data sets a teacher adds (elevation model, rivers): reading a zip, .tif or folder, checking, converting, keeping them with a manifest, all or nothing |
+| `geomaps/packs.py`, `intake.py` | The data sets beyond the core: the elevation model a teacher adds, and the rivers the application carries. Reading a zip, .tif or folder, checking, converting, keeping them with a manifest, all or nothing |
 | `geomaps/elevation.py` | The ministry's 20 m elevation model rewritten as whole metres in 16-bit integers, as the contour tracer reads it |
 | `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing or an adding under way, `/api/outlines`, `/api/packs` (and `/add`, `/remove`) |
 | `editor/jobs.py`, `editor/host.py` | The drawings under way and the one engine they take turns with; being run by the shell (`--hosted`): the port, the ready line, ending with the shell |
