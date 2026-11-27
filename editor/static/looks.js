@@ -5,8 +5,7 @@ import { withPref, shownTheme } from "./prefs.js";
 import { $, dom, storage, s } from "./state.js";
 import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
-import { placePage } from "./page.js";
-import { showLook, syncOutlines } from "./focus.js";
+import { tell } from "./store.js";
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -23,8 +22,7 @@ export function prefer(key, value) {
   // Putting the panel away takes the control in use with it: the focus goes to the button that brings it back.
   const leaving = key === "panelOpen" && !value && dom.form.contains(document.activeElement);
   s.prefs = withPref(storage, s.prefs, key, value);
-  applyPrefs();
-  if (key === "pointer") syncOutlines();
+  applyPrefs(key);
   if (leaving) dom.togglePanel.focus();
 }
 
@@ -36,14 +34,14 @@ export function markRail() {
 }
 
 // Makes the page look and lie as the preferences say, and tells a shell the theme so its window matches.
-export function applyPrefs() {
+// `changed` is the preference just changed, if one was: what follows the preferences is told which.
+export function applyPrefs(changed = null) {
   const root = document.documentElement;
   root.dataset.theme = shownTheme(s.prefs.theme, systemDark.matches);
   root.dataset.text = s.prefs.textSize;
   segments(dom.prefText, TEXT_SIZES, s.prefs.textSize, (value) => prefer("textSize", value));
   segments(dom.prefPointer, POINTERS, s.prefs.pointer, (value) => prefer("pointer", value));
   segments(dom.focusPointer, POINTERS, s.prefs.pointer, (value) => prefer("pointer", value));
-  showLook();
   dom.work.dataset.side = s.prefs.panelSide;
   dom.work.dataset.panel = s.prefs.panelOpen ? "open" : "closed";
   dom.togglePanelLabel.textContent = s.prefs.panelOpen ? "收起" : "展開";
@@ -52,7 +50,7 @@ export function applyPrefs() {
   segments(dom.prefSide, SIDES, s.prefs.panelSide, (value) => prefer("panelSide", value));
   markRail();
   if (!s.visiting) tellHost("theme", { theme: s.prefs.theme });      // a shell keeps it for its next launch: not a look tried for one visit
-  placePage();           // the desk is wider or narrower than it was
+  tell("prefs", changed);       // the desk may be wider or narrower than it was, and the pointer look otherwise
 }
 
 // A press on the rail: the tab comes forward; pressed again while showing, the panel is put away.
@@ -82,5 +80,5 @@ export function bindLooks() {
   });
   for (const type of ["close", "cancel"]) dom.settings.addEventListener(type, () => setTimeout(syncActions));
   dom.settings.addEventListener("toggle", syncActions);
-  systemDark.addEventListener("change", applyPrefs);
+  systemDark.addEventListener("change", () => applyPrefs());
 }

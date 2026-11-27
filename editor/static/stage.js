@@ -12,7 +12,7 @@ import { syncActions } from "./actions.js";
 import { set, on, tell } from "./store.js";
 import { placePage } from "./page.js";
 import { clearGesture } from "./view.js";
-import { pointer } from "./focus.js";
+import { pointer } from "./ring.js";
 import { lockedOf, missingOf, namesOf, openPacks } from "./packs.js";
 
 const START_WORDS = "開始";

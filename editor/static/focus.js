@@ -1,13 +1,12 @@
 // Focus mode: only the sheet shows, a ring follows the pointer and the county under it lights up.
 import { postJson } from "./api.js";
 import { withLook, LOOK_DEFAULTS, LOOK_RANGES } from "./prefs.js";
-import { createPointer } from "./pointer.js";
 import { dom, storage, s, settled } from "./state.js";
+import { on } from "./store.js";
+import { pointer, dropOutlines } from "./ring.js";
 import { allowed } from "./actions.js";
 import { showStage } from "./stage.js";
 import { placePage } from "./page.js";
-
-export const pointer = createPointer({ page: dom.page, desk: dom.desk, ring: dom.pointer });
 
 const OUTLINES_PATIENCE_MS = 15000;
 
@@ -42,12 +41,6 @@ const lightsCounties = () => s.focused && ["both", "county"].includes(s.prefs.po
 const OVER_THE_MAP = ["legend", "northArrow", "scaleBar", "insets"];
 
 const onTheMap = () => (s.meta.elements || []).filter((element) => OVER_THE_MAP.includes(element.key));
-
-// Takes the county outlines away, and drops any answer still on its way: the picture is changing.
-export function dropOutlines() {
-  s.outlinesAsked += 1;
-  pointer.clear();
-}
 
 // Fetches where the counties of the drawing on screen lie, when they are to be lit; else takes them away.
 // Failing only means no county lights up: the ring still follows the pointer.
@@ -97,3 +90,9 @@ export function bindFocus() {
   dom.focusMode.addEventListener("click", () => focus(true));
   dom.leaveFocus.addEventListener("click", () => focus(false));
 }
+
+// The preferences were applied: the pointer looks as they say, and a change to what it lights is taken up at once.
+on("prefs", (changed) => {
+  showLook();
+  if (changed === "pointer") syncOutlines();
+});

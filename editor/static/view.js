@@ -5,7 +5,7 @@ import { showScale } from "./status.js";
 import { syncActions, allowed } from "./actions.js";
 import { set, tell } from "./store.js";
 import { placePage } from "./page.js";
-import { dropOutlines } from "./focus.js";
+import { dropOutlines } from "./ring.js";
 
 const VIEW_SETTLE_MS = 450;
 

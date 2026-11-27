@@ -5,7 +5,7 @@ import { editInPlace, placeInPlace } from "./inline.js";
 import { placeNotes } from "./annotate.js";
 import { dom, s, typing } from "./state.js";
 import { showStatus } from "./status.js";
-import { set, tell } from "./store.js";
+import { set, on, tell } from "./store.js";
 import { prefer, markRail } from "./looks.js";
 
 // The things on the sheet that can be clicked in the preview, by the server's names for them.
@@ -88,3 +88,6 @@ function mark(control, key) {
   setTimeout(() => control.classList.remove("flash"), FLASH_MS);
   showStatus(`已經打開「${SPOT_NAMES[key]}」的設定`);
 }
+
+// The preferences were applied: the desk may be wider or narrower than it was.
+on("prefs", placePage);

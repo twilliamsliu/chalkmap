@@ -52,8 +52,7 @@ test("cycles are found, and only cycles", () => {
   assert.deepEqual(cycles(imports), [["a", "b", "c"], ["e"]]);
 });
 
-// Marked todo until the page is taken apart into layers (store.js): it then has to pass.
-test("no module of the editor imports, through any others, one that imports it", { todo: "the page is being taken apart into layers" }, () => {
+test("no module of the editor imports, through any others, one that imports it", () => {
   const found = cycles(graph());
   assert.deepEqual(found, [], `modules that import each other: ${found.map((group) => group.join(", ")).join(" | ")}`);
 });

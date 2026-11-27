@@ -114,6 +114,8 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `editor/jobs.py`, `editor/host.py` | The drawings under way and the one engine they take turns with; being run by the shell (`--hosted`): the port, the ready line, ending with the shell |
 | `editor/static/` | The page, as ES modules. `app.js` starts it and ties the controls and a shell's commands to the rest; `controls.js` builds the tabbed inspector |
 | `editor/static/state.js` | The page's elements and everything that changes while it is up, in one object every other module works on |
+| `editor/static/store.js`, `events.js` | Changing the recipe (`set`), and the fixed list of topics a module tells of when something changed, for the modules above it to follow (see *The page's layers*) |
+| `editor/static/ring.js` | The one pointer of focus mode, and taking its county outlines away: under everything that moves the map or changes the screen |
 | `editor/static/draw.js`, `stage.js` | A recipe changing and being drawn, with Undo and Redo; the first screen and the workbench, starting and replacing a map |
 | `editor/static/page.js`, `view.js` | The sheet on the desk and its clickable parts; dragging and zooming into a new view |
 | `editor/static/files.js`, `shell.js` | Saving, exporting, printing, opening; talking to an application shell |
@@ -143,6 +145,22 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `LICENSE`, `NOTICE` | Apache-2.0, and the copyright and palette credits |
 | `DATA-SOURCES.md` | Every data set, bundled or added by the teacher: agency, edition, licence, checksum, what was done to it |
 | `packaging/licenses/python/` | Licence texts of the libraries compiled into the bundled Python |
+
+### The page's layers
+
+The page's modules call downwards only: none imports, directly or through others, a module that imports it.
+`tests/js/layers.test.mjs` fails when one does, and names the modules that reach each other. From the top:
+
+1. `app.js`, `tour.js`, `welcome.js`: starting the page, and what goes across all of it.
+2. `draw.js`: the recipe being drawn, Undo and Redo. It listens to the topics of `store.js` and does what they call for.
+3. The parts of the page: `stage.js`, `files.js`, `focus.js`, `view.js`, `page.js`, `annotate.js`, `looks.js`,
+   `packs.js`, `import.js`. A part may import a part under it (`files.js` imports `stage.js`), never one above.
+4. `store.js` (with `events.js`): `set()` for changing the recipe, and `tell()` for word of what changed.
+   When a part needs something done above it (show the settings again, draw), it tells, and the part above listens.
+5. The rest: state, controls, history, waiting, the status line. None of them imports anything above.
+
+A new theme's settings belong in a module of their own that imports `store.js` and the controls, and changes the
+recipe with `set()`. It does not import `draw.js`. A topic is added to the list in `store.js`, with what it means.
 
 ## The recipe
 
