@@ -1,5 +1,4 @@
 // Map files and pictures going out and coming in: saving, exporting, printing, opening.
-import { emptyHistory } from "./history.js";
 import { keepPicture } from "./thumbs.js";
 import { dom, storage, s, edited } from "./state.js";
 import { tellHost } from "./shell.js";
@@ -7,9 +6,8 @@ import { showStatus, showMessage, showScale } from "./status.js";
 import { exportBlocked, syncActions, allowed } from "./actions.js";
 import { RENDER_PATIENCE_MS, showSettings, draw } from "./draw.js";
 import { post } from "./wait.js";
-import { showStage, showStart } from "./stage.js";
+import { resetMap, showStage, showStart } from "./stage.js";
 import { placePage } from "./page.js";
-import { clearGesture } from "./view.js";
 
 const RECIPE_EXTENSION = "geomap";   // a recipe file: JSON inside, under an extension of its own rather than .json
 
@@ -120,22 +118,13 @@ export async function openRecipe(name, text, offer = null) {
     if (typeof loaded !== "object" || loaded === null || Array.isArray(loaded)) throw new Error("不是「地理出圖」的地圖檔");
     // The server completes and checks the file; the page only ever holds a recipe it has returned.
     const result = await (await post("/api/render", { recipe: loaded, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS, `打開 ${name} 中`, true)).json();
-    s.mapNumber += 1;
-    clearTimeout(s.timer);
-    s.timer = null;
-    s.queued = false;            // a drawing waiting for the map this one replaces
-    s.gesture = null;
-    clearGesture();
+    resetMap();                  // as for any map that replaces the one held: then the file's own
     s.recipe = result.recipe;
     s.meta = result.meta;
     s.lastGood = result.recipe;
     s.shownView = result.meta.view;
-    s.stale = false;
-    s.failed = false;
     s.baseline = JSON.stringify(s.recipe);
     s.documentName = name;
-    s.pendingSave = null;
-    s.history = emptyHistory();
     dom.preview.src = result.image;
     await dom.preview.decode().catch(() => {});
     s.started = true;
