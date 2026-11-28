@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 from functools import cached_property, lru_cache
 from pathlib import Path
 
@@ -21,6 +22,7 @@ RIVER_CHANNELS_FILE = PATHS.river_channels
 RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
 PACKS_FOLDER = PATHS.packs                    # the data sets the teacher has added (geomaps.packs)
 CARRIED_FOLDER = PATHS.carried               # the data sets the application comes with, laid out the same way
+OVERLAYS_FOLDER = PATHS.overlays
 
 # The engine's family name, and what the editor calls it.
 FONTS = {"Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "LXGW WenKai TC": "霞鶩文楷",
@@ -80,6 +82,38 @@ def source_rivers() -> str:
     is that of the files it serves."""
     return packs.source_line(PACKS_FOLDER, "rivers", CARRIED_FOLDER)
 
+
+# Layers drawn over a map of Taiwan, each from a file in the overlays folder that the program carries
+# (prep/transport.py and the like make them), picked from it by its KIND. `look` is how it is drawn in colour
+# and in grey: a line's (colour, width in points, dash), an area's (fill, outline), a point's (fill, outline).
+@dataclass(frozen=True)
+class Overlay:
+    key: str
+    group: str                                # the editor's heading it is listed under
+    label: str                                # in the editor and the legend
+    file: str                                 # in the overlays folder
+    shape: str                                # "line", "area" or "point"
+    look: dict                                # {"colour": ..., "grey": ...}
+    source: str                               # the line of sources it adds
+    names: str = ""                           # the property it is labelled with, if any
+
+
+SOURCE_TRANSPORT = "道路、軌道：內政部國土測繪中心（2024–2026 年版）"
+TRANSPORT_LINES, TRANSPORT_STATIONS = "transport_lines.geojson", "transport_stations.geojson"
+# In the order they are drawn, the last on top: the railway's dashes over the high-speed line it shares a tunnel with.
+OVERLAYS = [
+    Overlay("highway", "交通", "國道", TRANSPORT_LINES, "line", {"colour": ("#2b8a3e", 1.8, None), "grey": ("#222222", 1.8, None)}, SOURCE_TRANSPORT),
+    Overlay("expressway", "交通", "快速公路", TRANSPORT_LINES, "line", {"colour": ("#74b816", 1.3, None), "grey": ("#555555", 1.3, None)}, SOURCE_TRANSPORT),
+    Overlay("provincial", "交通", "省道", TRANSPORT_LINES, "line", {"colour": ("#e8590c", 0.8, None), "grey": ("#888888", 0.8, None)}, SOURCE_TRANSPORT),
+    Overlay("hsr", "交通", "高鐵", TRANSPORT_LINES, "line", {"colour": ("#c2255c", 1.7, None), "grey": ("#333333", 1.7, [8, 2])}, SOURCE_TRANSPORT),
+    Overlay("railway", "交通", "鐵路（臺鐵、林鐵）", TRANSPORT_LINES, "line", {"colour": ("#222222", 1.5, [4, 3]), "grey": ("#111111", 1.5, [4, 3])}, SOURCE_TRANSPORT),
+    Overlay("metro", "交通", "捷運、輕軌", TRANSPORT_LINES, "line", {"colour": ("#5f3dc4", 1.3, None), "grey": ("#444444", 1.3, [2, 2])}, SOURCE_TRANSPORT),
+    Overlay("stations", "交通", "車站（畫出的鐵路、高鐵、捷運的）", TRANSPORT_STATIONS, "point", {"colour": ("#ffffff", "#222222"), "grey": ("#ffffff", "#111111")},
+            SOURCE_TRANSPORT, names="NAME"),
+]
+OVERLAY_KEYS = [overlay.key for overlay in OVERLAYS]
+OVERLAY_OF = {overlay.key: overlay for overlay in OVERLAYS}
+STATION_KINDS = ("railway", "hsr", "metro")     # the lines whose stations are drawn with them
 
 SOURCE_WORLD_BORDERS = "國界：Natural Earth 5.1.2 版（公有領域）"
 SOURCE_WORLD_NAMES = "國名：外交部（2026 年）"

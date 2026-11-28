@@ -38,6 +38,7 @@ class Paths:
     counties: Path
     towns: Path                               # the townships, split by region like the counties
     world: Path
+    overlays: Path                            # the layers drawn over the map (roads, railways, ...), one GeoJSON file each
     elevation: Path
     river_channels: Path
     river_tributaries: Path
@@ -71,7 +72,7 @@ def resolve(env: dict, home: Path, workspace: Path, platform: str = sys.platform
         engine = root / "engine" / ("rustgis-cli.exe" if platform.startswith("win") else "rustgis-cli")
         carried = data / "packs"
         return Paths(engine, root / "fonts", cache, data / "territory" / "county_regions.geojson",
-                     data / "territory" / "town_regions.geojson", data / "world" / "countries.geojson", packs.joinpath(*ELEVATION_AT),
+                     data / "territory" / "town_regions.geojson", data / "world" / "countries.geojson", data / "overlays", packs.joinpath(*ELEVATION_AT),
                      carried.joinpath(*CHANNELS_AT), carried.joinpath(*TRIBUTARIES_AT), True, data / "thumbnails",
                      data / "prepared", state, packs, carried)
     work = workspace / "data" / "work"
@@ -81,6 +82,6 @@ def resolve(env: dict, home: Path, workspace: Path, platform: str = sys.platform
     return Paths(workspace / DEVELOPMENT_ENGINE, workspace / "fonts" / "home",
                  Path(env.get(CACHE_VARIABLE) or workspace / "data" / "cache"),
                  work / "territory" / "county_regions.geojson", work / "territory" / "town_regions.geojson",
-                 work / "world" / "countries.geojson",
+                 work / "world" / "countries.geojson", work / "overlays",
                  packs.joinpath(*ELEVATION_AT), rivers.joinpath(*CHANNELS_AT), rivers.joinpath(*TRIBUTARIES_AT), False,
                  state=Path(env.get(STATE_VARIABLE) or workspace / "data" / "state"), packs=packs, carried=carried)

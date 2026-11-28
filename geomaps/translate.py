@@ -212,6 +212,53 @@ def river_commands(recipe: dict, channels: str, tributaries: str, colours: dict)
     return out, rows, layers
 
 
+def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
+    """The overlays the recipe asks for, from their files cut to the area (`lines`: file name to its stem).
+    Gives (commands, legend rows, layers, lowest first)."""
+    mode = "grey" if recipe["colour"] == "grey" else "colour"
+    shown = [catalog.OVERLAY_OF[key] for key in recipe["overlays"]]
+    out, rows, layers = [], [], []
+    for overlay in shown:
+        source = lines[overlay.file]
+        if overlay.key == "stations":
+            kinds = [key for key in catalog.STATION_KINDS if key in recipe["overlays"]]
+            if not kinds:
+                continue
+            where = f"KIND IN ({sql_list(kinds)})"
+        else:
+            where = f"KIND = '{overlay.key}'"
+        out += gp("exportFeatures", input=source, where=where, output=overlay.key)
+        look = overlay.look[mode]
+        if overlay.shape == "line":
+            colour, width, dash = look
+            out += cmd("layer.lineStrokes", {"layer": overlay.key, "strokes": [{"color": colour, "width": width, "cap": "round", "join": "round",
+                                                                               **({"dash": dash} if dash else {})}]})
+            rows.append(("line", colour, width, overlay.label))
+        elif overlay.shape == "area":
+            fill, edge = look
+            out += cmd("layer.color", {"layer": overlay.key, "color": fill}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 0.8})
+            rows.append(("swatch", fill[:7], overlay.label))
+        else:
+            fill, edge = look
+            out += cmd("layer.marker", {"layer": overlay.key, "shape": "circle", "size": 5})
+            out += cmd("layer.color", {"layer": overlay.key, "color": fill + "ff"}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 1})
+        if overlay.names:
+            out += label_commands(overlay.key, overlay.names, recipe["font"], colours["text"], 7, haloWidth=1.5, placement={"position": "auto"})
+        layers.append(overlay.key)
+    used = dict.fromkeys(lines.values())
+    return out + [c for stem in used for c in cmd("layer.remove", {"layer": stem})], rows, layers
+
+
+def add_overlays(job: Job, recipe: dict, area_file: Path, colours: dict) -> tuple:
+    """The overlays of the area, cut and added to the job. Gives (their legend rows, their layers)."""
+    files = dict.fromkeys(catalog.OVERLAY_OF[key].file for key in recipe["overlays"])
+    cut = {name: prepare.clipped_overlay(name, area_file) for name in files}
+    commands, rows, layers = overlay_commands(recipe, {name: path.stem for name, path in cut.items()}, colours)
+    job.data += list(cut.values())
+    job.commands += commands
+    return rows, layers
+
+
 def build(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
     """Everything needed to draw `recipe` (already normalized) to `out` (.png or .pdf)."""
     if recipe["base"] == "world":
@@ -296,10 +343,15 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     if recipe["rivers"]["show"]:
         channels, river_rows, layers = add_rivers(job, recipe, area_file, colours)
         rows, order = [*rows, *river_rows], [*order, *layers]
+    overlays = []
+    if recipe["overlays"]:
+        overlay_rows, overlays = add_overlays(job, recipe, area_file, colours)
+        rows = [*rows, *overlay_rows]
     # County borders and names go over the lines unless the counties are filled; a higher priority draws on top.
     borders = [*([TOWNS] if towns else []), COUNTIES]
     lines = [name for name in order if name not in (LAND, *borders)]
     stack = [LAND, *lines, *borders] if recipe["counties"]["fill"] != "density" else [LAND, *fills, *borders, *lines]
+    stack += overlays                          # roads and railways over everything else
     for priority, name in enumerate(stack):
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": PROJECTION})

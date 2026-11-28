@@ -49,6 +49,7 @@ DEFAULT = {
     "notes": [],                              # words and shapes put on the map: see `notes`
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
+    "overlays": [],                           # the layers drawn over a map of Taiwan: keys of catalog.OVERLAYS
     # Used when base is "world". No continents means all of them.
     "world": {"continents": [], "centre": "pacific", "projection": "robinson", "fill": "continent",
               "labels": "zh", "borders": True, "highlight": [], "borderWidth": 0.4},
@@ -312,4 +313,5 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
             "labels": bool(r["contours"]["labels"]),
         },
         "rivers": rivers,
+        "overlays": _names(r["overlays"], catalog.OVERLAY_KEYS, "疊加圖層"),
     }

@@ -431,3 +431,39 @@ class TownClassesTest(unittest.TestCase):
         found = translate.classes_of(self.recipe(source="custom", values={"臺北市中正區": 5, "臺北市": 99}, breaks=[10]), None, drawn)
         self.assertEqual(found.members, (("臺北市中正區",), ()))
         self.assertEqual(found.missing, ("基隆市中正區",))
+
+
+class OverlayTest(unittest.TestCase):
+    """Roads and railways over the map: each picked from its file by its kind, in its look, with a legend row."""
+
+    FILES = {catalog.TRANSPORT_LINES: "lines_x", catalog.TRANSPORT_STATIONS: "stations_x"}
+
+    def commands(self, overlays, colour="colour"):
+        recipe = {"colour": colour, "font": "Noto Sans TC", "overlays": overlays}
+        out, rows, layers = translate.overlay_commands(recipe, self.FILES, layout.COLOURS[colour])
+        return " ".join(c for c in out if c != "--cmd"), rows, layers
+
+    def test_each_line_is_picked_by_its_kind_and_listed_in_the_legend(self):
+        out, rows, layers = self.commands(["highway", "railway"])
+        self.assertIn("KIND = 'highway'", out)
+        self.assertIn('"dash": [4, 3]', out)
+        self.assertEqual(layers, ["highway", "railway"])
+        self.assertEqual([row[-1] for row in rows], ["國道", "鐵路（臺鐵、林鐵）"])
+        self.assertIn('layer.remove={"layer": "lines_x"}', out)              # the cut file itself is not drawn
+
+    def test_stations_are_those_of_the_lines_shown_and_none_without_them(self):
+        out, rows, layers = self.commands(["hsr", "metro", "stations"])
+        self.assertIn("KIND IN ('hsr', 'metro')", out)
+        self.assertIn("stations", layers)
+        self.assertEqual(len(rows), 2)                                     # a station is no row of the legend
+        _, _, layers = self.commands(["highway", "stations"])
+        self.assertNotIn("stations", layers)
+
+    def test_a_black_and_white_map_draws_them_in_greys(self):
+        out, _, _ = self.commands(["hsr"], colour="grey")
+        self.assertIn('"color": "#333333"', out)
+
+    def test_the_overlays_are_credited_once(self):
+        recipe = {"base": "taiwan", "counties": {"fill": "plain", "level": "county"}, "contours": {"show": False},
+                  "rivers": {"show": False}, "data": {"source": "density"}, "overlays": ["highway", "metro"]}
+        self.assertEqual(layout.sources_of(recipe).count(catalog.SOURCE_TRANSPORT), 1)

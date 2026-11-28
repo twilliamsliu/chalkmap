@@ -75,6 +75,7 @@ def sources_of(recipe: dict) -> list:
             *([population_source(recipe)] if own else []),
             *([catalog.source_elevation()] if recipe["contours"]["show"] else []),
             *([catalog.source_rivers()] if recipe["rivers"]["show"] else []),
+            *dict.fromkeys(catalog.OVERLAY_OF[key].source for key in recipe.get("overlays", [])),
             catalog.SOURCE_OPEN_LICENCE,
             *([] if own else data_sources(recipe))]
 

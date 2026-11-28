@@ -21,6 +21,8 @@ not legal advice.
 | `territory/town_regions.geojson` | 內政部國土測繪中心 | 鄉鎮市區界線(TWD97經緯度) (7441) | 1140318 (18 March 2025) | OGDL 1.0 |
 | the same file, population, aging index, dependency ratio | 內政部戶政司 | 村里戶數、單一年齡人口（新增區域代碼） (77132) | December 2024 (113 年 12 月) | OGDL 1.0 |
 | the same file, land area and density | 內政部戶政司 | 各鄉鎮市區人口密度 (8410) | 2024 (113 年) | OGDL 1.0 |
+| `overlays/transport_lines.geojson` | 內政部國土測繪中心 | 國道及省道(含快速公路以上等級)道路中線 (73232), 1151110; 臺灣鐵路 (73220), 1150409; 高速鐵路 (73221), 1130417; 捷運 (73222), 1151110; 輕軌捷運 (73229), 1150409 | as given | OGDL 1.0 |
+| `overlays/transport_stations.geojson` | 內政部國土測繪中心 | 臺鐵車站 (73226), 1151110; 高鐵車站 (73225), 1101208; 捷運車站 (73233), 1151110; 輕軌捷運車站 (73230) | as given | OGDL 1.0 |
 | `world/countries.geojson` | Natural Earth | 1:50m Admin 0 – Countries | 5.1.2 | public domain |
 | the same file, Chinese names | 外交部 | 外交部全球資訊網地區與國家中英文名稱對照表 (106680) | downloaded 14 November 2026 | OGDL 1.0 |
 | `packs/river-channels/riverpoly.*` | 經濟部水利署 | 河川河道 (25781) | files dated October 2020 | OGDL 1.0, see the note below |
@@ -74,6 +76,15 @@ corrected. The application carries them from version 0.13.0. The answer is kept 
 | `taiwan_20m_2026.zip` (不分幅_全台20MDEM(2026)) | data set 178729, served by tgos.tw | `16c2836f600eed2d017c39b75bd4a0e65635e753d821b179074d3c08ffb97935` |
 | `riverpoly.zip` | data set 25781, served by gic.wra.gov.tw | `ce5edd43f48e90fdab2f39abc5a192fb62bb19f242f6c4a541ac1b3c236e2aa2` |
 | `rivertrib.zip` | data set 25780, served by gic.wra.gov.tw | `473f7ec6414c9a7c856433b98b89f8a058daafe9926da195039b1315da650675` |
+| `roads_73232.zip` (ROAD_國省道(含快速公路)_1151110) | data set 73232, served by opdadm.moi.gov.tw | `3ef1ce96d3fe1bfa75d343c4b5bc0ae3a47ccc14b7a969f8555be192436f29b9` |
+| `rail_73220.zip` (RAIL_1150409) | NLSC open data page (whgis-nlsc.moi.gov.tw/Opendata/Files.aspx): data set 73220's own link serves the metro file | `924f0b41f28205f4d77d3f6e27e753ecc29060e131f000457ea030ef76bf653b` |
+| `rail_stations_73226.zip` | data set 73226 | `a41dc62827adea8275dd0ce3718de93a42678134a033784be9dddc5a71429ccf` |
+| `hsr_73221.zip` (HSRAIL_1130417) | data set 73221, served by tgos.tw | `2dc18b4abc90da3c3005705fc3844a7a50c6f18fb737c479c0c557d87becb5c4` |
+| `hsr_stations_73225.zip` | data set 73225, served by tgos.tw | `59ad37724722a9782dbda6b5e103644e0e0ef3e89bc1299efcd0316ce56c19c4` |
+| `mrt_73222.zip` (MRT_1151110) | data set 73222 | `d73849c259b6aa63edfba40ae92f935c26753497354934e707dbbf5796a3980c` |
+| `mrt_stations_73233.zip` | data set 73233 | `2c899d452fe145bbe5dc3578c7b497b815c74211b4af0669e1f865b2365b6e68` |
+| `lrt_73229.zip` (LRT_1150409) | data set 73229 | `e41b2075575ee1b55548297b254226b4db580e1ce7ad631d732e352b926ef049` |
+| `lrt_stations_73230.zip` | data set 73230, served by tgos.tw | `af8df31a529ddbbaf82da60fcf161ff46101331f5238226611e27b25b319377f` |
 | `ne_50m_admin_0_countries.geojson` | nvkelso/natural-earth-vector v5.1.2 | `3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb` |
 | `mofa_country_names.csv` | data set 106680, served by mofa.gov.tw | `d8f51cc0d718b6350eb937cc4c709b2d82aa8e30ea1f3c1fe439ed1c4795b8d5` |
 
@@ -83,6 +94,7 @@ corrected. The application carries them from version 0.13.0. The answer is kept 
 |---|---|---|---|
 | `county_regions.geojson` | `prep/territory.py` | Counties split by region (main island, Penghu, Kinmen, Matsu and the outlying islands); population, density, aging index (65 and over ÷ under 15 × 100) and dependency ratio joined on by county name | `d1a0779b5b18c820bac16d84673d86f08c9c86f3a345bef43f85f114bb16f1a0` |
 | `town_regions.geojson` | the engine (shapefile to GeoJSON), then `prep/townships.py` | The 368 townships of `TOWN_MOI_1140318.shp` split by region as the counties are; thinned to about 5 m with shared borders kept identical on both sides (`geomaps/topology.py`; 1.15 million points to 209 thousand); the villages' population by single year of age summed by the first eight digits of their area code (the TOWNCODE), giving the population, aging index and dependency ratio; land area and density from the density table, joined by name, after checking that both tables give the same population. The zip's second shapefile, `Town_Majia_Sanhe`, is 瑪家鄉 drawn otherwise; the main file's 瑪家鄉 is used. 東沙群島 and 南沙群島 carry 旗津區's figures, as on the county map they carry 高雄市's | `8b26b2e66e99d6aeb829c0cae9ea27a2d7e1544d5092cdb66ae4145ba45f0f1f` |
+| `transport_lines.geojson`, `transport_stations.geojson` | the engine (shapefiles in TM2 to GeoJSON in longitude and latitude), then `prep/transport.py` | Roads: the 國道's main lines (HW), the 快速公路 (1E) and the 省道 (1W, 1U); the 國道's ramps and service areas (HU) left out. Railways, metro and light rail in service only (STATUS 0): 阿里山 forest railway's 眠月線 and the old mountain line are closed, 桃園捷運綠線 not yet open, and the 貓空 gondola is no metro. High-speed rail without its depots. Pieces merged by kind and route, lines thinned to about 3 m. Stations without the metro's entrances, named without the operator (臺鐵新竹車站 → 新竹) | `8b2176e7ede05b0f02e03b249ee9420084cbbc24bf22eb2f54224c8b972f23a4`, `51258d8e9d3acb9a62036fb3a1d527ef24084f50c78b011ff471a0dc374c77d8` |
 | `dem_20m.tif` (made when added) | `geomaps/elevation.py` | Heights rounded to whole metres and stored as 16-bit integers; grid and extent unchanged | `3e15eda00d3fdf45b0604d39a261520754119bd5cedd1b57eca5387018948ae2` |
 | `riverpoly.shp`, `riverlin.shp` | unpacked only | None. Rivers are cut to the map's area, and channels of the same name merged, when a map is drawn | `15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d`, `67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743` |
 | `countries.geojson` | `prep/world.py` | Traditional Chinese names and a continent added. Names come from the ministry's table, from Natural Earth where the table has none, and a few are set by hand to what a Taiwan classroom uses | `231838a441d1b1e98fb77a3b9cd62e2351ddddfb7ad2283af9198fab84ddc819` |

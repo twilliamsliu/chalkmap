@@ -92,6 +92,18 @@ function contoursGroup(recipe, options, meta, set, actions) {
   const hint = !layer.show ? "關" : meta.contourInterval ? `每 ${meta.contourInterval} 公尺` : "開";
   return group("等高線", hint, body);
 }
+// The layers drawn over the map (roads, railways, ...), a group of switches for each heading they are listed under.
+function overlayGroups(recipe, options, set) {
+  const headings = [...new Set(options.overlays.map((overlay) => overlay.group))];
+  return headings.map((heading) => {
+    const mine = options.overlays.filter((overlay) => overlay.group === heading);
+    const shown = mine.filter((overlay) => recipe.overlays.includes(overlay.key));
+    const toggle = (key, on) => set({ overlays: options.overlays.map((o) => o.key).filter((k) => (k === key ? on : recipe.overlays.includes(k))) });
+    const body = mine.map((overlay) => check(overlay.label, recipe.overlays.includes(overlay.key), (v) => toggle(overlay.key, v)));
+    return group(heading, shown.length ? `${shown.length} 項` : "不顯示", body);
+  });
+}
+
 function riversGroup(recipe, options, meta, set, actions) {
   const layer = recipe.rivers;
   if (!packAdded(options, "rivers")) return group("河川", "未加裝圖資", notAdded(layer, "河川", "河川", () => actions.openPacks?.(["rivers"]), () => set({ "rivers.show": false })));
@@ -236,7 +248,8 @@ export function buildControls(form, recipe, options, meta, set, actions) {
   const panels = {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
     layers: world ? [worldLayerGroup(recipe, options, set)]
-      : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set, actions), riversGroup(recipe, options, meta, set, actions)],
+      : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set, actions), riversGroup(recipe, options, meta, set, actions),
+        ...overlayGroups(recipe, options, set)],
     text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
     notes: notesPanel(recipe, meta, set, actions),
     page: [pageGroup(recipe, options, set)],

@@ -15,6 +15,7 @@ from . import catalog, contours, graticule, labels, outlines, paths
 from .engine import cmd, gp, run, stage
 
 CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
+STAGE_OVERLAYS = "準備交通與其他圖層（這個範圍第一次用，會久一點）"
 STAGE_CONTOURS, STAGE_RIVERS = "準備等高線資料（這個範圍第一次用，會久一點）", "準備河川資料（這個範圍第一次用，會久一點）"
 CONTOUR_MARGIN = 0.01                         # degrees read beyond the area, so lines reach its edge
 
@@ -190,6 +191,23 @@ def clipped_rivers(area_file: Path) -> tuple:
         draft_c.unlink(missing_ok=True)
         draft_t.unlink(missing_ok=True)
     return channels, tributaries
+
+
+def clipped_overlay(name: str, area_file: Path) -> Path:
+    """One of the overlays' files (catalog.OVERLAYS) cut to the area."""
+    source = catalog.OVERLAYS_FOLDER / name
+    path = _path(f"overlay_{source.stem}", [source], area_file.name)
+    if path.exists():
+        return path
+    stage(STAGE_OVERLAYS)
+    draft = _draft(path)
+    try:
+        run([area_file, source], [*gp("clip", input=source.stem, clip=area_file.stem, output="cut"),
+                                  *cmd("share.exportLayer", {"layer": "cut", "path": str(draft)})])
+        os.replace(draft, path)
+    finally:
+        draft.unlink(missing_ok=True)
+    return path
 
 
 def river_names(channels: Path) -> list:

@@ -266,3 +266,12 @@ class LevelTest(unittest.TestCase):
         values = {"臺北市": 1, "臺北市中正區": 2, "東京都": 3}
         r = recipe.normalize({"counties": {"level": "town"}, "data": {"source": "custom", "values": values}}, CAT)
         self.assertEqual(r["data"]["values"], {"臺北市": 1, "臺北市中正區": 2})
+
+
+class OverlaysTest(unittest.TestCase):
+    def test_overlays_are_kept_in_the_catalogues_order_and_unknown_ones_refused(self):
+        r = recipe.normalize({"overlays": ["metro", "highway", "metro"]}, CAT)
+        self.assertEqual(r["overlays"], ["highway", "metro"])
+        self.assertEqual(recipe.normalize({}, CAT)["overlays"], [])
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"overlays": ["ferry"]}, CAT)

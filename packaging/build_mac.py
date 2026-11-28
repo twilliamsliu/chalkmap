@@ -26,6 +26,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from geomaps import packs, prepare                 # noqa: E402  what the added data sets' files and prepared layers are called
+from geomaps.catalog import OVERLAYS                 # noqa: E402  the overlay files the application carries
 from geomaps.paths import CHANNELS_AT, TRIBUTARIES_AT       # noqa: E402
 WORKSPACE = REPO.parent
 APP_NAME, BUNDLE_ID = "地理出圖", "tw.geo-teacher-maps.editor"
@@ -57,12 +58,13 @@ for template in templates.offered(cat, world):
         pass
 """
 # Not names_ (they depend on the view), nor anything of the elevation model. The rivers are cut for their templates.
-PREPARED_KINDS = ("area_", "towns_", "world_", "graticule_", *(f"{kind}_" for part in (CHANNELS_AT[0], TRIBUTARIES_AT[0])
+PREPARED_KINDS = ("area_", "towns_", "overlay_", "world_", "graticule_", *(f"{kind}_" for part in (CHANNELS_AT[0], TRIBUTARIES_AT[0])
                                                      for kind in prepare.KINDS_OF_PART[part]))
 # Source under data/work, and where it goes under Resources/data. Matches geomaps.paths. The elevation model
 # is not here: a teacher downloads it and adds it (geomaps/packs.py).
 DATA = {"territory/county_regions.geojson": "territory", "territory/town_regions.geojson": "territory",
-        "world/countries.geojson": "world"}
+        "world/countries.geojson": "world",
+        **{f"overlays/{name}": "overlays" for name in dict.fromkeys(overlay.file for overlay in OVERLAYS)}}
 # The agency's own downloads of the rivers, put in as a teacher would add them (geomaps/packs.py), into the
 # application's carried folder (Resources/data/packs, as geomaps.paths has it). Each must be a known edition.
 CARRIED_SOURCES = [WORKSPACE / "data/raw/rivers/riverpoly.zip", WORKSPACE / "data/raw/rivers/rivertrib.zip"]
@@ -119,6 +121,10 @@ NOTICE = """# 地理出圖 {version}
 - 國家發展委員會 [2024] [1-1 土地面積、戶數、人口數、人口密度、年齡結構及扶養比例，2024 年底資料]（原始統計：內政部）
 - 內政部戶政司 [2024] [村里戶數、單一年齡人口（新增區域代碼），113 年 12 月]（加總成鄉鎮市區，算出老化指數與扶養比）
 - 內政部戶政司 [2024] [各鄉鎮市區人口密度，113 年]
+- 內政部國土測繪中心 [2026] [國道及省道(含快速公路以上等級)道路中線，1151110 版]（只取國道主線、快速公路與省道，點數經簡化）
+- 內政部國土測繪中心 [2026] [臺灣鐵路，1150409 版；臺鐵車站，1151110 版]
+- 內政部國土測繪中心 [2024] [高速鐵路，1130417 版]；[2021] [高鐵車站，1101208 版]
+- 內政部國土測繪中心 [2026] [捷運、捷運車站，1151110 版；輕軌捷運，1150409 版；輕軌捷運車站]
 - 外交部 [2026] [外交部全球資訊網地區與國家中英文名稱對照表，2026 年 11 月下載]
 - 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 {numbers[river-channels]}，見下方「河川圖資的授權」）
 - 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（資料集 {numbers[river-tributaries]}，見下方「河川圖資的授權」）
