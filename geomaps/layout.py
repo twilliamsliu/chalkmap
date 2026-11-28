@@ -77,6 +77,7 @@ def sources_of(recipe: dict) -> list:
             *([catalog.source_rivers()] if recipe["rivers"]["show"] else []),
             *dict.fromkeys(catalog.OVERLAY_OF[key].source for key in recipe.get("overlays", [])),
             *([catalog.SOURCE_CLIMATE] if recipe.get("climate", {}).get("show") else []),
+            *([catalog.SOURCE_STATIONS] if recipe.get("stations", {}).get("show") and recipe["stations"]["names"] else []),
             catalog.SOURCE_OPEN_LICENCE,
             *([] if own else data_sources(recipe))]
 
@@ -174,7 +175,7 @@ def _sources(paper: sheet.Sheet, recipe: dict, frame: sheet.Rect, ink: str, plac
 
 
 def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
-            out: Path, dpi: int, insets: list, engine_graticule: bool = True, to_page=None) -> None:
+            out: Path, dpi: int, insets: list, engine_graticule: bool = True, to_page=None, charts=None) -> None:
     """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.
 
     The job's meta gets `elements`: where each thing on the sheet lies, in millimetres from the page's top
@@ -201,6 +202,8 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
             place("legend", box)
     _arrow_and_bar(paper, recipe, frame, element, [rect for rect in [box, *inset_boxes] if rect], place)
     _sources(paper, recipe, frame, colours["text"], place)
+    if charts:                                 # the stations' climate charts, over the map and under the user's notes
+        charts(paper)
     # The user's notes go on last, over everything. `to_page` places those held on the map; a world map has none.
     places = notes.placed(recipe["notes"], frame, to_page, sheet.Rect(0, 0, page["width"], page["height"]))
     notes.draw(paper, recipe["notes"], places)

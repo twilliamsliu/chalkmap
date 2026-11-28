@@ -49,7 +49,8 @@ DEFAULT = {
     "notes": [],                              # words and shapes put on the map: see `notes`
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
     "relief": {"show": False},
-    "climate": {"show": False, "element": "rain"},   # a climate map (catalog.CLIMATE) laid over the land                # the land shaded as lit from the north-west, from the elevation model
+    "climate": {"show": False, "element": "rain"},   # a climate map (catalog.CLIMATE) laid over the land
+    "stations": {"show": False, "names": ["臺北", "臺中", "高雄", "花蓮", "臺東", "恆春", "阿里山", "澎湖"]},   # climate charts beside them                # the land shaded as lit from the north-west, from the elevation model
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
     "overlays": [],                           # the layers drawn over a map of Taiwan: keys of catalog.OVERLAYS
     # Used when base is "world". No continents means all of them.
@@ -317,5 +318,6 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "rivers": rivers,
         "relief": {"show": bool(r["relief"]["show"])},
         "climate": {"show": bool(r["climate"]["show"]), "element": _choice(r["climate"]["element"], list(catalog.CLIMATE), "氣候圖")},
+        "stations": {"show": bool(r["stations"]["show"]), "names": _names(r["stations"]["names"], catalog.station_names(), "測站")},
         "overlays": _names(r["overlays"], catalog.OVERLAY_KEYS, "疊加圖層"),
     }

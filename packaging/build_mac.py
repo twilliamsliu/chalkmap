@@ -64,6 +64,7 @@ PREPARED_KINDS = ("area_", "towns_", "overlay_", "climate_", "world_", "graticul
 # is not here: a teacher downloads it and adds it (geomaps/packs.py).
 DATA = {"territory/county_regions.geojson": "territory", "territory/town_regions.geojson": "territory",
         "world/countries.geojson": "world", "climate/climate_normals.json": "climate",
+        "stations/station_normals.json": "stations",
         **{f"overlays/{name}": "overlays" for name in dict.fromkeys(overlay.file for overlay in OVERLAYS)}}
 # The agency's own downloads of the rivers, put in as a teacher would add them (geomaps/packs.py), into the
 # application's carried folder (Resources/data/packs, as geomaps.paths has it). Each must be a known edition.
@@ -129,6 +130,7 @@ NOTICE = """# 地理出圖 {version}
 - 農業部林業及自然保育署 [2026] [自然保留區 1152、自然保護區 1151、陸域野生動物保護區 1141、陸域野生動物重要棲息環境 1151]
 - 農業部農村發展及水土保持署 [2026] [115年度1753條土石流潛勢溪流圖及影響範圍圖、115年度94處大規模崩塌潛勢區]
 - 經濟部地質調查及礦業管理中心 [2021] [活動斷層分布圖（臺灣活動斷層 GIS 查詢系統之圖層）]（2025 年修訂未改斷層位置；依該中心臺灣活動斷層網站之政府網站資料開放宣告與資料集 5976 之政府資料開放授權條款利用）
+- 中央氣象署 [2024] [月平均-地面測站資料（C-B0027-001）、測站基本資料（C-B0074-001）]（有人氣象站 1991–2020 年月平均）
 - 國家科學及技術委員會 [2026] [網格化觀測溫度月資料、網格化觀測雨量月資料]（由國家災害防救科技中心開放資料服務下載；算成 1991–2020 年平均）
 - 外交部 [2026] [外交部全球資訊網地區與國家中英文名稱對照表，2026 年 11 月下載]
 - 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 {numbers[river-channels]}，見下方「河川圖資的授權」）

@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, classify, contours, prepare, sheet, translate_world
+from . import catalog, classify, climographs, contours, prepare, sheet, translate_world
 from .engine import cmd, gp
 from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, WHITE, Job, Legend, add_name_points, compose,
                      frame_of, label_commands, sql_list)
@@ -414,6 +414,15 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     insets = [catalog.INSETS[name] for name in area["insets"]]
     if recipe["view"]:
         add_zoomed_names(job, recipe, colours, sheet.visible_rect(view, frame), (area_file, file, channels), len(stack))
-    compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets, to_page=sheet.to_page(view, frame))
+    charts = None
+    if recipe["stations"]["show"] and recipe["stations"]["names"]:
+        known = climographs.load(catalog.STATIONS_FILE)
+        chosen = [known[name] for name in recipe["stations"]["names"]]
+        grey = recipe["colour"] == "grey"
+        rows = [*rows, *climographs.legend_rows(grey)]
+        place = sheet.to_page(view, frame)
+        charts = lambda paper: climographs.draw(paper, chosen, place, frame, colours["ink"], grey)   # noqa: E731
+    compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets, to_page=sheet.to_page(view, frame),
+            charts=charts)
     job.meta["metresPerDegree"] = list(contours.tm.metres_per_degree(view.center[1]))
     return job

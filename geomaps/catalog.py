@@ -24,6 +24,14 @@ PACKS_FOLDER = PATHS.packs                    # the data sets the teacher has ad
 CARRIED_FOLDER = PATHS.carried               # the data sets the application comes with, laid out the same way
 OVERLAYS_FOLDER = PATHS.overlays
 CLIMATE_FILE = PATHS.overlays.parent / "climate" / "climate_normals.json"   # prep/climate.py
+STATIONS_FILE = PATHS.overlays.parent / "stations" / "station_normals.json"  # prep/stations.py
+SOURCE_STATIONS = "測站氣候：中央氣象署（各站 1991–2020 年月平均，部分測站較晚設站）"
+
+
+def station_names() -> list:
+    """The weather stations a map may chart, north to south as the file lists them; none without the file."""
+    from . import climographs
+    return list(climographs.load(STATIONS_FILE)) if STATIONS_FILE.exists() else []
 
 # The engine's family name, and what the editor calls it.
 FONTS = {"Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "LXGW WenKai TC": "霞鶩文楷",

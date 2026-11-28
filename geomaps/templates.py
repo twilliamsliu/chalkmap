@@ -30,6 +30,8 @@ TEMPLATES = [
       "overlays": ["national_park", "reserve", "wildlife", "wetland"]}),
     ("rain", "年雨量分布圖", "1991–2020 年平均，5 公里網格",
      {"title": "臺灣年雨量分布", "subtitle": "1991–2020 年平均", "counties": {"labels": "none"}, "climate": {"show": True, "element": "rain"}}),
+    ("stations", "測站氣候圖", "各地雨量與氣溫的季節變化",
+     {"title": "臺灣各地的氣候", "subtitle": "1991–2020 年平均", "counties": {"fill": "plain", "labels": "none"}, "stations": {"show": True}}),
     ("world", "世界各國", "依洲別上色，可選投影",
      {"base": "world", "title": "世界各國", **NO_SUBTITLE, "page": {"orientation": "landscape"},
       "show": {"northArrow": False, "scaleBar": False}}),

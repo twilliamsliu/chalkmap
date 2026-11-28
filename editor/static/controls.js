@@ -105,6 +105,18 @@ function climateGroup(recipe, options, set) {
   return group("氣候", layer.show ? options.climate[layer.element].name : "關", body);
 }
 
+// Climate charts beside the weather stations: which stations, chosen as chips.
+function stationsGroup(recipe, options, set) {
+  const layer = recipe.stations;
+  const body = [check("顯示測站氣候圖", layer.show, (v) => set({ "stations.show": v }))];
+  if (layer.show) {
+    body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "畫哪些測站" }),
+      el("div", { class: "chips chips-scroll" }, chips(options.stations, layer.names, (names) => set({ "stations.names": names })))]));
+    body.push(el("p", { class: "group-note", text: "中央氣象署有人站 1991–2020 年的月平均：長條是雨量、折線是氣溫，每張圖的刻度都一樣，可以互相比較。" }));
+  }
+  return group("測站氣候圖", layer.show ? `${layer.names.length} 站` : "關", body);
+}
+
 // The layers drawn over the map (roads, railways, ...), a group of switches for each heading they are listed under.
 function overlayGroups(recipe, options, set) {
   const headings = [...new Set(options.overlays.map((overlay) => overlay.group))];
@@ -262,7 +274,7 @@ export function buildControls(form, recipe, options, meta, set, actions) {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
     layers: world ? [worldLayerGroup(recipe, options, set)]
       : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set, actions), riversGroup(recipe, options, meta, set, actions),
-        climateGroup(recipe, options, set), ...overlayGroups(recipe, options, set)],
+        climateGroup(recipe, options, set), stationsGroup(recipe, options, set), ...overlayGroups(recipe, options, set)],
     text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
     notes: notesPanel(recipe, meta, set, actions),
     page: [pageGroup(recipe, options, set)],

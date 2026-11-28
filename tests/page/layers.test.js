@@ -70,3 +70,10 @@ test("a climate map takes the place of the figures, and shaded relief waits for 
   equal(recipe.climate, { show: true, element: "temp" }, "the recipe");
   check(labelled("地形陰影（光從西北照來，印出來有立體感）", group("等高線")), "the relief switch is beside the contours");
 });
+
+test("climate charts are drawn beside the stations chosen", async () => {
+  labelled("顯示測站氣候圖", group("測站氣候圖")).click();
+  await drawn();
+  equal((await recipeNow()).stations.show, true, "on");
+  check(group("測站氣候圖").querySelector(".group-title").textContent.includes("8 站"), "eight stations to start with");
+});
