@@ -1,5 +1,6 @@
 // Setting a map up from scratch (the last card of the gallery): a few coarse choices, then one button to
 // draw. Nothing is drawn until then, so the first picture already looks like what the user had in mind.
+import { pageName, pageChoice } from "./papers.js";
 import { el } from "./elements.js";
 import { chips, check, select, field } from "./fields.js";
 import { PRESETS, baseChanges } from "./controls.js";
@@ -71,7 +72,7 @@ export function buildStart(card, recipe, options, set, begin) {
     step("1", "畫哪裡", [el("div", { class: "choices" }, bases)]),
     ...(world ? worldSteps(recipe, options, set) : taiwanSteps(recipe, options, set)),
     step("4", "紙張", [el("div", { class: "field-row" }, [
-      select(Object.keys(options.pages).map((key) => [key, key.toUpperCase()]), page.size === "custom" ? "a4" : page.size, (v) => set({ "page.size": v })),
+      select(Object.keys(options.pages).map((key) => [key, pageName(key)]), page.size === "custom" ? "a4" : page.size, (v) => set(pageChoice(v))),
       select([["portrait", "直式"], ["landscape", "橫式"]], page.orientation, (v) => set({ "page.orientation": v })),
       check("黑白（影印用）", recipe.colour === "grey", (v) => set({ colour: v ? "grey" : "colour" })),
       check("經緯線", recipe.show.graticule, (v) => set({ "show.graticule": v })),

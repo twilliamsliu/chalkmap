@@ -14,7 +14,7 @@ import { showStart, choose, begin, browse, backToMap } from "./stage.js";
 import { nudge, bindView } from "./view.js";
 import { focus, bindFocus } from "./focus.js";
 import { prefer, applyPrefs, openSettings, bindLooks } from "./looks.js";
-import { saveRecipe, recipeSaved, exportAs, printMap, openRecipe, rememberPicture, fillResolution } from "./files.js";
+import { saveRecipe, recipeSaved, exportAs, copyPicture, printMap, openRecipe, rememberPicture, fillResolution } from "./files.js";
 import { bindImporter, openImporter } from "./import.js";
 import { bindLibrary } from "./library.js";
 import { bindMode } from "./mode.js";
@@ -94,6 +94,7 @@ function bindEditing() {
   });
   $("settings-tour").addEventListener("click", () => { dom.settings.close(); if (allowed().tour) startTour(); });
   dom.exportPng.addEventListener("click", () => exportAs("png"));
+  dom.exportCopy.addEventListener("click", () => { dom.exportMenu.open = false; copyPicture(); });
   dom.exportPdf.addEventListener("click", () => exportAs("pdf"));
 }
 
@@ -102,7 +103,7 @@ function hostCommands() {
   const press = (control) => () => control.click();
   return { new: [press(dom.fresh), "fresh"], open: [press(dom.open), "open"],
     save: [() => saveRecipe(), "save"], saveAs: [() => saveRecipe(true), "save"],
-    exportPng: [press(dom.exportPng), "export"], exportPdf: [press(dom.exportPdf), "export"], print: [printMap, "export"],
+    exportPng: [press(dom.exportPng), "export"], exportPdf: [press(dom.exportPdf), "export"], copyPicture: [press(dom.exportCopy), "export"], print: [printMap, "export"],
     refresh: [press(dom.refresh), "refresh"], zoomIn: [press($("zoom-in")), "view"], zoomOut: [press($("zoom-out")), "view"],
     zoomFit: [press($("zoom-fit")), "view"], settings: [openSettings, "settings"],
     togglePanel: [() => prefer("panelOpen", !s.prefs.panelOpen), "panel"], focus: [() => focus(!s.focused), "focus"], tour: [startTour, "tour"],

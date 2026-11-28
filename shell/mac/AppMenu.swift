@@ -3,14 +3,14 @@ import AppKit
 /// What the menus can ask of the editor page. The raw value is the command's name on the page
 /// (`geomapsEditor.run` in editor/static/app.js); `needs` is the page's word for what must be allowed.
 enum EditorCommand: String, CaseIterable {
-    case new, open, save, saveAs, exportPng, exportPdf, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit, settings, togglePanel, focus, tour, packs
+    case new, open, save, saveAs, exportPng, exportPdf, copyPicture, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit, settings, togglePanel, focus, tour, packs
 
     var needs: String {
         switch self {
         case .new: return "fresh"
         case .open: return "open"
         case .save, .saveAs: return "save"
-        case .exportPng, .exportPdf, .print: return "export"
+        case .exportPng, .exportPdf, .copyPicture, .print: return "export"
         case .undo: return "undo"
         case .redo: return "redo"
         case .refresh: return "refresh"
@@ -94,6 +94,7 @@ enum AppMenu {
             .separator(),
             editor("匯出 PNG⋯", .exportPng, "e"),
             editor("匯出 PDF⋯", .exportPdf, "e", [.command, .shift]),
+            editor("複製圖片", .copyPicture, "c", [.command, .shift]),
             .separator(),
             editor("列印⋯", .print, "p"),
             .separator(),

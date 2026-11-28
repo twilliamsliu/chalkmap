@@ -276,6 +276,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             wear(theme)
         case "saving": saveElsewhere = news["elsewhere"] as? Bool ?? true      // a recipe is on its way: Save, or Save As
         case "print": printSheet(news)
+        case "copy": copyPicture(news)
         case "reveal": if let file = lastExport { NSWorkspace.shared.activateFileViewerSelecting([file]) }
         case "chooseData": chooseData()                         // the page's own button for adding data
         case "quit": NSApp.terminate(nil)                       // the terms were not agreed to: the program closes
@@ -342,6 +343,19 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     // MARK: Printing
 
     /// Prints the PDF the page hands over (`printMap` in editor/static/files.js), scaled down if the paper is smaller than the sheet.
+    /// The map as a picture on the clipboard, to paste into slides or a document: as PNG, and as an image for
+    /// programs that take only TIFF.
+    private func copyPicture(_ news: [String: Any]) {
+        guard let text = news["png"] as? String, let data = Data(base64Encoded: text), let image = NSImage(data: data) else {
+            return ask("say", Text.notCopied)
+        }
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.writeObjects([image])
+        board.setData(data, forType: .png)
+        ask("say", Text.copied)
+    }
+
     private func printSheet(_ news: [String: Any]) {
         guard window.attachedSheet == nil else { return ask("say", Text.notPrinted) }
         let settings = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()

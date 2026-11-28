@@ -15,7 +15,7 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
   togglePanelLabel: $("toggle-panel-label"), prefText: $("pref-text"), prefPointer: $("pref-pointer"), focusBar: $("focus-bar"), focusDock: $("focus-dock"), focusHandle: $("focus-handle"), focusPointer: $("focus-pointer"), focusMeasure: $("focus-measure"), focusMeasureClear: $("focus-measure-clear"), focusMeasureKeep: $("focus-measure-keep"), focusColour: $("focus-colour"),
   focusSize: $("focus-size"), focusStrength: $("focus-strength"), focusReset: $("focus-reset"), focusMode: $("focus-mode"), leaveFocus: $("leave-focus"), pointer: $("pointer"),
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), noteAlert: $("note-alert"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
-  exportPng: $("export-png"), exportPdf: $("export-pdf"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
+  exportPng: $("export-png"), exportPdf: $("export-pdf"), exportCopy: $("export-copy"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map"),
   welcome: $("welcome"), tour: $("tour"), packs: $("packs"), packsList: $("packs-list"), packsResult: $("packs-result"),
   packsChoose: $("packs-choose"), packAlert: $("pack-alert"), startTemplate: $("start-template") };

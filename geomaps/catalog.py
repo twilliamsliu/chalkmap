@@ -213,7 +213,8 @@ PROJECTIONS = {"robinson": "羅賓森", "equalEarth": "Equal Earth（等積）",
                "winkelTripel": "溫克爾三重", "mollweide": "摩爾威德（等積）", "mercator": "麥卡托"}
 CENTRES = {"pacific": ("以太平洋為中心", 150), "atlantic": ("以大西洋為中心", 0)}
 
-PAGES = {"a4": (210, 297), "a5": (148, 210), "b5": (176, 250)}   # millimetres, portrait
+# Millimetres, portrait. "slide" is a 16:9 slide as PowerPoint and Keynote make it (13.33 × 7.5 inches).
+PAGES = {"a4": (210, 297), "a5": (148, 210), "b5": (176, 250), "slide": (190.5, 338.7)}
 
 
 def ring_bounds(polygons: list) -> list:

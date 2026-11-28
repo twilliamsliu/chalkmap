@@ -85,6 +85,31 @@ const base64Of = (blob) => new Promise((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
+// The map as a PNG on the clipboard, to paste into slides: a shell puts it there; a browser does, where it allows.
+export async function copyPicture() {
+  if (exportBlocked()) return;
+  s.exporting = true;
+  syncActions();
+  showStatus("複製圖片中…", true);
+  try {
+    const picture = await (await post("/api/export", { recipe: s.recipe, format: "png", dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, "複製圖片中", true)).blob();
+    if (s.options.hosted) {
+      tellHost("copy", { png: await base64Of(picture) }, true);
+    } else {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": picture })]);
+      showStatus("已複製圖片，可以直接貼進簡報或講義");
+    }
+  } catch (error) {
+    if (!error.cancelled) showMessage(error.name === "NotAllowedError" ? "瀏覽器不讓網頁放圖片到剪貼簿，請改用「PNG 圖片」匯出" : error.message);
+    showStatus(error.cancelled ? "已取消複製" : "沒有複製");
+  } finally {
+    s.exporting = false;
+    dom.page.dataset.busy = "false";
+    tell("free");
+    syncActions();
+  }
+}
+
 // Printing is the shell's work: the page has the map made as a PDF, the same one Export gives, and hands it over.
 export async function printMap() {
   if (!s.options.hosted || exportBlocked()) return;

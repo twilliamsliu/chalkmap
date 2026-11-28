@@ -22,7 +22,7 @@ export function exportBlocked() {
 export function syncActions() {
   const can = allowed();
   const blocked = exportBlocked();
-  for (const control of [dom.exportPng, dom.exportPdf, dom.exportDpi]) control.disabled = !can.export;
+  for (const control of [dom.exportPng, dom.exportPdf, dom.exportCopy, dom.exportDpi]) control.disabled = !can.export;
   dom.exportPng.title = blocked;
   dom.exportPdf.title = blocked;
   dom.exportDpi.title = blocked || EXPORT_DPI_TITLE;

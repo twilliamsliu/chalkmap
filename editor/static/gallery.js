@@ -1,5 +1,6 @@
 // The first screen: a wall of ready-made maps. Picking one and pressing Start draws it; everything
 // about it can then be changed in the inspector. The last card leads to the same choices one by one.
+import { pageName, pageChoice } from "./papers.js";
 import { el } from "./elements.js";
 
 const TURNS = [["portrait", "直式"], ["landscape", "橫式"]];
@@ -79,7 +80,7 @@ export function buildGallery(dom, state, options, actions, missing = () => "") {
     }
   }
   const page = state.recipe.page;
-  segments(dom.paperSize, Object.keys(options.pages).map((key) => [key, key.toUpperCase()]), page.size, (v) => actions.set({ "page.size": v }));
+  segments(dom.paperSize, Object.keys(options.pages).map((key) => [key, pageName(key, true)]), page.size, (v) => actions.set(pageChoice(v)));
   segments(dom.paperTurn, TURNS, page.orientation, (v) => actions.set({ "page.orientation": v }));
 }
 

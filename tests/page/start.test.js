@@ -88,3 +88,23 @@ test("calling off the first drawing of a map goes back to the templates with not
   await reported({ started: false }, "after the first drawing was called off");
   server.stop();
 });
+
+test("a 16:9 slide is offered as paper, and is turned wide", async () => {
+  await start("density");
+  $("rail").querySelector('[data-tab="page"]').click();
+  await until(() => fieldOf(group("紙張"), "紙張"), "the paper's settings");
+  choose(fieldOf(group("紙張"), "紙張"), "slide");
+  await drawn();
+  const page = (await recipeNow()).page;
+  equal([page.size, page.orientation, page.width, page.height], ["slide", "landscape", 338.7, 190.5], "a wide slide");
+  check([...fieldOf(group("紙張"), "紙張").options].some((o) => o.textContent === "投影片 16:9"), "named so");
+});
+
+test("複製圖片 puts the map on the clipboard through the shell", async () => {
+  heard.length = 0;
+  $("export-copy").click();
+  await until(() => heard.some((news) => news.kind === "copy"), "the picture handed to the shell");
+  const news = heard.find((n) => n.kind === "copy");
+  check(typeof news.png === "string" && news.png.length > 1000, "a PNG, as base64");
+  await until(() => !working(), "the export to finish");
+});

@@ -31,6 +31,8 @@ enum Text {
     static let printUnreadable = "要列印的檔案讀不出來。"
     static let sentToPrinter = "已送到印表機"
     static let notPrinted = "沒有列印"
+    static let copied = "已複製圖片，可以直接貼進簡報或講義"
+    static let notCopied = "沒有複製：圖片讀不出來"
     static let help = "「地理出圖」使用說明"
     static let notices = "資料來源與授權"
     static let terms = "使用條款"

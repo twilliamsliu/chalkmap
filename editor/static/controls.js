@@ -3,6 +3,7 @@
 
 
 import { el } from "./elements.js";
+import { pageName, pageChoice } from "./papers.js";
 import { group, editorOf, field, check, select, colourField, widthField, text, chips } from "./fields.js";
 import { plain } from "./counties-controls.js";
 import { layersPanel, packAdded, BASES } from "./layers-controls.js";
@@ -181,13 +182,13 @@ function legendGroup(recipe, set) {
 }
 function pageGroup(recipe, options, set) {
   const page = recipe.page;
-  const sizes = [...Object.keys(options.pages).map((key) => [key, key.toUpperCase()]), ["custom", "自訂"]];
+  const sizes = [...Object.keys(options.pages).map((key) => [key, pageName(key)]), ["custom", "自訂"]];
   const side = (key) => {
     const input = el("input", { type: "number", min: 50, max: 1200, step: 1, onchange: () => set({ [`page.${key}`]: Number(input.value), view: null }) });
     input.value = page[key];
     return input;
   };
-  const body = [field("紙張", select(sizes, page.size, (v) => set({ "page.size": v, view: null })))];
+  const body = [field("紙張", select(sizes, page.size, (v) => set({ ...pageChoice(v), view: null })))];
   if (page.size === "custom") {
     body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "寬 × 高（公釐）" }),
       el("div", { class: "field-row" }, [side("width"), el("span", { text: "×" }), side("height")])]));
