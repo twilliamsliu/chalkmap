@@ -503,7 +503,7 @@ class EmptyOverlayTest(unittest.TestCase):
 
 class FaultTest(unittest.TestCase):
     def test_the_faults_bring_their_inferred_traces_dashed_and_the_legend_shows_both(self):
-        self.assertEqual(catalog.drawn_overlays(["fault", "highway"]), ["highway", "fault", "fault_inferred"])
+        self.assertEqual(catalog.drawn_overlays(["fault", "highway"]), ["fault", "fault_inferred", "highway"])      # under the roads
         recipe = {"colour": "colour", "font": "Noto Sans TC", "overlays": catalog.drawn_overlays(["fault"])}
         out, rows, layers = translate.overlay_commands(recipe, {catalog.FAULT_LINES: "faults_x"}, layout.COLOURS["colour"])
         self.assertEqual(layers, ["fault", "fault_inferred"])
