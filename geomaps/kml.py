@@ -83,7 +83,14 @@ def properties(placemark) -> dict:
     return out
 
 
+def refuse_declarations(data: bytes) -> None:
+    """A KML or GPX has no need of a document type: one can declare entities that expand to gigabytes when read."""
+    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+        raise KmlError("這個檔案裡有文件型別宣告（DOCTYPE），為了安全不讀")
+
+
 def parse(data: bytes) -> dict:
+    refuse_declarations(data)
     try:
         root = ElementTree.fromstring(data)
     except ElementTree.ParseError as error:
@@ -108,7 +115,11 @@ def read(path: Path) -> dict:
                 main = "doc.kml" if "doc.kml" in names else names[0]
                 if archive.getinfo(main).file_size > MOST_BYTES:
                     raise KmlError("KMZ 裡的 KML 太大")
-                return parse(archive.read(main))
+                with archive.open(main) as member:
+                    data = member.read(MOST_BYTES + 1)       # read no more than allowed, whatever the entry claims
+                if len(data) > MOST_BYTES:
+                    raise KmlError("KMZ 裡的 KML 太大")
+                return parse(data)
         except zipfile.BadZipFile as error:
             raise KmlError("KMZ 打不開") from error
     return parse(path.read_bytes())
@@ -116,8 +127,10 @@ def read(path: Path) -> dict:
 
 def read_gpx(path: Path) -> dict:
     """Waypoints as points; tracks and routes as lines."""
+    data = path.read_bytes()
+    refuse_declarations(data)
     try:
-        root = ElementTree.fromstring(path.read_bytes())
+        root = ElementTree.fromstring(data)
     except ElementTree.ParseError as error:
         raise KmlError(f"GPX 讀不出來：{error}") from error
 

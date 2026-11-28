@@ -21,7 +21,9 @@ from .checks import is_number
 SHAPES = {"Point": "point", "MultiPoint": "point", "LineString": "line", "MultiLineString": "line",
           "Polygon": "area", "MultiPolygon": "area"}
 SHAPE_NAMES = {"point": "點", "line": "線", "area": "面"}
-MOST_LAYERS, MOST_FEATURES, MOST_POINTS = 20, 5000, 200_000
+MOST_LAYERS, MOST_FEATURES, MOST_POINTS, MOST_ALL_POINTS = 20, 5000, 200_000, 500_000
+MOST_UNZIPPED = 200_000_000                   # bytes a zipped shapefile may unpack to
+DEPTH = {"Point": 0, "MultiPoint": 1, "LineString": 1, "MultiLineString": 2, "Polygon": 2, "MultiPolygon": 3}
 MOST_PROPERTIES, LONGEST_VALUE = 20, 200
 READ_BY_ENGINE = {".zip"}                     # a zipped shapefile
 READ_HERE = {".geojson", ".json", ".csv", ".txt", ".tsv", ".kml", ".kmz", ".gpx"}
@@ -75,7 +77,9 @@ def read(path: Path, name: str) -> list:
         layer = {"name": stem if len(by_shape) == 1 else f"{stem}（{SHAPE_NAMES[shape]}）", "shape": shape,
                  "geojson": {"type": "FeatureCollection", "features": [clean(f) for f in found]}}
         layer["fields"] = fields_of(layer["geojson"])
-        out.append(normalize_layer({**layer, **DEFAULT_LOOK, "id": "check"}))
+        checked = normalize_layer({**layer, **DEFAULT_LOOK, "id": "check"})
+        checked.pop("points")
+        out.append(checked)
     return out
 
 
@@ -85,6 +89,8 @@ def through_engine(path: Path) -> dict:
     try:
         with zipfile.ZipFile(path) as archive:
             shapefiles = [Path(n).stem for n in archive.namelist() if n.lower().endswith(".shp") and not n.startswith("__MACOSX")]
+            if sum(info.file_size for info in archive.infolist()) > MOST_UNZIPPED:
+                raise DataError("壓縮檔解開後太大")
     except zipfile.BadZipFile as error:
         raise DataError("這個壓縮檔打不開") from error
     if len(shapefiles) != 1:
@@ -136,33 +142,42 @@ def lon_lat(feature: dict) -> dict:
     if sample is None or (abs(sample[0]) <= 180 and abs(sample[1]) <= 90):
         return feature
 
-    def convert(node):
-        if node and is_number(node[0]):
-            return list(tm.to_lon_lat(node[0], node[1]))
-        return [convert(part) for part in node]
-    return {**feature, "geometry": {**feature["geometry"], "coordinates": convert(feature["geometry"]["coordinates"])}}
+    def convert(node, depth: int):
+        if depth == 0:
+            return list(tm.to_lon_lat(node[0], node[1])) if isinstance(node, list) and len(node) >= 2 and all(is_number(v) for v in node[:2]) else node
+        return [convert(part, depth - 1) for part in node] if isinstance(node, list) else node
+    kind = feature["geometry"]["type"]
+    return {**feature, "geometry": {**feature["geometry"], "coordinates": convert(feature["geometry"]["coordinates"], DEPTH.get(kind, 0))}}
 
 
 def first_point(node):
-    while isinstance(node, list) and node and isinstance(node[0], list):
+    for _ in range(4):                        # a multipolygon's first position is three lists down
+        if not (isinstance(node, list) and node and isinstance(node[0], list)):
+            break
         node = node[0]
     return node if isinstance(node, list) and len(node) >= 2 and all(is_number(v) for v in node[:2]) else None
 
 
-def clean(feature: dict) -> dict:
-    """The feature with what a map needs: its shape, rounded to about a decimetre, and a few plain properties."""
-    def rounded(node):
-        if node and is_number(node[0]):
-            return [round(node[0], 6), round(node[1], 6)]
-        return [rounded(part) for part in node]
+def plain_properties(given: dict) -> dict:
+    """A few plain properties, names and texts cut short: what a label or the recipe needs, nothing else."""
     properties = {}
-    for key, value in list((feature.get("properties") or {}).items())[:MOST_PROPERTIES]:
+    for key, value in list(given.items())[:MOST_PROPERTIES]:
         if isinstance(value, str) and value.strip():
             properties[str(key)[:60]] = value.strip()[:LONGEST_VALUE]
         elif is_number(value):
             properties[str(key)[:60]] = value
-    return {"type": "Feature", "properties": properties,
-            "geometry": {"type": feature["geometry"]["type"], "coordinates": rounded(feature["geometry"]["coordinates"])}}
+    return properties
+
+
+def clean(feature: dict) -> dict:
+    """The feature with what a map needs: its shape, rounded to about a decimetre, and a few plain properties."""
+    def rounded(node, depth: int):
+        if depth == 0:
+            return [round(node[0], 6), round(node[1], 6)] if isinstance(node, list) and len(node) >= 2 and all(is_number(v) for v in node[:2]) else node
+        return [rounded(part, depth - 1) for part in node] if isinstance(node, list) else node
+    kind = feature["geometry"]["type"]
+    return {"type": "Feature", "properties": plain_properties(feature.get("properties") or {}),
+            "geometry": {"type": kind, "coordinates": rounded(feature["geometry"]["coordinates"], DEPTH.get(kind, 0))}}
 
 
 def fields_of(collection: dict) -> list:
@@ -174,21 +189,20 @@ def fields_of(collection: dict) -> list:
 
 # --- Checking a layer as a recipe carries it --------------------------------------------------------
 
-def count_points(node) -> int:
-    if node and is_number(node[0]):
-        return 1
-    return sum(count_points(part) for part in node)
-
-
-def check_coordinates(node) -> None:
-    if node and is_number(node[0]):
-        if not (len(node) >= 2 and is_number(node[1]) and -540 <= node[0] <= 540 and -90 <= node[1] <= 90):
-            raise DataError("自己的圖層：有座標不在經緯度範圍內")
-        return
-    if not isinstance(node, list):
-        raise DataError("自己的圖層：圖形格式不對")
-    for part in node:
-        check_coordinates(part)
+def positions(coordinates, depth: int) -> int:
+    """How many positions a geometry's coordinates hold, checked as its type has them nested (`DEPTH`): a point is
+    a pair, a line a list of pairs, a polygon a list of lists of them. Walked without recursion. Raises DataError."""
+    level, count = [coordinates], 0
+    for _ in range(depth):
+        if any(not isinstance(node, list) or not node for node in level):
+            raise DataError("自己的圖層：圖形格式不對")
+        level = [part for node in level for part in node]
+    for point in level:
+        if not (isinstance(point, list) and len(point) >= 2 and is_number(point[0]) and is_number(point[1])
+                and -540 <= point[0] <= 540 and -90 <= point[1] <= 90):
+            raise DataError("自己的圖層：有座標不在經緯度範圍內，或格式不對")
+        count += 1
+    return count
 
 
 def normalize_layer(layer: dict) -> dict:
@@ -201,15 +215,17 @@ def normalize_layer(layer: dict) -> dict:
     features = layer["geojson"].get("features")
     if not isinstance(features, list) or not features or len(features) > MOST_FEATURES:
         raise DataError(f"自己的圖層：要有 1 到 {MOST_FEATURES:,} 個圖形")
-    points = 0
+    points, kept = 0, []
     for feature in features:
         geometry = feature.get("geometry") if isinstance(feature, dict) else None
-        if not isinstance(geometry, dict) or SHAPES.get(geometry.get("type")) != shape:
+        kind = geometry.get("type") if isinstance(geometry, dict) else None
+        if not isinstance(kind, str) or SHAPES.get(kind) != shape:
             raise DataError("自己的圖層：一個圖層只能有一種圖形（點、線或面）")
-        check_coordinates(geometry.get("coordinates"))
-        points += count_points(geometry["coordinates"])
-        if not isinstance(feature.get("properties", {}), dict):
+        points += positions(geometry.get("coordinates"), DEPTH[kind])
+        if not isinstance(feature.get("properties") or {}, dict):
             raise DataError("自己的圖層：屬性格式不對")
+        kept.append({"type": "Feature", "properties": plain_properties(feature.get("properties") or {}),
+                     "geometry": {"type": kind, "coordinates": geometry["coordinates"]}})
     if points > MOST_POINTS:
         raise DataError(f"自己的圖層太大：最多 {MOST_POINTS:,} 個點")
     colour = layer.get("colour", DEFAULT_LOOK["colour"])
@@ -218,7 +234,7 @@ def normalize_layer(layer: dict) -> dict:
     width, size = layer.get("width", DEFAULT_LOOK["width"]), layer.get("size", DEFAULT_LOOK["size"])
     if not (is_number(width) and 0.2 <= width <= 6) or not (is_number(size) and 2 <= size <= 20):
         raise DataError("自己的圖層：線寬或點的大小不對")
-    fields = [str(f) for f in layer.get("fields", []) if isinstance(f, str)][:MOST_PROPERTIES]
+    fields = [f for f in (layer.get("fields") if isinstance(layer.get("fields"), list) else []) if isinstance(f, str)][:MOST_PROPERTIES]
     labels = layer.get("labels", "")
     if labels and labels not in fields:
         labels = ""
@@ -227,19 +243,22 @@ def normalize_layer(layer: dict) -> dict:
         raise DataError("自己的圖層：編號不對")
     name = str(layer.get("name", ""))[:60].strip() or "我的圖層"
     return {"id": identity, "name": name, "shape": shape, "colour": colour.lower(), "width": width, "size": size,
-            "labels": labels, "fields": fields, "geojson": {"type": "FeatureCollection", "features": features}}
+            "labels": labels, "fields": fields, "geojson": {"type": "FeatureCollection", "features": kept}, "points": points}
 
 
 def normalize(given) -> list:
     """The user's layers of a recipe, checked, each id once. Raises DataError."""
     if not isinstance(given, list) or len(given) > MOST_LAYERS:
         raise DataError(f"自己的圖層：最多 {MOST_LAYERS} 個")
-    out, ids = [], set()
+    out, ids, points = [], set(), 0
     for layer in given:
         checked = normalize_layer(layer)
         if checked["id"] in ids:
             raise DataError("自己的圖層：編號重複")
         ids.add(checked["id"])
+        points += checked.pop("points")
         out.append(checked)
+    if points > MOST_ALL_POINTS:
+        raise DataError(f"自己的圖層合起來太大：最多 {MOST_ALL_POINTS:,} 個點")
     return out
 
