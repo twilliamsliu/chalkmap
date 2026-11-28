@@ -36,7 +36,7 @@ const hosted = () => Boolean(s.options?.hosted);
 
 // The first screen, shown only when there is no map yet. Going on from the last of them starts the sample.
 const GALLERY = [
-  { id: "templates", target: () => $("template-grid"), title: "選一張範本開始",
+  { id: "templates", target: () => firstRow($("template-grid")), title: "選一張範本開始",
     text: "每一張都是一種常用的地圖。選最接近你要的那一張，進去以後每一項都可以再改。" },
   { id: "packs", target: () => $("open-packs-gallery"), title: "地形要自己加裝",
     text: "畫等高線用的地形圖資不隨程式附上（河川已經附上了）。這裡會寫要去哪個機關的網站下載，下載後把檔案拖進視窗就能用，程式不會連上網路。" },
@@ -70,6 +70,17 @@ const KEEP_MS = 150;                   // a timer and not animation frames: a wi
 export const touring = () => tour !== null;
 
 // Whether something on screen can be pointed at: there, of some size, and at least partly in the window.
+// The first row of a grid's cards, as one rectangle: a wall of a dozen templates fills the window, and the
+// card would have nowhere to stand beside it.
+function firstRow(grid) {
+  const cards = [...(grid?.children ?? [])].filter((card) => !card.hidden && card.getClientRects().length);
+  if (!cards.length) return null;
+  const top = cards[0].getBoundingClientRect().top;
+  const row = cards.map((card) => card.getBoundingClientRect()).filter((box) => Math.abs(box.top - top) < 2);
+  const [left, right, bottom] = [Math.min(...row.map((b) => b.left)), Math.max(...row.map((b) => b.right)), Math.max(...row.map((b) => b.bottom))];
+  return { left, top, right, bottom, width: right - left, height: bottom - top };
+}
+
 function visible(target) {
   if (!target) return false;
   if (target instanceof Element && (!target.isConnected || target.closest("[hidden]") || !target.getClientRects().length)) return false;
@@ -79,6 +90,8 @@ function visible(target) {
 
 const rectOf = (step) => {
   const target = step.target?.();
+  // Below the fold (the first screen's foot, under a long wall of templates) is brought into view first.
+  if (target instanceof Element && target.isConnected && !target.closest("[hidden]")) target.scrollIntoView({ block: "nearest" });
   return visible(target) ? (target instanceof Element ? target.getBoundingClientRect() : target) : null;
 };
 
