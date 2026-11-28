@@ -342,7 +342,6 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     // MARK: Printing
 
-    /// Prints the PDF the page hands over (`printMap` in editor/static/files.js), scaled down if the paper is smaller than the sheet.
     /// The map as a picture on the clipboard, to paste into slides or a document: as PNG, and as an image for
     /// programs that take only TIFF.
     private func copyPicture(_ news: [String: Any]) {
@@ -356,6 +355,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         ask("say", Text.copied)
     }
 
+    /// Prints the PDF the page hands over (`printMap` in editor/static/files.js), scaled down if the paper is smaller than the sheet.
     private func printSheet(_ news: [String: Any]) {
         guard window.attachedSheet == nil else { return ask("say", Text.notPrinted) }
         let settings = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
