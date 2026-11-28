@@ -8,6 +8,7 @@ import { post, RENDER_PATIENCE_MS } from "./wait.js";
 import { tell } from "./store.js";
 import { resetMap, showStage, showStart } from "./stage.js";
 import { placePage } from "./page.js";
+import { deskCanvas, showMode } from "./mode.js";
 
 const RECIPE_EXTENSION = "geomap";   // a recipe file: JSON inside, under an extension of its own rather than .json
 
@@ -141,8 +142,10 @@ export async function openRecipe(name, text, offer = null) {
   try {
     const loaded = JSON.parse(await text);
     if (typeof loaded !== "object" || loaded === null || Array.isArray(loaded)) throw new Error("不是「地理出圖」的地圖檔");
-    // The server completes and checks the file; the page only ever holds a recipe it has returned.
-    const result = await (await post("/api/render", { recipe: loaded, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS, `打開 ${name} 中`, true)).json();
+    // The server completes and checks the file; the page only ever holds a recipe it has returned. A map opened
+    // is first seen on the canvas, as any map taken up is (stage.js resetMap).
+    const result = await (await post("/api/render", { recipe: loaded, dpi: Number(dom.previewDpi.value), canvas: deskCanvas() },
+      RENDER_PATIENCE_MS, `打開 ${name} 中`, true)).json();
     resetMap();                  // as for any map that replaces the one held: then the file's own
     s.recipe = result.recipe;
     s.meta = result.meta;
@@ -156,6 +159,7 @@ export async function openRecipe(name, text, offer = null) {
     s.browsing = false;
     showStage();
     placePage();
+    showMode();
     tell("inspector");
     showMessage("");
     showScale();

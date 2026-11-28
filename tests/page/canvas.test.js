@@ -125,3 +125,23 @@ test("while the sheet is being drawn the map is not moved, and called off the ca
   await canBe({ view: true });
   check(!$("canvas-legend").hidden, "with its legend");
 });
+
+test("a map opened from a file is first seen on the canvas, and moved there", async () => {
+  $("layout-mode").click();
+  await until(() => !working() && document.querySelector("#spots .spot"), "the sheet, before the file is opened");
+  const asked = heard.filter((news) => news.kind === "unsaved").length;
+  window.geomapsEditor.openRecipe("畫布.geomap", JSON.stringify({ title: "畫布測試" }), 4);
+  const question = () => heard.filter((news) => news.kind === "unsaved").length > asked;
+  await until(() => question() || status() === "已打開 畫布.geomap", "the file to open, or the question about changes first");
+  if (question()) window.geomapsEditor.proceed();
+  await until(() => status() === "已打開 畫布.geomap", "the file to open");
+  equal([$("layout-mode").textContent, Boolean(document.querySelector("#spots .spot"))], ["排版出圖", false], "on the canvas, with no paper");
+  await canBe({ view: true });
+  await until(() => !working(), "the page to be free");
+  awaited = finished();
+  window.geomapsEditor.zoomBy(1.5);
+  await drawn("the zoomed canvas");
+  const recipe = await recipeNow();
+  check(recipe.canvas && recipe.view === null, `the canvas's view moved, not the sheet's: ${JSON.stringify([recipe.canvas, recipe.view])}`);
+  check(recipe.canvas.width > 150, `as wide as the desk, not a sheet: ${recipe.canvas.width}`);
+});

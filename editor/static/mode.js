@@ -20,13 +20,17 @@ export const onCanvas = () => s.mode === "map";
 /** The recipe's key for where the map on screen stands: the canvas's or the sheet's. */
 export const viewKey = () => (onCanvas() ? "canvas" : "view");
 
-/** The size of the canvas the desk has room for, [width, height] in millimetres, or undefined on the sheet. */
-export function canvasSize() {
-  if (!onCanvas()) return undefined;
+/** The size of the canvas the desk has room for, [width, height] in millimetres. A desk not yet shown (a map
+ * opened from the first screen) is taken as the window: the canvas is drawn again once the desk has its size. */
+export function deskCanvas() {
   const room = dom.desk.getBoundingClientRect();
+  const [width, height] = room.width && room.height ? [room.width, room.height] : [window.innerWidth, window.innerHeight];
   const mm = (px) => Math.round(Math.max(80, px - DESK_PAD) / PX_PER_MM * 10) / 10;
-  return [mm(room.width), mm(room.height)];
+  return [mm(width), mm(height)];
 }
+
+/** The size of the canvas the desk has room for, [width, height] in millimetres, or undefined on the sheet. */
+export const canvasSize = () => (onCanvas() ? deskCanvas() : undefined);
 
 /** The recipe drawn, with its canvas the size it was drawn at: a canvas drawn at another size (a window made
  * larger, the panel put away, the map opened on another screen) shows that much more ground, and the sheet
@@ -95,8 +99,13 @@ export function backToShown() {
   syncActions();
 }
 
-// A map taken up starts on the canvas (stage.js resetMap): the button says so before its first drawing.
-on("started", () => { showButton(); showCanvasLegend(); });
+/** Says which screen is shown: the button and the canvas's legend. A map taken up starts on the canvas (stage.js
+ * resetMap): the button says so before its first drawing, and a map opened from a file once it is on screen. */
+export function showMode() {
+  showButton();
+  showCanvasLegend();
+}
+on("started", showMode);
 
 export function bindMode() {
   dom.desk.append(legend);
