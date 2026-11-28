@@ -14,6 +14,7 @@ import { clearGesture } from "./view.js";
 import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
 import { openImporter } from "./import.js";
+import { openLibrary } from "./library.js";
 import { addNote, centreNote, shown, noteWarning, forgetWarnings, showAlert } from "./annotate.js";
 import { checkDrawn, openPacks, showPackAlert } from "./packs.js";
 
@@ -28,7 +29,7 @@ export function showSettings() {
     openNoteRow("text", null);
     forgetWarnings();
   }
-  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings, openPacks });
+  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings, openPacks, openLibrary });
   buildDisplay(dom.display, s.recipe, set);
   showAlert();
   showPackAlert();

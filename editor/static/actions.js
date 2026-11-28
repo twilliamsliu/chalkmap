@@ -51,6 +51,8 @@ export function allowed() {
   if (dom.settings.open) return { settings: true };
   // The figures being brought in are settled first; meanwhile Undo and Redo are only about the typing in its boxes.
   if (document.querySelector("dialog.importer[open]")) return typingAnywhere() ? { undo: true, redo: true } : {};
+  // The library is in front: a layer is picked or a file read first.
+  if (document.querySelector("dialog.library[open]")) return {};
   // More data may be added from the menu while the data dialog is up. Not while a file is exported or opened:
   // that waits in the same card in front of everything, and the two would take it from each other.
   if (dom.packs.open) return { packs: !s.adding && !s.exporting && !s.opening };

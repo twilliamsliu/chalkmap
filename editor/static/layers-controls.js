@@ -1,0 +1,169 @@
+// The layers tab: the map's layers as a list, top of the map first, each with its settings, a switch to show
+// or hide it, a way up and down, and (but for the base) a way out; and a button to add more from the library
+// (library.js). The recipe lists them bottom to top (geomaps/recipe.py); what is drawn follows from that list.
+import { el } from "./elements.js";
+import { group, field, check, select, text, chips } from "./fields.js";
+import { countiesGroup } from "./counties-controls.js";
+
+const NAME_SEPARATORS = /[、,，\s]+/;
+const SHAPE_WORDS = { point: "點", line: "線", area: "面" };
+const SIZES = [[3, "小"], [6, "標準"], [9, "大"], [13, "特大"]];
+const WIDTHS = [[0.6, "細"], [1.2, "標準"], [2, "粗"], [3.5, "特粗"]];
+export const BASES = { taiwan: "counties", world: "world" };
+
+// Whether a data set the teacher adds (geomaps/packs.py) is there. Options from before there were any say nothing: then it is.
+export const packAdded = (options, id) => options.packs?.find((pack) => pack.id === id)?.available ?? true;
+
+// A layer whose data set is not added: why nothing is drawn, and the way to add it.
+function notAdded(what, packName, onAdd) {
+  return [
+    el("p", { class: "group-note", text: `還沒加裝${packName}的圖資，${what}暫時不會畫出來。自己從機關網站下載後加裝（程式會說明去哪裡下載），就會出現。` }),
+    el("button", { type: "button", class: "plain-button group-action", text: "圖資管理⋯", onclick: onAdd }),
+  ];
+}
+
+function contoursGroup(recipe, options, meta, set, actions) {
+  const layer = recipe.contours;
+  if (!packAdded(options, "elevation")) return group("等高線", "未加裝圖資", notAdded("等高線", "地形", () => actions.openPacks?.(["elevation"])));
+  const intervals = [["0", "自動"], ...options.intervals.map((i) => [String(i), `${i} 公尺`])];
+  return group("等高線", meta.contourInterval ? `每 ${meta.contourInterval} 公尺` : "", [
+    field("等高距", select(intervals, layer.interval, (v) => set({ "contours.interval": Number(v) }))),
+    check("標示高度", layer.labels, (v) => set({ "contours.labels": v })),
+  ]);
+}
+
+function reliefGroup(recipe, options, set, actions) {
+  if (!packAdded(options, "elevation")) return group("地形陰影", "未加裝圖資", notAdded("地形陰影", "地形", () => actions.openPacks?.(["elevation"])));
+  return group("地形陰影", "", [el("p", { class: "group-note", text: "光從西北照來，印出來有立體感；永遠畫在線與點的下面。" })]);
+}
+
+function riversGroup(recipe, options, meta, set, actions) {
+  const layer = recipe.rivers;
+  if (!packAdded(options, "rivers")) return group("河川", "未加裝圖資", notAdded("河川", "河川", () => actions.openPacks?.(["rivers"])));
+  const names = el("textarea", { rows: 2, onchange: () => set({ "rivers.names": names.value.split(NAME_SEPARATORS).filter(Boolean) }) });
+  names.value = layer.names.join("、");
+  const body = [check("顯示支流", layer.tributaries, (v) => set({ "rivers.tributaries": v })),
+    field("要標名稱的河川（用頓號分開，留空就不標）", names)];
+  if (meta.riverNames?.length) {
+    body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: `這個範圍裡的河川（${meta.riverNames.length} 條，點一下切換）` }),
+      el("div", { class: "chips chips-scroll" }, chips(meta.riverNames, layer.names, (list) => set({ "rivers.names": list })))]));
+  }
+  return group("河川", "", body);
+}
+
+// A climate map over the land: annual rainfall or mean temperature. It takes the place of the counties' colours.
+function climateGroup(recipe, options, set) {
+  const layer = recipe.climate;
+  return group("氣候分布圖", options.climate[layer.element].name, [
+    field("畫什麼", select(Object.entries(options.climate).map(([key, c]) => [key, c.name]), layer.element, (v) => set({ "climate.element": v }))),
+    el("p", { class: "group-note", text: "1991–2020 年的平均，5 公里網格；畫氣候圖時，縣市不再依數值上色。金門、連江沒有氣溫資料。" }),
+  ]);
+}
+
+// Climate charts beside the weather stations: which stations, chosen as chips.
+function stationsGroup(recipe, options, set) {
+  const layer = recipe.stations;
+  return group("測站氣候圖", `${layer.names.length} 站`, [
+    el("div", { class: "field" }, [el("span", { class: "field-label", text: "畫哪些測站" }),
+      el("div", { class: "chips chips-scroll" }, chips(options.stations, layer.names, (names) => set({ "stations.names": names })))]),
+    el("p", { class: "group-note", text: "中央氣象署有人站 1991–2020 年的月平均：長條是雨量、折線是氣溫，每張圖的刻度都一樣，可以互相比較。" }),
+  ]);
+}
+
+// One of the layers that come with the program (roads, parks, faults...): nothing to set but where it lies.
+function overlayGroup(overlay) {
+  return group(overlay.label, overlay.group, []);
+}
+
+// One of the user's own layers: its name, colour, the size of its points or the width of its lines, and the
+// property its features are named by on the map.
+function fileGroup(layer, recipe, set) {
+  const index = recipe.files.findIndex((f) => f.id === layer.id);
+  const change = (key, value) => set({ files: recipe.files.map((f, at) => (at === index ? { ...f, [key]: value } : f)) });
+  const picker = el("input", { type: "color", value: layer.colour, "aria-label": `${layer.name}的顏色`, onchange: () => change("colour", picker.value) });
+  const count = layer.geojson.features.length;
+  const body = [
+    field("名稱（也是圖例上的字）", text(layer.name, (v) => change("name", v || layer.name))),
+    el("div", { class: "field" }, [el("span", { class: "field-label", text: "顏色" }), el("div", { class: "colour-row colour-pick" }, [picker])]),
+    layer.shape === "point"
+      ? field("點的大小", select(SIZES.map(([v, l]) => [String(v), l]), String(layer.size), (v) => change("size", Number(v))))
+      : field(layer.shape === "line" ? "線的粗細" : "邊框粗細", select(WIDTHS.map(([v, l]) => [String(v), l]), String(layer.width), (v) => change("width", Number(v)))),
+  ];
+  if (layer.fields.length) {
+    body.push(field("在圖上標示", select([["", "不標"], ...layer.fields.map((f) => [f, f])], layer.labels, (v) => change("labels", v))));
+  }
+  return group(layer.name, `${count} 個${SHAPE_WORDS[layer.shape]}`, body);
+}
+
+// The settings of one layer of the list, by its id.
+function groupOf(id, recipe, options, meta, set, actions, world) {
+  if (id === "counties") return countiesGroup(recipe, options, meta, set, actions);
+  if (id === "world") return world;
+  if (id === "contours") return contoursGroup(recipe, options, meta, set, actions);
+  if (id === "relief") return reliefGroup(recipe, options, set, actions);
+  if (id === "rivers") return riversGroup(recipe, options, meta, set, actions);
+  if (id === "climate") return climateGroup(recipe, options, set);
+  if (id === "stations") return stationsGroup(recipe, options, set);
+  if (id.startsWith("file:")) {
+    const layer = recipe.files.find((f) => `file:${f.id}` === id);
+    return layer ? fileGroup(layer, recipe, set) : null;
+  }
+  const overlay = options.overlays.find((o) => o.key === id);
+  return overlay ? overlayGroup(overlay) : null;
+}
+
+/** The recipe changes that move a layer one place up (toward the top of the map) or down, or take it away.
+ * The base stays at the bottom and in the list. */
+export function moved(recipe, id, step) {
+  const layers = [...recipe.layers];
+  const at = layers.indexOf(id);
+  const to = at + step;
+  if (at <= 0 || to <= 0 || to >= layers.length) return null;
+  [layers[at], layers[to]] = [layers[to], layers[at]];
+  return { layers };
+}
+export function removed(recipe, id) {
+  if (id === BASES[recipe.base]) return null;
+  const changes = { layers: recipe.layers.filter((item) => item !== id), hidden: recipe.hidden.filter((item) => item !== id) };
+  if (id.startsWith("file:")) changes.files = recipe.files.filter((f) => `file:${f.id}` !== id);
+  return changes;
+}
+export function toggled(recipe, id) {
+  return { hidden: recipe.hidden.includes(id) ? recipe.hidden.filter((item) => item !== id) : [...recipe.hidden, id] };
+}
+
+// A layer's group with its tools in its heading: shown or hidden, up, down, away.
+function card(id, node, recipe, set) {
+  const hidden = recipe.hidden.includes(id);
+  const base = id === BASES[recipe.base];
+  const at = recipe.layers.indexOf(id);
+  const name = node.querySelector(".group-title span")?.textContent ?? "";
+  const tool = (label, glyph, changes, extra = {}) => el("button", {
+    type: "button", class: "layer-tool", title: label, "aria-label": `${label}：${name}`, text: glyph, disabled: !changes,
+    onclick: () => changes && set(changes), ...extra,
+  });
+  const tools = el("span", { class: "layer-tools" }, [
+    tool(hidden ? "顯示這一層" : "隱藏這一層", hidden ? "○" : "●", toggled(recipe, id), { "aria-pressed": String(!hidden), "data-tool": "eye" }),
+    tool("往上移（蓋在上面）", "↑", base ? null : moved(recipe, id, 1), { "data-tool": "up" }),
+    tool("往下移", "↓", base ? null : moved(recipe, id, -1), { "data-tool": "down" }),
+    ...(base ? [] : [tool("從地圖拿掉", "×", removed(recipe, id), { "data-tool": "remove" })]),
+  ]);
+  node.querySelector(".group-title").append(tools);
+  node.dataset.layer = id;
+  node.classList.add("layer-card");
+  node.classList.toggle("layer-hidden", hidden);
+  if (at === recipe.layers.length - 1) node.classList.add("layer-top");
+  return node;
+}
+
+/** The layers tab: the button that opens the library, and the map's layers, top of the map first. `world` is the
+ * world map's own group, when the map is of the world. */
+export function layersPanel(recipe, options, meta, set, actions, world = null) {
+  const add = el("button", { type: "button", id: "add-layer", class: "primary add-layer", text: "＋ 加入圖層", onclick: () => actions.openLibrary?.() });
+  const cards = [...recipe.layers].reverse()
+    .map((id) => [id, groupOf(id, recipe, options, meta, set, actions, world)])
+    .filter(([, node]) => node)
+    .map(([id, node]) => card(id, node, recipe, set));
+  const note = el("p", { class: "layers-note", text: "上面的圖層蓋在下面的上面。地形陰影和氣候分布圖永遠鋪在最底下。" });
+  return [add, ...cards, note];
+}

@@ -68,6 +68,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     static let frameName = "editor"
     static let recipeExtension = "geomap"
     static let recipeExtensions = [recipeExtension, "json"]
+    static let layerExtensions = ["kml", "kmz", "gpx", "geojson", "json", "csv", "txt", "tsv", "zip"]   // a layer of the user's own (geomaps/userdata.py)
     static let dataExtensions = ["zip", "tif", "tiff"]          // and folders: what the agencies' downloads come as (geomaps/intake.py)
     static let largestRecipeBytes = 200_000                     // the server takes a request of at most 256 KB
     static let leavingAnswerSeconds = 1.0                       // how long the page has to say whether it has changes
@@ -93,9 +94,10 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     let window: NSWindow
     private(set) var state = PageState()
     var heard: ((String) -> Void)?                              // development: every message from the page, as sent
-    /// Until when a file chooser that comes up is for a table to import, not a map. The page says so just before
-    /// it asks for the chooser; should none follow, the word must not be left to mark some later chooser.
-    private var choosingTableUntil = Date.distantPast
+    /// What a file chooser that comes up is for, when not a map ("table": figures to import; "layer": a layer of the
+    /// user's own), and until when. The page says so just before it asks for the chooser; should none follow, the
+    /// word must not be left to mark some later chooser.
+    private var choosing: (what: String, until: Date)?
     private static let choosingHolds = 2.0
     private var unheard: [String] = []                          // `--page-test`: what the page said before the script was there to hear
     private let muted: Bool                                     // `--page-test`: hears the page, tells it nothing, does nothing
@@ -266,8 +268,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         case "actions": state.can = news["can"] as? [String: Bool] ?? [:]
         case "document": documentSaid(news)
         case "opened": fileOpened(news)
-        case "choosing":                                        // the file chooser about to come up is for a table of figures
-            choosingTableUntil = news["what"] as? String == "table" ? Date().addingTimeInterval(Self.choosingHolds) : .distantPast
+        case "choosing":                                        // the file chooser about to come up is for a table or a layer
+            choosing = (news["what"] as? String).map { ($0, Date().addingTimeInterval(Self.choosingHolds)) }
         case "theme":                                           // the user's choice of light, dark or the system's
             let theme = news["theme"] as? String
             UserDefaults.standard.set(theme, forKey: Self.themeKey)
@@ -417,12 +419,16 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping ([URL]?) -> Void) {
-        // The page says beforehand when the file it is after is a table of figures and not a map (`choosing`).
-        let table = Date() < choosingTableUntil
-        choosingTableUntil = .distantPast
+        // The page says beforehand when the file it is after is a table of figures or a layer, not a map (`choosing`).
+        let what = choosing.flatMap { Date() < $0.until ? $0.what : nil }
+        choosing = nil
+        let table = what != nil
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = table ? [.commaSeparatedText, .tabSeparatedText, .plainText]
-            : Self.recipeExtensions.compactMap { UTType(filenameExtension: $0) }
+        switch what {
+        case "table": panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+        case "layer": panel.allowedContentTypes = Self.layerExtensions.compactMap { UTType(filenameExtension: $0) }
+        default: panel.allowedContentTypes = Self.recipeExtensions.compactMap { UTType(filenameExtension: $0) }
+        }
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = false
         panel.beginSheetModal(for: window) { [weak self] response in

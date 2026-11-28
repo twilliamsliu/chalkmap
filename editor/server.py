@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import hashlib
 import json
 import logging
@@ -28,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from geomaps import catalog, classify, contours, outlines, packs, prepare, recipe, render, templates, translate    # noqa: E402
+from geomaps import catalog, classify, contours, outlines, packs, prepare, recipe, render, templates, translate, userdata    # noqa: E402
 from geomaps import engine                                     # noqa: E402
 from geomaps.engine import Cancelled, EngineError              # noqa: E402
 from editor import host, terms                                 # noqa: E402
@@ -48,7 +49,7 @@ CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; c
                  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
 THUMBNAILS = "/api/thumbnail/"
 EXPORTS = {"png": "image/png", "pdf": "application/pdf"}
-MAX_BODY = 256 * 1024                          # a recipe is a few kilobytes
+MAX_BODY = 40 * 1024 * 1024                    # a recipe is a few kilobytes, but may carry the user's own layers (userdata)
 OUTLINES = threading.Lock()                    # one request at a time prepares an area's outlines
 ADDING = threading.Lock()                      # one data set added at a time (geomaps.packs)
 HOSTED_ONLY = ("/api/packs/add", "/api/packs/remove")     # a browser has no shell to hand over files
@@ -210,10 +211,32 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.FORBIDDEN, {"error": "在瀏覽器裡沒辦法加裝或移除圖資，請用「地理出圖」app"})
         answer = {"/api/cancel": self._cancel, "/api/outlines": self._outlines, "/api/terms": self._agree,
                   "/api/packs/add": self._add_data, "/api/packs/remove": self._remove_data,
-                  "/api/render": self._picture, "/api/export": self._picture}.get(path)
+                  "/api/render": self._picture, "/api/export": self._picture, "/api/layer-file": self._layer_file}.get(path)
         if answer is None:
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         return answer()
+
+    def _layer_file(self) -> None:
+        """A file of the user's own, sent as {"name", "data" (base64)}, read as layers to add to the map (`userdata.read`)."""
+        try:
+            body = self._body()
+            name = str(body.get("name") or "layer")
+            data = base64.b64decode(str(body.get("data") or ""), validate=True)
+            if not data or len(data) > userdata.MOST_BYTES:
+                return self._json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "檔案是空的，或超過 20 MB"})
+            suffix = Path(name).suffix.lower()
+            with tempfile.TemporaryDirectory(prefix="geomaps-layer-") as folder:
+                file = Path(folder) / f"upload{suffix}"
+                file.write_bytes(data)
+                layers = userdata.read(file, name)
+            return self._json(HTTPStatus.OK, {"layers": layers})
+        except userdata.DataError as error:
+            return self._json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": str(error)})
+        except (ValueError, binascii.Error, json.JSONDecodeError) as error:
+            return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
+        except Exception:
+            log.exception("reading a layer file failed")
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "這個檔案讀不出來"})
 
     def _picture(self) -> None:
         """/api/render (a preview, as a data URL beside the recipe completed) or /api/export (the file itself)."""

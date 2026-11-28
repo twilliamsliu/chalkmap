@@ -4,7 +4,10 @@
 
 import { el } from "./elements.js";
 import { group, editorOf, field, check, select, colourField, widthField, text, chips } from "./fields.js";
-import { plain, countiesGroup } from "./counties-controls.js";
+import { plain } from "./counties-controls.js";
+import { layersPanel, packAdded, BASES } from "./layers-controls.js";
+
+export { packAdded };
 import { notesPanel } from "./note-controls.js";
 
 export const PRESETS = {
@@ -14,7 +17,6 @@ export const PRESETS = {
   "東部": ["花蓮縣", "臺東縣"],
   "離島": ["澎湖縣", "金門縣", "連江縣"],
 };
-const NAME_SEPARATORS = /[、,，\s]+/;
 // The inspector's tabs, and the one showing. Which tab is open is how the user is working, not part of the map.
 const TABS = [["area", "範圍"], ["layers", "圖層"], ["text", "文字"], ["notes", "標註"], ["page", "紙張"]];
 let shownTab = "layers";
@@ -67,90 +69,19 @@ function areaGroup(recipe, options, set) {
         (on) => set({ "area.insets": on ? [...recipe.area.insets, region] : recipe.area.insets.filter((r) => r !== region), view: null }))))])),
   ]);
 }
-// Whether a data set the teacher adds (geomaps/packs.py) is there. Options from before there were any say nothing: then it is.
-export const packAdded = (options, id) => options.packs?.find((pack) => pack.id === id)?.available ?? true;
-// A layer whose data set is not added: why it is not drawn, and the way to add it. A recipe that asks for it keeps asking.
-function notAdded(layer, what, packName, onAdd, turnOff) {
-  return [
-    // A map that asks for the layer may be told to stop asking; one that does not cannot ask without the data.
-    ...(layer.show ? [check(`顯示${what}`, true, (v) => { if (!v) turnOff(); })] : []),
-    el("p", { class: "group-note", text: layer.show
-      ? `這張圖要畫${what}，但還沒加裝${packName}的圖資，所以暫時不會畫出來。加裝之後就會出現。`
-      : `要畫${what}，先加裝${packName}的圖資（自己從機關網站下載，程式會說明去哪裡下載）。` }),
-    el("button", { type: "button", class: "plain-button group-action", text: "圖資管理⋯", onclick: onAdd }),
-  ];
-}
-function contoursGroup(recipe, options, meta, set, actions) {
-  const layer = recipe.contours;
-  if (!packAdded(options, "elevation")) return group("等高線", "未加裝圖資", notAdded(layer, "等高線", "地形", () => actions.openPacks?.(["elevation"]), () => set({ "contours.show": false })));
-  const intervals = [["0", "自動"], ...options.intervals.map((i) => [String(i), `${i} 公尺`])];
-  const body = [check("顯示等高線", layer.show, (v) => set({ "contours.show": v }))];
-  if (layer.show) {
-    body.push(field("等高距", select(intervals, layer.interval, (v) => set({ "contours.interval": Number(v) }))));
-    body.push(check("標示高度", layer.labels, (v) => set({ "contours.labels": v })));
-  }
-  body.push(check("地形陰影（光從西北照來，印出來有立體感）", recipe.relief.show, (v) => set({ "relief.show": v })));
-  const shown = [layer.show && (meta.contourInterval ? `每 ${meta.contourInterval} 公尺` : "開"), recipe.relief.show && "陰影"].filter(Boolean);
-  const hint = shown.length ? shown.join("、") : "關";
-  return group("等高線", hint, body);
-}
-// A climate map over the land: annual rainfall or mean temperature. It takes the place of the counties' colours.
-function climateGroup(recipe, options, set) {
-  const layer = recipe.climate;
-  const body = [check("顯示氣候分布圖", layer.show, (v) => set({ "climate.show": v }))];
-  if (layer.show) {
-    body.push(field("畫什麼", select(Object.entries(options.climate).map(([key, c]) => [key, c.name]), layer.element, (v) => set({ "climate.element": v }))));
-    body.push(el("p", { class: "group-note", text: "1991–2020 年的平均，5 公里網格；畫氣候圖時，縣市不再依數值上色。金門、連江沒有氣溫資料。" }));
-  }
-  return group("氣候", layer.show ? options.climate[layer.element].name : "關", body);
-}
-
-// Climate charts beside the weather stations: which stations, chosen as chips.
-function stationsGroup(recipe, options, set) {
-  const layer = recipe.stations;
-  const body = [check("顯示測站氣候圖", layer.show, (v) => set({ "stations.show": v }))];
-  if (layer.show) {
-    body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "畫哪些測站" }),
-      el("div", { class: "chips chips-scroll" }, chips(options.stations, layer.names, (names) => set({ "stations.names": names })))]));
-    body.push(el("p", { class: "group-note", text: "中央氣象署有人站 1991–2020 年的月平均：長條是雨量、折線是氣溫，每張圖的刻度都一樣，可以互相比較。" }));
-  }
-  return group("測站氣候圖", layer.show ? `${layer.names.length} 站` : "關", body);
-}
-
-// The layers drawn over the map (roads, railways, ...), a group of switches for each heading they are listed under.
-function overlayGroups(recipe, options, set) {
-  const headings = [...new Set(options.overlays.map((overlay) => overlay.group))];
-  return headings.map((heading) => {
-    const mine = options.overlays.filter((overlay) => overlay.group === heading);
-    const shown = mine.filter((overlay) => recipe.overlays.includes(overlay.key));
-    const toggle = (key, on) => set({ overlays: options.overlays.map((o) => o.key).filter((k) => (k === key ? on : recipe.overlays.includes(k))) });
-    const body = mine.map((overlay) => check(overlay.label, recipe.overlays.includes(overlay.key), (v) => toggle(overlay.key, v)));
-    return group(heading, shown.length ? `${shown.length} 項` : "不顯示", body);
-  });
-}
-
-function riversGroup(recipe, options, meta, set, actions) {
-  const layer = recipe.rivers;
-  if (!packAdded(options, "rivers")) return group("河川", "未加裝圖資", notAdded(layer, "河川", "河川", () => actions.openPacks?.(["rivers"]), () => set({ "rivers.show": false })));
-  const body = [check("顯示河川", layer.show, (v) => set({ "rivers.show": v }))];
-  if (layer.show) {
-    body.push(check("顯示支流", layer.tributaries, (v) => set({ "rivers.tributaries": v })));
-    const names = el("textarea", { rows: 2, onchange: () => set({ "rivers.names": names.value.split(NAME_SEPARATORS).filter(Boolean) }) });
-    names.value = layer.names.join("、");
-    body.push(field("要標名稱的河川（用頓號分開，留空就不標）", names));
-    if (meta.riverNames?.length) {
-      body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: `這個範圍裡的河川（${meta.riverNames.length} 條，點一下切換）` }),
-        el("div", { class: "chips chips-scroll" }, chips(meta.riverNames, layer.names, (list) => set({ "rivers.names": list })))]));
-    }
-  }
-  return group("河川", layer.show ? "開" : "關", body);
-}
+// A map of another base starts from that base's own layer alone; the user's own layers, which have their places
+// in longitude and latitude, come along. The recipe at hand is read through `current`, set by buildControls.
+let current = null;
+const layersFor = (base) => {
+  const own = (current?.layers ?? []).filter((item) => item.startsWith("file:"));
+  return { layers: [BASES[base], ...own], hidden: [] };
+};
 // What changes with the kind of map: a world map lies on its side and has no single scale or north.
 export function baseChanges(base, options) {
   const d = options.default;
   return base === "world"
-    ? { base, view: null, "page.orientation": "landscape", "show.northArrow": false, "show.scaleBar": false, title: "世界各國", subtitle: "" }
-    : { base, view: null, "page.orientation": "portrait", "show.northArrow": true, "show.scaleBar": true, title: d.title, subtitle: d.subtitle };
+    ? { base, view: null, "page.orientation": "landscape", "show.northArrow": false, "show.scaleBar": false, title: "世界各國", subtitle: "", ...layersFor(base) }
+    : { base, view: null, "page.orientation": "portrait", "show.northArrow": true, "show.scaleBar": true, title: d.title, subtitle: d.subtitle, ...layersFor(base) };
 }
 function baseGroup(recipe, options, set) {
   const bases = [["taiwan", "臺灣"], ...(options.worldAvailable ? [["world", "世界"]] : [])];
@@ -270,11 +201,10 @@ export function buildControls(form, recipe, options, meta, set, actions) {
   const held = [...form.querySelectorAll(focusable)].indexOf(document.activeElement);
   const heldTag = document.activeElement?.tagName;
   const world = recipe.base === "world";
+  current = recipe;
   const panels = {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
-    layers: world ? [worldLayerGroup(recipe, options, set)]
-      : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set, actions), riversGroup(recipe, options, meta, set, actions),
-        climateGroup(recipe, options, set), stationsGroup(recipe, options, set), ...overlayGroups(recipe, options, set)],
+    layers: layersPanel(recipe, options, meta, set, actions, world ? worldLayerGroup(recipe, options, set) : null),
     text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
     notes: notesPanel(recipe, meta, set, actions),
     page: [pageGroup(recipe, options, set)],

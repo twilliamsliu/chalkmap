@@ -51,29 +51,68 @@ test("figures by township are read from a county and a township in two cells", a
   await drawn();
 });
 
-test("overlays are switched on in their groups and credited under the map", async () => {
+test("layers come from the library, in the order they are listed, and can be hidden, moved and taken away", async () => {
   $("rail").querySelector('[data-tab="layers"]').click();
-  labelled("國道", group("交通")).click();
-  labelled("國家公園", group("自然保育")).click();
+  addLayer("highway");
   await drawn();
-  const recipe = await recipeNow();
-  equal(recipe.overlays, ["national_park", "highway"], "in the catalogue's order");
-  check(group("交通").querySelector(".group-title").textContent.includes("1 項"), "the group counts them");
+  addLayer("national_park");
+  await drawn();
+  let recipe = await recipeNow();
+  equal([recipe.layers, recipe.overlays], [["counties", "highway", "national_park"], ["national_park", "highway"]], "listed as added, drawn by the catalogue");
+  equal([...document.querySelectorAll("#controls .layer-card")].map((c) => c.dataset.layer), ["national_park", "highway", "counties"], "the top of the map first");
+  $("add-layer").click();
+  check(document.querySelector('#library [data-layer="highway"]').disabled, "one on the map is not offered again");
+  $("library-close").click();
+  layerTool("highway", "up").click();
+  await drawn();
+  equal((await recipeNow()).layers, ["counties", "national_park", "highway"], "moved up");
+  layerTool("highway", "eye").click();
+  await drawn();
+  recipe = await recipeNow();
+  equal([recipe.hidden, recipe.overlays], [["highway"], ["national_park"]], "hidden, not drawn, still listed");
+  layerTool("highway", "remove").click();
+  await drawn();
+  recipe = await recipeNow();
+  equal([recipe.layers, recipe.hidden], [["counties", "national_park"], []], "taken away");
+  check(!layerTool("counties", "remove") && layerTool("counties", "up").disabled, "the base stays");
 });
 
-test("a climate map takes the place of the figures, and shaded relief waits for the elevation model", async () => {
-  labelled("顯示氣候分布圖", group("氣候")).click();
+test("a climate map comes from the library and takes the place of the figures", async () => {
+  addLayer("climate");
   await drawn();
-  choose(fieldOf(group("氣候"), "畫什麼"), "temp");
+  choose(fieldOf(group("氣候分布圖"), "畫什麼"), "temp");
   await drawn();
   const recipe = await recipeNow();
   equal(recipe.climate, { show: true, element: "temp" }, "the recipe");
-  check(labelled("地形陰影（光從西北照來，印出來有立體感）", group("等高線")), "the relief switch is beside the contours");
+  addLayer("relief");
+  await drawn();
+  check(group("地形陰影"), "shaded relief has its own layer");
 });
 
 test("climate charts are drawn beside the stations chosen", async () => {
-  labelled("顯示測站氣候圖", group("測站氣候圖")).click();
+  addLayer("stations");
   await drawn();
   equal((await recipeNow()).stations.show, true, "on");
   check(group("測站氣候圖").querySelector(".group-title").textContent.includes("8 站"), "eight stations to start with");
+});
+
+test("a file of one's own is read into layers, a point layer and a line layer, each with its look", async () => {
+  const kml = `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+    <Placemark><name>台北101</name><Point><coordinates>121.5645,25.0340,0</coordinates></Point></Placemark>
+    <Placemark><name>路線</name><LineString><coordinates>121.56,25.03 121.44,25.17</coordinates></LineString></Placemark></Document></kml>`;
+  $("add-layer").click();
+  const input = $("library-input");
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([kml], "校外教學.kml", { type: "application/vnd.google-earth.kml+xml" }));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change"));
+  await until(() => !$("library").open, "the file to be read");
+  await drawn();
+  const recipe = await recipeNow();
+  equal(recipe.files.map((f) => [f.name, f.shape, f.geojson.features.length]), [["校外教學（點）", "point", 1], ["校外教學（線）", "line", 1]], "two layers");
+  check(recipe.files[0].colour !== recipe.files[1].colour, "told apart by colour");
+  check(recipe.layers.slice(-2).every((id) => id.startsWith("file:")), "on top of the map");
+  choose(fieldOf(group("校外教學（點）"), "在圖上標示"), "名稱");
+  await drawn();
+  equal((await recipeNow()).files[0].labels, "名稱", "named on the map");
 });

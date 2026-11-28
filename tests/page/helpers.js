@@ -57,6 +57,14 @@ function choose(control, value, event = "change") {
   control.value = value;
   control.dispatchEvent(new Event(event, { bubbles: true }));
 }
+// The layers tab: adding one from the library, and a tool of one on the map ("eye", "up", "down", "remove").
+const addLayer = (id) => {
+  $("add-layer").click();
+  const item = document.querySelector(`#library [data-layer="${id}"]`);
+  check(item && !item.disabled, `the library offers ${id}`);
+  item.click();
+};
+const layerTool = (id, tool) => document.querySelector(`#controls [data-layer="${id}"] [data-tool="${tool}"]`);
 const segment = (holder, text) => [...holder.children].find((b) => b.textContent === text);
 const pressed = (holder) => [...holder.children].find((b) => b.getAttribute("aria-pressed") === "true")?.textContent;
 

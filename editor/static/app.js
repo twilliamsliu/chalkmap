@@ -15,7 +15,8 @@ import { nudge, bindView } from "./view.js";
 import { focus, bindFocus } from "./focus.js";
 import { prefer, applyPrefs, openSettings, bindLooks } from "./looks.js";
 import { saveRecipe, recipeSaved, exportAs, printMap, openRecipe, rememberPicture, fillResolution } from "./files.js";
-import { bindImporter } from "./import.js";
+import { bindImporter, openImporter } from "./import.js";
+import { bindLibrary } from "./library.js";
 import { bindTour, startTour } from "./tour.js";
 import { bindWelcome, askForTerms, whenAgreed } from "./welcome.js";
 import { bindPacks, openPacks, addData } from "./packs.js";
@@ -172,6 +173,7 @@ async function start() {
   bindFocus();
   bindLooks();
   bindImporter();
+  bindLibrary(openImporter);
   bindTour();
   bindWelcome();
   bindPacks();

@@ -4,7 +4,7 @@ test("a slow preview shows a card with its step and seconds, and leaves the sett
   await start("density");
   const server = slowServer();
   server.say("準備等高線資料");
-  labelled("顯示等高線").click();
+  addLayer("contours");
   await until(() => !$("busy").hidden, "the card");
   await until(() => $("busy").querySelector(".wait-stage").textContent === "準備等高線資料", "the step");
   await until(() => /^\d+ 秒$/.test($("busy").querySelector(".wait-seconds").textContent), "the seconds");
@@ -19,7 +19,7 @@ test("a slow preview shows a card with its step and seconds, and leaves the sett
 
 test("a change made while a drawing is on its way is drawn after it, and both recipes survive", async () => {
   const server = slowServer();
-  labelled("顯示河川").click();
+  addLayer("rivers");
   await until(() => server.held() === 1, "the first drawing to be asked for");
   labelled("顯示縣市界線").click();
   await sleep(500);
@@ -34,7 +34,7 @@ test("a change made while a drawing is on its way is drawn after it, and both re
 test("calling a preview off keeps the picture before it and says how to draw again", async () => {
   const picture = $("preview").src;
   const server = slowServer();
-  labelled("顯示河川").click();
+  layerTool("rivers", "eye").click();
   await until(() => !$("busy").hidden, "the card");
   $("busy").querySelector(".wait-cancel").click();
   await until(() => status().startsWith("已取消出圖"), "the status to say it was called off");
@@ -42,7 +42,7 @@ test("calling a preview off keeps the picture before it and says how to draw aga
   check($("message").hidden, "calling off is not an error");
   check(status().includes("更新預覽"), `the status points to the button: ${status()}`);
   await canBe({ export: false, refresh: true });
-  equal((await recipeNow()).rivers.show, false, "the settings changed are kept");
+  equal((await recipeNow()).hidden, ["rivers"], "the settings changed are kept");
   server.stop();
   $("refresh").click();
   await drawn("drawing again");

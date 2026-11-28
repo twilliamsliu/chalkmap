@@ -2,7 +2,7 @@
 // draw. Nothing is drawn until then, so the first picture already looks like what the user had in mind.
 import { el } from "./elements.js";
 import { chips, check, select, field } from "./fields.js";
-import { PRESETS, baseChanges, packAdded } from "./controls.js";
+import { PRESETS, baseChanges } from "./controls.js";
 import { figureChanges } from "./counties-controls.js";
 
 const CONTENTS = [["density", "人口密度"], ["plain", "只要底圖"], ["none", "空白填充圖"]];
@@ -17,16 +17,6 @@ function step(number, title, children) {
     el("h3", { class: "start-step-title" }, [el("span", { class: "start-step-number", text: number }), el("span", { text: title })]),
     ...children,
   ]);
-}
-
-// A layer to tick, or, when its data set is not added, a switch that cannot be turned on and says why.
-function layerCheck(label, packName, pack, checked, options, onChange) {
-  const box = check(label, checked && packAdded(options, pack), onChange);
-  if (packAdded(options, pack)) return box;
-  box.querySelector("input").disabled = true;
-  box.title = `要先在「圖資管理」加裝${packName}的圖資`;
-  box.append(el("span", { class: "check-note", text: `（要先加裝${packName}圖資）` }));
-  return box;
 }
 
 function taiwanSteps(recipe, options, set) {
@@ -44,10 +34,9 @@ function taiwanSteps(recipe, options, set) {
         (v) => set(figureChanges(recipe, options, v, recipe.data.source)))),
       field("底色", select(CONTENTS, recipe.counties.fill, (v) => set({ "counties.fill": v }))),
       el("div", { class: "checks" }, [
-        layerCheck("等高線", "地形", "elevation", recipe.contours.show, options, (v) => set({ "contours.show": v })),
-        layerCheck("河川", "河川", "rivers", recipe.rivers.show, options, (v) => set({ "rivers.show": v })),
         check(`${options.levels[recipe.counties.level]}名稱`, recipe.counties.labels !== "none", (v) => set({ "counties.labels": v ? "name" : "none" })),
       ]),
+      el("p", { class: "start-note", text: "其他圖層（等高線、河川、交通、自然保育、災害潛勢、氣候、自己的檔案）開始以後，在右邊「圖層」分頁按「＋ 加入圖層」。" }),
     ]),
   ];
 }

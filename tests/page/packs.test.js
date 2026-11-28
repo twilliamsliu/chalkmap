@@ -108,7 +108,7 @@ test("a map that asks for rivers not added is drawn without them, says so, and k
   check(!$("pack-alert").hidden && $("pack-alert").textContent.includes("河川"), `the alert beside the sheet: ${$("pack-alert").textContent}`);
   const riversGroup = [...document.querySelectorAll("#controls .group")].find((g) => g.textContent.includes("還沒加裝河川"));
   check(riversGroup, "the rivers group says why");
-  check(labelled("顯示河川", riversGroup)?.checked === true, "and the layer can still be turned off there");
+  check(riversGroup.querySelector('[data-tool="eye"]')?.getAttribute("aria-pressed") === "true", "and the layer can still be hidden or taken away there");
   equal((await recipeNow()).rivers.show, true, "the recipe keeps its rivers");
   $("pack-alert").click();
   await until(() => $("packs").open, "the dialog, from the alert");
