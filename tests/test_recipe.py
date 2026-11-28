@@ -332,7 +332,7 @@ class FormatAndLegendWordsTest(unittest.TestCase):
         self.assertEqual(data["format"], {"decimals": -1, "grouping": True, "scale": "萬", "unit": "人"})
 
     def test_a_wrong_format_is_refused(self):
-        for fmt in ({"scale": "千"}, {"decimals": 7}, {"unit": "很長很長很長的單位名稱"}, "萬"):
+        for fmt in ({"scale": "千"}, {"decimals": 7}, {"decimals": True}, {"decimals": 1.0}, {"unit": "很長很長很長的單位名稱"}, "萬"):
             with self.subTest(fmt=fmt), self.assertRaises(recipe.RecipeError):
                 recipe.normalize({"data": {"format": fmt}}, CAT)
 
@@ -344,8 +344,9 @@ class FormatAndLegendWordsTest(unittest.TestCase):
     def test_legend_columns_note_and_layers_left_out(self):
         legend = recipe.normalize({"legend": {"columns": 2, "note": "  人口以戶籍為準 ", "omit": ["rivers", "rivers"]}}, CAT)["legend"]
         self.assertEqual((legend["columns"], legend["note"], legend["omit"]), (2, "人口以戶籍為準", ["rivers"]))
-        with self.assertRaises(recipe.RecipeError):
-            recipe.normalize({"legend": {"columns": 5}}, CAT)
+        for columns in (5, True, 2.0, "2"):
+            with self.subTest(columns=columns), self.assertRaises(recipe.RecipeError):
+                recipe.normalize({"legend": {"columns": columns}}, CAT)
 
     def test_a_template_label_needs_words(self):
         counties = recipe.normalize({"counties": {"labels": "template", "template": "{名稱}：{數值}"}}, CAT)["counties"]

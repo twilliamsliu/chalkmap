@@ -83,7 +83,8 @@ class RecipeError(ValueError):
 
 
 def _choice(value, allowed, what: str):
-    if value not in allowed:
+    # Of the same type as well as equal: True and 1.0 are equal to 1, and would reach the drawing as no number it can use.
+    if not any(type(value) is type(one) and value == one for one in allowed):
         raise RecipeError(f"{what}：不認得「{value}」")
     return value
 
