@@ -32,6 +32,13 @@ export function showTab(form, key) {
 const SHOWN = [["title", "標題"], ["subtitle", "副標題"], ["legend", "圖例"], ["northArrow", "指北針"], ["scaleBar", "比例尺"],
   ["graticule", "經緯線"]];       // the sources are always printed: the data's licence asks it of every map made from it
 // Fills the Display menu. Built once and then only re-marked, so the switch in use keeps the focus.
+// The preview as colour-blind eyes see it: on screen only, not part of the map or of what is exported.
+const VISION_CHOICES = [["", "一般"], ["protan", "紅色盲（第一型）"], ["deutan", "綠色盲（第二型）"], ["tritan", "藍色盲（第三型）"]];
+function visionChoice() {
+  const choice = select(VISION_CHOICES, "", (v) => { document.getElementById("preview").dataset.vision = v; });
+  choice.id = "vision";
+  return el("label", { class: "menu-field" }, [el("span", { text: "模擬色盲看到的樣子（只在畫面上）" }), choice]);
+}
 export function buildDisplay(holder, recipe, set) {
   if (!holder.childElementCount) {
     const row = (key, label, onChange) => {
@@ -43,7 +50,9 @@ export function buildDisplay(holder, recipe, set) {
       el("p", { class: "menu-title", text: "圖上要顯示" }),
       ...SHOWN.map(([key, label]) => row(key, label, (on) => set({ [`show.${key}`]: on }))),
       el("hr", { class: "menu-rule" }),
-      row("grey", "黑白（影印用）", (on) => set({ colour: on ? "grey" : "colour" })));
+      row("grey", "黑白（影印用）", (on) => set({ colour: on ? "grey" : "colour" })),
+      el("hr", { class: "menu-rule" }),
+      visionChoice());
   }
   for (const box of holder.querySelectorAll("[data-target]")) {
     const key = box.dataset.target;

@@ -2,10 +2,18 @@
 // (and the user's own colours), their borders and names.
 
 import { el } from "./elements.js";
+import { confused } from "./colour-vision.js";
 import { blend, browserStore, keepSaved, lastPalette, rememberLast, savedPalettes, withSaved, withoutSaved } from "./palettes.js";
 import { group, editorOf, field, check, select, widthField, text, chips, range } from "./fields.js";
 
 // A strip of a palette's colours, light to dark.
+// Whether red-green colour-blind eyes still tell a palette's classes apart: a mark beside its name.
+function safeMark(colours) {
+  const mixed = confused(colours);
+  return el("span", { class: "palette-safe", "data-safe": String(!mixed.length),
+    title: mixed.length ? `紅綠色盲可能分不出：${mixed.map(([a, b]) => `第 ${a}、${b} 級`).join("；")}` : "紅綠色盲也分得出每一級",
+    text: mixed.length ? "色盲難分" : "色盲可分" });
+}
 function ramp(colours) {
   return el("span", { class: "palette-ramp" }, colours.map((colour) => {
     const swatch = el("span");
@@ -183,7 +191,7 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   };
   const palettes = Object.entries(options.palettes).map(([name, colours]) => el("button", {
     type: "button", class: "palette", "aria-pressed": String(!grey && layer.palette === name), onclick: () => set({ "counties.palette": name }),
-  }, [el("span", { text: name }), ramp(colours)]));
+  }, [el("span", { text: name }), ramp(colours), safeMark(colours)]));
   // A map that has colours of its own goes back to them. One that never had any starts from the colours
   // used last on this computer, or else from the palette in use.
   const untouched = layer.custom.join() === options.default.counties.custom.join();
@@ -193,7 +201,7 @@ export function countiesGroup(recipe, options, meta, set, actions) {
     applyCustom(lastPalette(browserStore(), options.rampSteps.length) ?? options.palettes[layer.palette] ?? layer.custom);
   };
   palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom), onclick: pickCustom },
-  [el("span", { text: options.customPalette }), ramp(layer.custom)]));
+  [el("span", { text: options.customPalette }), ramp(layer.custom), safeMark(layer.custom)]));
   const level = layer.level;
   const labels = [["name", "顯示名稱"], ...(level === "town" ? [] : [["number", "顯示編號"]]), ["template", "名稱加數值（自訂）"], ["none", "不顯示"]];
   const body = [

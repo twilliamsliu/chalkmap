@@ -648,7 +648,7 @@ select {
 .chip-quiet { border-style: dashed; font-size: var(--text-xs); color: var(--muted); }
 
 .palettes { display: grid; gap: 0.2rem; }
-.palette { display: grid; grid-template-columns: 4.6rem 1fr; align-items: center; gap: var(--space-2); cursor: pointer; padding: 0.22rem 0.4rem; font-size: var(--text-sm); text-align: left; background: none; border: 1.5px solid transparent; border-radius: var(--radius-small); }
+.palette { display: grid; grid-template-columns: 4.6rem 1fr auto; align-items: center; gap: var(--space-2); cursor: pointer; padding: 0.22rem 0.4rem; font-size: var(--text-sm); text-align: left; background: none; border: 1.5px solid transparent; border-radius: var(--radius-small); }
 .palette:hover { background: var(--bg); }
 .palette[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .palette-ramp { display: flex; height: 0.95rem; border-radius: var(--radius-mark); overflow: hidden; }
@@ -753,3 +753,20 @@ select {
 .sub-fields > summary { cursor: pointer; font-size: var(--text-sm); color: var(--soft-text); list-style-position: inside; }
 .sub-fields[open] > summary { color: var(--text); font-weight: 600; margin-bottom: 0.2rem; }
 .sub-fields > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* Colour-blind eyes (colour-vision.js): a mark on each palette, and the preview as they see it. */
+.palette-safe { font-size: 0.66rem; padding: 0 0.45em; border-radius: var(--radius-pill); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.palette-safe[data-safe="false"] { color: var(--warn); border-color: var(--warn); }
+.vision-filters { position: absolute; width: 0; height: 0; overflow: hidden; }
+.preview[data-vision="protan"] { filter: url(#vision-protan); }
+.preview[data-vision="deutan"] { filter: url(#vision-deutan); }
+.preview[data-vision="tritan"] { filter: url(#vision-tritan); }
+.menu-field { display: grid; gap: 0.3rem; padding: 0.3rem 0.5rem; font-size: var(--text-sm); color: var(--soft-text); }
+
+/* The sheet of keys (shortcuts.js). */
+.shortcut-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--space-4) var(--space-6); }
+.shortcut-title { margin: 0 0 0.35rem; font-size: var(--text-sm); color: var(--soft-text); }
+.shortcut-keys { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 0.8rem; margin: 0; font-size: var(--text-sm); }
+.shortcut-keys dd { margin: 0; align-self: center; }
+.shortcut-keys kbd { display: inline-block; min-width: 1.6em; padding: 0.05em 0.45em; text-align: center; font: inherit; font-size: var(--text-xs);
+  color: var(--text); background: var(--sunken); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 5px; }

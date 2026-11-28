@@ -97,6 +97,12 @@
     <div id="desk" class="desk">
       <div id="page" class="page">
         <img id="preview" class="preview" alt="地圖預覽">
+        <svg class="vision-filters" aria-hidden="true" width="0" height="0">
+          <!-- colour-vision.js VISIONS, as filters: Machado et al. (2009), full severity, in linear RGB -->
+          <filter id="vision-protan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.152286 1.052583 -0.204868 0 0  0.114503 0.786281 0.099216 0 0  -0.003882 -0.048116 1.051998 0 0  0 0 0 1 0"/></filter>
+          <filter id="vision-deutan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter>
+          <filter id="vision-tritan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="1.255528 -0.076749 -0.178779 0 0  -0.078411 0.930809 0.147602 0 0  0.004733 0.691367 0.303900 0 0  0 0 0 1 0"/></filter>
+        </svg>
         <div id="frame" class="frame" tabindex="0" aria-label="地圖範圍。拖曳可平移，滾輪或加減鍵可縮放"></div>
         <div id="spots" class="spots"></div>
       </div>
@@ -170,6 +176,7 @@
     <p class="settings-note">這些只記在這台電腦上，不會存進地圖檔。</p>
     <div class="settings-foot">
       <button type="button" id="settings-tour" class="plain-button">重看導覽</button>
+      <button type="button" id="settings-shortcuts" class="plain-button">快捷鍵（?）</button>
       <button type="button" id="close-settings" class="primary settings-done">完成</button>
     </div>
   </dialog>
@@ -225,6 +232,13 @@
       <button type="button" id="packs-choose" class="plain-button">選擇檔案⋯</button>
       <button type="button" id="packs-done" class="primary settings-done">完成</button>
     </div>
+  </dialog>
+
+  <dialog id="shortcuts" class="settings shortcuts" aria-labelledby="shortcuts-title">
+    <h2 id="shortcuts-title" class="settings-title">快捷鍵</h2>
+    <p id="shortcuts-note" class="settings-note" hidden>⌘ 開頭的是「地理出圖」程式選單的按鍵；在瀏覽器裡請用畫面上的按鈕（還原、重做除外）。</p>
+    <div id="shortcuts-list" class="shortcut-groups"></div>
+    <div class="settings-foot"><button type="button" id="shortcuts-close" class="primary settings-done">知道了</button></div>
   </dialog>
 
   <dialog id="wait" class="wait" aria-labelledby="wait-title">

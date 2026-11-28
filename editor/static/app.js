@@ -18,6 +18,7 @@ import { saveRecipe, recipeSaved, exportAs, copyPicture, printMap, openRecipe, r
 import { bindImporter, openImporter } from "./import.js";
 import { bindLibrary } from "./library.js";
 import { bindMode } from "./mode.js";
+import { bindShortcuts, openShortcuts } from "./shortcuts.js";
 import { bindTour, startTour } from "./tour.js";
 import { bindWelcome, askForTerms, whenAgreed } from "./welcome.js";
 import { bindPacks, openPacks, addData } from "./packs.js";
@@ -93,6 +94,7 @@ function bindEditing() {
     travel(event.shiftKey ? stepForward : stepBack);
   });
   $("settings-tour").addEventListener("click", () => { dom.settings.close(); if (allowed().tour) startTour(); });
+  $("settings-shortcuts").addEventListener("click", () => { dom.settings.close(); openShortcuts(); });
   dom.exportPng.addEventListener("click", () => exportAs("png"));
   dom.exportCopy.addEventListener("click", () => { dom.exportMenu.open = false; copyPicture(); });
   dom.exportPdf.addEventListener("click", () => exportAs("pdf"));
@@ -177,6 +179,7 @@ async function start() {
   bindImporter();
   bindLibrary(openImporter);
   bindMode();
+  bindShortcuts();
   bindTour();
   bindWelcome();
   bindPacks();
