@@ -31,7 +31,7 @@ def check_resolution(dpi, choices: dict, page: dict, vector: bool = False) -> in
     return dpi
 
 
-def render(given: dict, out: Path, dpi: int, cat: catalog.Catalog | None = None) -> dict:
+def render(given: dict, out: Path, dpi: int, cat: catalog.Catalog | None = None, canvas: tuple | None = None) -> dict:
     """Draws the recipe to `out` (.png or .pdf). Returns {"recipe": normalized, "meta": ..., "notes": [...]}.
 
     A layer whose data set the teacher has not added is left out of the drawing, and named in the meta's
@@ -43,7 +43,7 @@ def render(given: dict, out: Path, dpi: int, cat: catalog.Catalog | None = None)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
     drawn, missing = packs.drawable(normalized, catalog.PACKS_FOLDER, catalog.CARRIED_FOLDER)
-    job = translate.build(drawn, cat, out, dpi)
+    job = translate.build(drawn, cat, out, dpi, canvas)
     job.meta["missingPacks"] = missing
     engine.stage(STAGE_DRAWING)
     notes = engine.run(job.data, job.commands)

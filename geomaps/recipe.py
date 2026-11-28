@@ -27,6 +27,10 @@ DEFAULT = {
     "page": {"size": "a4", "orientation": "portrait", "width": 210, "height": 297},
     "area": {"counties": [], "regions": [catalog.MAIN_ISLAND, "澎湖"], "insets": []},
     "view": None,                             # None fits the area; else {"center": [lon, lat], "scale": n}
+    # Where the map stands on the canvas, the screen the map is first worked on before any paper is chosen:
+    # None fits the area; else its centre and scale, and the canvas's size in millimetres when they were set.
+    # A sheet with no view of its own shows what the canvas showed.
+    "canvas": None,
     "colour": "colour",                       # or "grey", for photocopying
     "font": "Noto Sans TC",
     "title": "臺灣各縣市人口密度",
@@ -214,6 +218,18 @@ def _view(view, base: str) -> dict | None:
     return {"center": [lon, lat], "scale": round(_number(view.get("scale"), *SCALE, "比例尺"))}
 
 
+CANVAS_MM = (20, 3000)
+
+
+def _canvas(canvas, base: str) -> dict | None:
+    if canvas is None:
+        return None
+    if not isinstance(canvas, dict):
+        raise RecipeError("畫布範圍：格式不對")
+    view = _view({"center": canvas.get("center"), "scale": canvas.get("scale")}, base)
+    return {**view, "width": _number(canvas.get("width"), *CANVAS_MM, "畫布寬度"), "height": _number(canvas.get("height"), *CANVAS_MM, "畫布高度")}
+
+
 def _world(world: dict, codes: list) -> dict:
     continents = _names(world["continents"], list(catalog.CONTINENTS), "洲") or list(catalog.CONTINENTS)
     return {
@@ -345,6 +361,7 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "page": page,
         "area": area,
         "view": _view(r["view"], base),
+        "canvas": _canvas(r["canvas"], base),
         "colour": _choice(r["colour"], ["colour", "grey"], "色彩"),
         "font": _choice(r["font"], list(catalog.FONTS), "字型"),
         "title": title,

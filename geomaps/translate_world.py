@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import catalog, graticule, prepare, sheet
 from .engine import cmd, gp
-from .layout import (COLOURS, NAMES, POINT_PLACEMENT, SHAPE_RANK, WHITE, Job, Legend, add_files, compose, frame_of, label_commands,
+from .layout import (COLOURS, NAMES, POINT_PLACEMENT, SHAPE_RANK, WHITE, Job, Legend, add_files, compose, compose_canvas, frame_of, label_commands,
                         add_name_points, sql_list)
 
 DEGREE_METRES = 111_319.49                    # the engine's world projections: a degree on the equator, both ways
@@ -146,7 +146,7 @@ def add_graticule(job: Job, view: sheet.View, frame: sheet.Rect, projection: str
     job.commands += cmd("layer.priority", {"layer": GRATICULE, "value": -1})      # under the land: it shows over the sea
 
 
-def build(recipe: dict, out: Path, dpi: int) -> Job:
+def build(recipe: dict, out: Path, dpi: int, canvas: tuple | None = None) -> Job:
     """Everything needed to draw a normalized world recipe to `out`."""
     if "world" in recipe.get("hidden", []):     # the countries hidden: nothing of them is drawn
         recipe = {**recipe, "world": {**recipe["world"], "fill": "none", "borders": False, "labels": "none", "highlight": []}}
@@ -170,7 +170,7 @@ def build(recipe: dict, out: Path, dpi: int) -> Job:
     for priority, name in enumerate(stack):
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})
 
-    frame = frame_of(recipe)
+    frame = sheet.Rect(0, 0, *canvas) if canvas else frame_of(recipe)
     centre_lon = catalog.CENTRES[layer["centre"]][1] if whole_world else None
     view = sheet.View(**recipe["view"]) if recipe["view"] else fit(box, frame, layer["projection"], centre_lon)
     fitted = fit(box, frame, layer["projection"], centre_lon)
@@ -184,6 +184,9 @@ def build(recipe: dict, out: Path, dpi: int) -> Job:
         add_name_points(job, points, NAMES, country_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), len(stack))
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": projection})
     # The engine's own graticule does not appear in these projections; the lines above are ours.
-    compose(recipe, job, colours, frame, view, Legend("", rows), out, dpi, [], engine_graticule=False)
+    if canvas:
+        compose_canvas(recipe, job, colours, canvas, view, Legend("", rows), out, dpi)
+    else:
+        compose(recipe, job, colours, frame, view, Legend("", rows), out, dpi, [], engine_graticule=False)
     job.meta["metresPerDegree"] = metres_per_degree(layer["projection"], view.center[1])
     return job

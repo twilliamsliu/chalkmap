@@ -37,7 +37,7 @@ class MissingDataTest(unittest.TestCase):
         from geomaps import catalog, translate
         seen = {}
 
-        def build(recipe, cat, out, dpi):
+        def build(recipe, cat, out, dpi, canvas=None):
             seen["rivers"] = recipe["rivers"]["show"]
             return layout.Job([], [], {})
 

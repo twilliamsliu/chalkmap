@@ -217,6 +217,35 @@ def _sources(paper: sheet.Sheet, recipe: dict, frame: sheet.Rect, ink: str, plac
                    size=sheet.SOURCE_SIZE, color=ink)
 
 
+def compose_canvas(recipe: dict, job: Job, colours: dict, size: tuple, view: sheet.View, legend: Legend, out: Path, dpi: int,
+                   to_page=None, charts=None) -> None:
+    """The map alone, filling a canvas of `size` millimetres: no title, legend, furniture or sources, which belong
+    to the sheet. The notes held on the map are drawn, those on the paper are not. The legend's title and rows go
+    in the meta, for the page to show beside the canvas."""
+    width, height = size
+    frame = sheet.Rect(0, 0, width, height)
+    paper = sheet.Sheet(recipe["font"], width, height)
+    paper.frame(frame, view, False)
+    if charts:
+        charts(paper)
+    on_map = [note for note in recipe["notes"] if note.get("anchor") == "map"]
+    places = notes.placed(on_map, frame, to_page, frame)
+    notes.draw(paper, on_map, places)
+    job.commands += paper.commands + cmd("layout.export", {"path": str(out), "dpi": dpi})
+    job.meta.update({"page": {"width": width, "height": height}, "frame": {"x": 0, "y": 0, "w": width, "h": height},
+                     "view": {"center": view.center, "scale": view.scale}, "fitted": recipe.get("canvas") is None,
+                     "elements": [], "notes": [], "canvas": True, "legend": {"title": legend.title, "rows": legend.rows}})
+
+
+def view_from_canvas(recipe: dict, frame: sheet.Rect) -> sheet.View | None:
+    """A sheet's view that shows what the canvas showed, when the sheet has none of its own: the same centre, the
+    scale such that the canvas's whole width and height fit the frame."""
+    canvas = recipe.get("canvas")
+    if recipe.get("view") or not canvas:
+        return None
+    return sheet.View(canvas["center"], round(canvas["scale"] * max(canvas["width"] / frame.w, canvas["height"] / frame.h)))
+
+
 def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
             out: Path, dpi: int, insets: list, engine_graticule: bool = True, to_page=None, charts=None) -> None:
     """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.

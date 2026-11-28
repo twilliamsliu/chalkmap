@@ -91,6 +91,20 @@ def check_packs() -> None:
     threading.Thread(target=packs.verify_all, args=[catalog.PACKS_FOLDER], daemon=True).start()
 
 
+CANVAS_MM = (20, 3000)
+
+
+def canvas_of(payload: dict) -> tuple | None:
+    """The canvas a request asks to draw on ([width, height] in millimetres), or None for the sheet."""
+    size = payload.get("canvas")
+    if size is None:
+        return None
+    if (not isinstance(size, list) or len(size) != 2
+            or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and CANVAS_MM[0] <= v <= CANVAS_MM[1] for v in size)):
+        raise ValueError("canvas must be [width, height] in millimetres")
+    return (round(float(size[0]), 1), round(float(size[1]), 1))
+
+
 def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
     """What the page needs to build its controls. `hosted` says an application shell shows the page."""
     return {
@@ -253,9 +267,12 @@ class Handler(BaseHTTPRequestHandler):
             choices = render.PREVIEW_CHOICES if preview else render.EXPORT_CHOICES
             wanted = payload.get("dpi", render.PREVIEW_DPI if preview else render.EXPORT_DPI)
             cat = catalog.load()
+            canvas = canvas_of(payload) if preview else None      # a preview of the canvas: the map alone, at that size
             page = recipe.normalize(payload.get("recipe"), cat, world_codes())["page"]
+            if canvas:
+                page = {**page, "width": canvas[0], "height": canvas[1]}
             dpi = render.check_resolution(wanted, choices, page, vector=kind == "pdf")
-            result, data = self._draw(watch, payload.get("recipe"), kind, dpi)
+            result, data = self._draw(watch, payload.get("recipe"), kind, dpi, canvas)
         except Cancelled:
             return self._json(HTTPStatus.CONFLICT, {"error": "已取消", "cancelled": True})
         except (recipe.RecipeError, render.ResolutionError) as error:
@@ -276,14 +293,14 @@ class Handler(BaseHTTPRequestHandler):
         self._json(HTTPStatus.OK, {"image": "data:image/png;base64," + base64.b64encode(data).decode(),
                                    "recipe": result["recipe"], "meta": result["meta"]})
 
-    def _draw(self, watch: engine.Watch, given, kind: str, dpi: int) -> tuple:
+    def _draw(self, watch: engine.Watch, given, kind: str, dpi: int, canvas: tuple | None = None) -> tuple:
         """(what render says, the file's bytes), drawn when the engine is free. Raises Cancelled when called off."""
         take_turn(watch)
         token = engine.WATCH.set(watch)
         try:
             with tempfile.TemporaryDirectory(prefix="geomaps-") as folder:
                 out = Path(folder) / f"map.{kind}"
-                return render.render(given, out, dpi), out.read_bytes()
+                return render.render(given, out, dpi, canvas=canvas), out.read_bytes()
         finally:
             engine.WATCH.reset(token)
             ENGINE.release()
@@ -307,15 +324,17 @@ class Handler(BaseHTTPRequestHandler):
         """Where each county of a map of Taiwan lies on its sheet, for the page's pointer. A world map has none."""
         try:
             cat = catalog.load()
-            given = recipe.normalize(self._body().get("recipe"), cat, world_codes())
+            body = self._body()
+            given = recipe.normalize(body.get("recipe"), cat, world_codes())
             if given["base"] != "taiwan":
                 return self._json(HTTPStatus.OK, {"counties": []})
+            canvas = canvas_of(body)
             area, level = given["area"], given["counties"]["level"]
             regions = [*area["regions"], *area["insets"]]
             with OUTLINES:                     # the thinned-out rings are made once for an area, and kept
                 parts = (prepare.town_area if level == "town" else prepare.area)(cat, area["counties"], regions)
                 file = prepare.county_outlines(parts, level)
-            frame, view = translate.taiwan_view(given, cat)
+            frame, view = translate.taiwan_view(translate.with_view(given, canvas), cat, canvas)
             rings = json.loads(file.read_text(encoding="utf-8"))["counties"]
             return self._json(HTTPStatus.OK, {"counties": outlines.on_page(rings, view, frame)})
         except recipe.RecipeError as error:

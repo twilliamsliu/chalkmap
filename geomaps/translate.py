@@ -10,7 +10,7 @@ from pathlib import Path
 from . import catalog, classify, climographs, contours, prepare, sheet, translate_world
 from .engine import cmd, gp
 from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, SHAPE_RANK, WHITE, Job, Legend, add_files,
-                     add_name_points, compose, frame_of, label_commands, on_paper, sql_list)
+                     add_name_points, compose, compose_canvas, frame_of, label_commands, on_paper, sql_list, view_from_canvas)
 from .recipe import RecipeError
 
 PROJECTION = "EPSG:3826"                      # TWD97 TM2 zone 121
@@ -323,19 +323,33 @@ def add_climate(job: Job, recipe: dict, area_file: Path, bounds: list) -> tuple:
     return CLIMATE_LAYER, title, rows
 
 
-def build(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
-    """Everything needed to draw `recipe` (already normalized) to `out` (.png or .pdf)."""
+def with_view(recipe: dict, canvas: tuple | None) -> dict:
+    """The recipe with the view it is drawn at: on the canvas, the canvas's own; on a sheet with none of its own,
+    what the canvas showed (`view_from_canvas`); else as it is. What follows reads only `view`."""
+    if canvas:
+        own = recipe.get("canvas")
+        return {**recipe, "view": {"center": own["center"], "scale": own["scale"]} if own else None}
+    shown = view_from_canvas(recipe, frame_of(recipe))
+    return {**recipe, "view": {"center": shown.center, "scale": shown.scale}} if shown else recipe
+
+
+def build(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int, canvas: tuple | None = None) -> Job:
+    """Everything needed to draw `recipe` (already normalized) to `out` (.png or .pdf): the sheet, or with `canvas`
+    (width, height in millimetres) the map alone filling a canvas that size."""
+    recipe = with_view(recipe, canvas)
     if recipe["base"] == "world":
-        return translate_world.build(recipe, out, dpi)
-    return build_taiwan(recipe, cat, out, dpi)
+        return translate_world.build(recipe, out, dpi, canvas)
+    return build_taiwan(recipe, cat, out, dpi, canvas)
 
 
-def taiwan_view(recipe: dict, cat: catalog.Catalog) -> tuple:
-    """(the map frame, the view in it) of a map of Taiwan: the recipe's own view, or the one that fits its area."""
-    area, frame = recipe["area"], frame_of(recipe)
+def taiwan_view(recipe: dict, cat: catalog.Catalog, canvas: tuple | None = None) -> tuple:
+    """(the map frame, the view in it) of a map of Taiwan: the recipe's own view, or the one that fits its area.
+    On a canvas the frame is the whole canvas and there are no inset maps beside it."""
+    area = recipe["area"]
+    frame = sheet.Rect(0, 0, *canvas) if canvas else frame_of(recipe)
     if recipe["view"]:
         return frame, sheet.View(**recipe["view"])
-    return frame, sheet.fit_beside_insets(cat.extent(area["counties"], area["regions"]), frame, bool(area["insets"]))
+    return frame, sheet.fit_beside_insets(cat.extent(area["counties"], area["regions"]), frame, bool(area["insets"]) and not canvas)
 
 
 def add_contours(job: Job, recipe: dict, area_file: Path, bounds: list, colours: dict) -> tuple:
@@ -393,7 +407,7 @@ def stacked(recipe: dict, base: list, under: list, borders: list, over: list) ->
     return [*base, *ordered(under), *borders, *ordered(over)]
 
 
-def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
+def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int, canvas: tuple | None = None) -> Job:
     """A map of Taiwan: counties, with contours, rivers, the overlays and the user's own layers over them as listed."""
     if not recipe["counties"]["show"]:           # the counties hidden: the land is left, plain and unnamed
         recipe = {**recipe, "counties": {**recipe["counties"], "fill": "plain", "borders": False, "labels": "none", "highlight": []}}
@@ -445,8 +459,8 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": PROJECTION})
 
-    frame, view = taiwan_view(recipe, cat)
-    insets = [catalog.INSETS[name] for name in area["insets"]]
+    frame, view = taiwan_view(recipe, cat, canvas)
+    insets = [] if canvas else [catalog.INSETS[name] for name in area["insets"]]
     if recipe["view"]:
         add_zoomed_names(job, recipe, colours, sheet.visible_rect(view, frame), (area_file, file, channels), len(stack))
     charts = None
@@ -457,7 +471,10 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         rows = [*rows, *climographs.legend_rows(grey)]
         place = sheet.to_page(view, frame)
         charts = lambda paper: climographs.draw(paper, chosen, place, frame, colours["ink"], grey)   # noqa: E731
-    compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets, to_page=sheet.to_page(view, frame),
-            charts=charts)
+    if canvas:
+        compose_canvas(recipe, job, colours, canvas, view, Legend(legend_title, rows), out, dpi, to_page=sheet.to_page(view, frame), charts=charts)
+    else:
+        compose(recipe, job, colours, frame, view, Legend(legend_title, rows), out, dpi, insets, to_page=sheet.to_page(view, frame),
+                charts=charts)
     job.meta["metresPerDegree"] = list(contours.tm.metres_per_degree(view.center[1]))
     return job

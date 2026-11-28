@@ -93,7 +93,7 @@ class AnswersTest(unittest.TestCase):
     def test_a_drawing_says_how_it_goes_and_can_be_called_off(self) -> None:
         started = threading.Event()
 
-        def slow(given, out, dpi, cat=None):
+        def slow(given, out, dpi, cat=None, canvas=None):
             engine.stage("繪圖中")
             started.set()
             while True:
