@@ -71,12 +71,24 @@ async function readFile(file) {
   part.dialog.close();
 }
 
-/** Brings the library up. */
+/** Which way the list has more out of sight, "above", "below", both or neither: the list fades on that side (style.css). */
+export function moreOf({ scrollTop, scrollHeight, clientHeight }) {
+  const slack = 2;
+  return [scrollTop > slack && "above", scrollTop + clientHeight < scrollHeight - slack && "below"].filter(Boolean).join(" ");
+}
+
+const showMore = () => { part.sections.dataset.more = moreOf(part.sections); };
+
+/** Brings the library up. The list, not its first card, takes the focus: a ring round 等高線 looked like a choice
+ * made, and the arrow keys and Page Down scroll the list from there, Tab goes on to the cards. */
 export function openLibrary() {
   if (part.dialog.open) return;
   build();
   say("");
   part.dialog.showModal();
+  part.sections.scrollTop = 0;
+  part.sections.focus();
+  showMore();
   syncActions();           // menus and keys stand down while it is up
 }
 
@@ -89,5 +101,7 @@ export function bindLibrary(importTable) {
   part.input.addEventListener("change", () => { const [file] = part.input.files; if (file) readFile(file); part.input.value = ""; });
   $("library-table").addEventListener("click", () => { part.dialog.close(); importTable(); });
   $("library-close").addEventListener("click", () => part.dialog.close());
+  part.sections.addEventListener("scroll", showMore, { passive: true });
+  new ResizeObserver(showMore).observe(part.sections);
   for (const type of ["close", "cancel"]) part.dialog.addEventListener(type, () => setTimeout(syncActions));
 }

@@ -77,6 +77,24 @@ test("layers come from the library, in the order they are listed, and can be hid
   check(!layerTool("counties", "remove") && layerTool("counties", "up").disabled, "the base stays");
 });
 
+test("the library opens with its list in hand, room round each card for the ring, and says which way it has more", async () => {
+  $("add-layer").click();
+  const list = $("library-sections");
+  check(document.activeElement === list, `the list has the focus, not ${document.activeElement?.textContent}`);
+  const box = list.getBoundingClientRect();
+  const first = list.querySelector(".library-item").getBoundingClientRect();
+  check(first.top - box.top >= 4 && first.left - box.left >= 4, `the first card's ring fits: ${first.top - box.top}, ${first.left - box.left}`);
+  const fits = list.scrollHeight <= list.clientHeight;
+  equal(list.dataset.more, fits ? "" : "below", "at the top");
+  if (!fits) {
+    list.scrollTop = list.scrollHeight;
+    await until(() => list.dataset.more === "above", "the fade to move up");
+  }
+  const done = $("library-close").getBoundingClientRect();
+  check(done.right > $("library").getBoundingClientRect().right - 40, "完成 sits on the right");
+  $("library-close").click();
+});
+
 test("a climate map comes from the library and takes the place of the figures", async () => {
   addLayer("climate");
   await drawn();
