@@ -110,7 +110,8 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `geomaps/labels.py` | Where a feature's name goes so it stays inside a zoomed or cropped view |
 | `geomaps/outlines.py` | County outlines in millimetres of the sheet, so the page can tell which county the pointer is over |
 | `geomaps/notes.py` | Words, arrows, lines, boxes and ellipses the user puts on the map: checking them, placing them on the sheet |
-| `geomaps/classify.py` | Dividing figures into classes (manual, equal, quantile, natural breaks) and naming the classes |
+| `geomaps/classify.py` | Dividing figures into classes (manual, equal, quantile, natural breaks) |
+| `geomaps/numbers.py` | How figures are written (decimals, 萬 and 億, a unit, separators), the classes' names, and labels from a template of {名稱} and {數值} |
 | `geomaps/graticule.py` | Latitude and longitude lines as data, for world projections the engine draws none in |
 | `geomaps/contours.py` | Contour lines traced from the 20 m elevation GeoTIFF (marching squares) |
 | `geomaps/tm.py` | TWD97 TM2 to and from longitude and latitude |
@@ -128,6 +129,10 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `editor/static/ring.js` | The one pointer of focus mode, and taking its county outlines away: under everything that moves the map or changes the screen |
 | `editor/static/draw.js`, `stage.js` | A recipe changing and being drawn, with Undo and Redo; the first screen and the workbench, starting and replacing a map |
 | `editor/static/page.js`, `view.js` | The sheet on the desk and its clickable parts; dragging and zooming into a new view |
+| `editor/static/mode.js` | The two screens a map is worked on: the canvas (the map alone, filling the desk, with a legend for the screen) and the sheet (排版出圖) |
+| `editor/static/papers.js` | What the paper sizes are called, and choosing one (a 16:9 slide is turned wide) |
+| `editor/static/colour-vision.js` | Colours as colour-blind eyes see them (Machado et al. 2009): the palettes' marks; `index.html` carries the same matrices as SVG filters for the preview |
+| `editor/static/shortcuts.js` | The sheet of keys brought up with ? |
 | `editor/static/files.js`, `shell.js` | Saving, exporting, printing, opening; talking to an application shell |
 | `editor/static/actions.js`, `status.js`, `looks.js`, `focus.js` | What may be done now; the status line; theme, panel and text size; focus mode |
 | `geomaps/templates.py` | Ready-made maps to start from, and the small picture of each |
@@ -137,7 +142,7 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `editor/static/notes.js`, `annotate.js`, `tm.js` | Notes on the map: making and dragging them, the handles over the sheet, and the map's projection for telling a point of the sheet as a place |
 | `editor/static/csv.js`, `import.js` | Reading a table of figures by county (CSV file or pasted cells), and the dialog that brings them in |
 | `editor/static/pointer.js` | Focus mode's pointer: a ring, and the county (or township) under it lit up |
-| `editor/static/measure.js`, `measure-math.js` | Measuring in focus mode: points clicked on a map of Taiwan give a distance or an area, shown and never saved; the sums in TM2 metres |
+| `editor/static/measure.js`, `measure-math.js` | Measuring in focus mode: points clicked on a map of Taiwan give a distance or an area, shown on screen until kept on the map as notes; the sums in TM2 metres |
 | `editor/static/palettes.js` | The user's own palettes: the one used last and those saved on this computer |
 | `editor/static/inline.js` | Typing the title or subtitle where it stands on the map |
 | `editor/static/thumbs.js` | Small pictures of the recent files, kept in the browser's storage |
@@ -187,16 +192,18 @@ recipe with `set()`. It does not import `draw.js`. A topic is added to the list 
   "page": {"size": "a4", "orientation": "portrait"},
   "area": {"counties": ["臺北市", "新北市"], "regions": ["臺灣本島"], "insets": []},
   "view": null,
+  "canvas": null,
   "colour": "colour",
   "font": "Noto Sans TC",
   "title": "臺北盆地", "subtitle": "",
   "show": {"title": true, "subtitle": true, "northArrow": true, "scaleBar": true, "legend": true, "sources": true},
-  "legend": {"position": "bottom-left", "layout": "vertical"},
+  "legend": {"position": "bottom-left", "layout": "vertical", "columns": 1, "note": "", "omit": []},
   "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": "#222222"},
   "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0, "colour": "#222222"},
-  "counties": {"level": "county", "fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "highlight": []},
+  "counties": {"level": "county", "fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "template": "{名稱} {數值}", "highlight": []},
   "notes": [{"type": "text", "anchor": "map", "at": [120.957, 23.47], "text": "玉山", "size": 11, "colour": "#222222", "bold": false, "backed": true, "pad": 1.2, "shade": 85}],
-  "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5, "breaks": [200, 500, 1000, 2000]},
+  "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5, "breaks": [200, 500, 1000, 2000],
+           "format": {"decimals": -1, "grouping": true, "scale": "", "unit": ""}, "labels": []},
   "contours": {"show": true, "interval": 0, "labels": true},
   "rivers": {"show": true, "tributaries": true, "names": ["淡水河", "基隆河"]},
   "relief": {"show": false},
@@ -209,6 +216,12 @@ recipe with `set()`. It does not import `draw.js`. A topic is added to the list 
   (figures that come with the program, for either level) or `"custom"`; the user's `data.values` name a township in full (`臺北市中正區`).
 - `overlays` lists layers of `catalog.OVERLAYS` drawn over the map; `climate` draws rainfall or temperature in place of the counties' colours.
 - `area.counties` empty means all 22. `view` null fits the area; otherwise `{"center": [lon, lat], "scale": n}`.
+- `canvas` is where the map stands on the canvas, the screen a map is first worked on (`{"center", "scale", "width", "height"}`,
+  the size in millimetres it was set at), or null to fit the area. A sheet whose `view` is null shows what the canvas showed.
+  `/api/render` draws the canvas when asked with `"canvas": [width, height]`; exports always draw the sheet.
+- `data.format` is how figures are written (`geomaps/numbers.py`); `data.labels` the legend's own words for the classes, "" keeping the figures.
+  `counties.labels` `"template"` writes `counties.template` on each, {名稱} and {數值} filled in.
+- `legend.columns` runs a vertical legend in up to four columns, `legend.note` is a line under it, `legend.omit` the layers kept out of it.
 - `contours.interval` 0 picks an interval for the area's size.
 - `base` is `"taiwan"` or `"world"`; a world map reads its own `world` section (continents, projection, centre, fill, labels).
 - A recipe never contains engine commands, file paths or layer names.
