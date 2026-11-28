@@ -10,7 +10,7 @@ import { syncActions, allowed } from "./actions.js";
 import { set, on } from "./store.js";
 import { showStart, resetMap, browse } from "./stage.js";
 import { placePage } from "./page.js";
-import { canvasSize, viewKey, showCanvasLegend, withCanvasSize } from "./mode.js";
+import { canvasSize, viewKey, showCanvasLegend, withCanvasSize, backToShown } from "./mode.js";
 import { clearGesture } from "./view.js";
 import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
@@ -106,6 +106,7 @@ async function showDrawn(result, sent, began) {
 // A drawing failed or was called off, for the map on screen.
 function drawFailed(error, sent) {
   if (error.cancelled && !s.lastGood) return abandon();
+  backToShown();
   // The picture on screen is the last one that worked: the view goes back to it. (A view the engine
   // could not draw would also fail every later drawing.)
   if (s.recipe === sent && s.lastGood) s.recipe = { ...clone(s.recipe), [viewKey()]: s.lastGood[viewKey()] };

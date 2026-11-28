@@ -106,3 +106,22 @@ test("on the canvas of a world map no note is added: it would be held on paper t
   check(status().includes("排版出圖"), `says to add it on the sheet: ${status()}`);
   equal((await recipeNow()).notes.length, 0, "nothing added");
 });
+
+test("while the sheet is being drawn the map is not moved, and called off the canvas stays", async () => {
+  $("rail").querySelector('[data-tab="area"]').click();
+  choose(document.querySelector('#controls .tab-panel[data-tab="area"] select'), "taiwan");
+  await drawn("Taiwan again");
+  const server = slowServer();
+  try {
+    $("layout-mode").click();
+    await canBe({ view: false });
+    await until(() => !$("busy").hidden, "the card");
+    $("busy").querySelector(".wait-cancel").click();
+    await until(() => status().startsWith("已取消"), "called off");
+  } finally {
+    server.stop();
+  }
+  equal([$("layout-mode").textContent, $("layout-mode").getAttribute("aria-pressed")], ["排版出圖", "false"], "back on the canvas");
+  await canBe({ view: true });
+  check(!$("canvas-legend").hidden, "with its legend");
+});

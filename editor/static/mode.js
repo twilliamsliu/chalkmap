@@ -85,6 +85,16 @@ export function setMode(mode) {
   if (s.started && !s.browsing) tell("view");          // drawn at once, as a move of the map is
 }
 
+/** A drawing for the other screen failed or was called off: the screen goes back to the picture still on it. */
+export function backToShown() {
+  const shown = s.meta.canvas ? "map" : "sheet";
+  if (!s.lastGood || shown === s.mode) return;
+  s.mode = shown;
+  showButton();
+  showCanvasLegend();
+  syncActions();
+}
+
 // A map taken up starts on the canvas (stage.js resetMap): the button says so before its first drawing.
 on("started", () => { showButton(); showCanvasLegend(); });
 
