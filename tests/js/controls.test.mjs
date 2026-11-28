@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { typedBreaks } from "../../editor/static/counties-controls.js";
+import { typedBreaks, reclassed, figureChanges } from "../../editor/static/counties-controls.js";
+import { removed } from "../../editor/static/layers-controls.js";
 
 test("breaks typed with commas, spaces or 、 between them come out sorted, once each", () => {
   assert.deepEqual(typedBreaks("200, 500 1000、2000"), [200, 500, 1000, 2000]);
@@ -24,4 +25,21 @@ test("commas with numbers that rise between them are between numbers, however th
 
 test("what is not a short list of numbers is refused", () => {
   for (const bad of ["", "很多", "1, 二", "1 2 3 4 5 6 7", "1e999"]) assert.equal(typedBreaks(bad), null, bad);
+});
+
+test("the legend's own words for the classes go when the classes are divided another way, and only then", () => {
+  const data = { labels: ["稀疏", "", "稠密"] };
+  assert.deepEqual(reclassed(data, { "data.classes": 4 }), { "data.classes": 4, "data.labels": [] });
+  assert.deepEqual(reclassed({ labels: [] }, { "data.method": "quantile" }), { "data.method": "quantile" });
+  const options = { figures: { density: { breaks: { county: [100, 500] }, name: "人口密度" }, other: { breaks: { county: [1, 2, 3] }, name: "其他" } }, levels: { county: "縣市" } };
+  const recipe = { title: "", counties: { level: "county", labels: "name" }, data: { source: "density", method: "manual", breaks: [100, 500], labels: ["a"] } };
+  assert.deepEqual(figureChanges(recipe, options, "county", "other")["data.labels"], [], "new figures, new breaks: the words go");
+  const typed = { ...recipe, data: { ...recipe.data, breaks: [7, 8] } };
+  assert.equal("data.labels" in figureChanges(typed, options, "county", "other"), false, "the user's own breaks are kept, and the words with them");
+});
+
+test("a layer taken off the map is no longer left out of the legend: added again it is listed", () => {
+  const recipe = { base: "taiwan", layers: ["counties", "rivers"], hidden: [], files: [], legend: { omit: ["rivers", "roads"] } };
+  assert.deepEqual(removed(recipe, "rivers"), { layers: ["counties"], hidden: [], "legend.omit": ["roads"] });
+  assert.equal("legend.omit" in removed({ ...recipe, legend: { omit: [] } }, "rivers"), false);
 });

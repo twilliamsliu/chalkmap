@@ -74,6 +74,11 @@ export function typedBreaks(text) {
 // The title a map is given for figures that come with the program: 臺灣各鄉鎮市區老化指數.
 export const autoTitle = (options, level, source) =>
   (options.figures[source] ? `臺灣各${options.levels[level]}${options.figures[source].name}` : null);
+/** Changes to how the figures are divided, with the legend's own words for the classes taken away: those are
+ * kept by the class's place (data.labels), which another method, number of classes or breaks gives to another class. */
+export function reclassed(data, changes) {
+  return data.labels.length ? { ...changes, "data.labels": [] } : changes;
+}
 // The changes that go with drawing other parts or other figures: the breaks those figures start with, unless
 // the user has typed breaks of their own; a title that was the one given for the old ones follows; and
 // townships, which have no numbers, get their names.
@@ -86,7 +91,7 @@ export function figureChanges(recipe, options, level, source) {
   const after = autoTitle(options, level, source);
   if (after && before === recipe.title) changes.title = after;
   if (level === "town" && recipe.counties.labels === "number") changes["counties.labels"] = "name";
-  return changes;
+  return "data.breaks" in changes ? reclassed(recipe.data, changes) : changes;
 }
 // How many of the user's figures belong to the parts of this level.
 const figuresOf = (values, options, level) => {
@@ -114,7 +119,7 @@ function dataFields(recipe, options, meta, set, actions) {
     const given = Object.values(options.figures).some((one) => one.breaks[level].join() === data.breaks.join());
     const industries = [["", "全部製造業"], ...Object.entries(options.industries).map(([code, name]) => [code, `${code} ${name}`])];
     fields.push(field("哪一種產業", select(industries, data.industry, (v) =>
-      set({ "data.industry": v, ...(data.method === "manual" && given && v ? { "data.method": "natural", "data.classes": 5 } : {}) }))));
+      set(data.method === "manual" && given && v ? reclassed(data, { "data.industry": v, "data.method": "natural", "data.classes": 5 }) : { "data.industry": v }))));
     fields.push(el("p", { class: "group-note", text: "經濟部登記工廠名錄（生產中的工廠，不含未登記工廠）。一家工廠登記好幾種產業時，每一種各算一次。" }));
   }
   if (own) {
@@ -125,19 +130,19 @@ function dataFields(recipe, options, meta, set, actions) {
   fields.push(field("圖例標題", text(data.title, (v) => set({ "data.title": v }), { placeholder: own ? "數值" : options.figures[data.source].title })));
   // Going over to breaks of one's own starts from the ones on screen, which a method worked out.
   const toManual = () => ({ "data.method": "manual", ...(drawn?.breaks.length ? { "data.breaks": drawn.breaks } : {}) });
-  fields.push(field("分級方法", select(METHODS, data.method, (v) => set(v === "manual" ? toManual() : { "data.method": v }))));
+  fields.push(field("分級方法", select(METHODS, data.method, (v) => set(reclassed(data, v === "manual" ? toManual() : { "data.method": v })))));
   if (data.method === "manual") {
     const problem = el("p", { class: "field-problem", text: `請輸入 1 到 ${MOST_BREAKS} 個數字，用逗號或空白分開`, hidden: true });
     const box = text(data.breaks.map(String).join(", "), (v) => {
       const breaks = typedBreaks(v);
       problem.hidden = Boolean(breaks);
-      if (breaks) set({ "data.breaks": breaks });
+      if (breaks && breaks.join() !== data.breaks.join()) set(reclassed(data, { "data.breaks": breaks }));
     });
     fields.push(field(`分界值（分成 ${data.breaks.length + 1} 級）`, box), problem);
   } else {
     const [fewest, most] = options.classLimits;
     const choices = Array.from({ length: most - fewest + 1 }, (_, at) => [String(fewest + at), `${fewest + at} 級`]);
-    fields.push(field("分成幾級", select(choices, data.classes, (v) => set({ "data.classes": Number(v) }))));
+    fields.push(field("分成幾級", select(choices, data.classes, (v) => set(reclassed(data, { "data.classes": Number(v) })))));
     if (drawn) {
       const fewer = drawn.breaks.length + 1 < data.classes ? `（數值不夠分 ${data.classes} 級，實際 ${drawn.breaks.length + 1} 級）` : "";
       fields.push(el("p", { class: "breaks-shown", text: drawn.breaks.length ? `分界值：${drawn.breaks.map(plain).join("、")}${fewer}` : "數值都一樣，只有一級" }));

@@ -126,6 +126,8 @@ export function removed(recipe, id) {
   if (id === BASES[recipe.base]) return null;
   const changes = { layers: recipe.layers.filter((item) => item !== id), hidden: recipe.hidden.filter((item) => item !== id) };
   if (id.startsWith("file:")) changes.files = recipe.files.filter((f) => `file:${f.id}` !== id);
+  // Left out of the legend goes with it: added again, a layer is listed as any new one is.
+  if (recipe.legend?.omit.includes(id)) changes["legend.omit"] = recipe.legend.omit.filter((item) => item !== id);
   return changes;
 }
 export function toggled(recipe, id) {

@@ -8,6 +8,7 @@ import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
 import { set } from "./store.js";
 import { download } from "./files.js";
+import { reclassed } from "./counties-controls.js";
 
 const LARGEST_FILE_BYTES = 2_000_000;      // a table of 368 townships is a few kilobytes
 const LISTED = 8;                          // names listed in a line before it says "and so on"
@@ -95,7 +96,7 @@ function apply() {
   const data = s.recipe.data;
   const theirs = Object.values(s.options.figures).map((figure) => figure.breaks[level()].join());
   const untouched = data.method === "manual" && theirs.includes(data.breaks.join());
-  const breaks = untouched ? { "data.method": "natural", "data.classes": 5 } : {};
+  const breaks = untouched ? reclassed(data, { "data.method": "natural", "data.classes": 5 }) : {};
   const kept = Object.fromEntries(Object.entries(data.values).filter(([name]) => !counties().includes(name)));
   set({ "counties.fill": "density", "data.source": "custom", "data.values": { ...kept, ...found.values }, "data.title": part.title.value.trim(),
     "data.credit": part.credit.value.trim(), ...breaks });
