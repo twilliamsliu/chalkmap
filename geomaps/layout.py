@@ -70,19 +70,25 @@ def sources_of(recipe: dict) -> list:
     # The government's open data first, then the word on its licence, then what is not under it.
     if recipe["base"] == "world":
         return [catalog.SOURCE_WORLD_NAMES, catalog.SOURCE_OPEN_LICENCE, catalog.SOURCE_WORLD_BORDERS]
-    own = recipe["counties"]["fill"] == "density" and recipe["data"]["source"] in catalog.FIGURES
+    own = coloured_by_figures(recipe) and recipe["data"]["source"] in catalog.FIGURES
     return [catalog.SOURCE_BOUNDARY,
             *([population_source(recipe)] if own else []),
             *([catalog.source_elevation()] if recipe["contours"]["show"] or recipe.get("relief", {}).get("show") else []),
             *([catalog.source_rivers()] if recipe["rivers"]["show"] else []),
             *dict.fromkeys(catalog.OVERLAY_OF[key].source for key in recipe.get("overlays", [])),
+            *([catalog.SOURCE_CLIMATE] if recipe.get("climate", {}).get("show") else []),
             catalog.SOURCE_OPEN_LICENCE,
             *([] if own else data_sources(recipe))]
 
 
+def coloured_by_figures(recipe: dict) -> bool:
+    """Whether the counties are coloured by figures: a climate map takes their place when it is drawn."""
+    return recipe["counties"]["fill"] == "density" and not recipe.get("climate", {}).get("show")
+
+
 def data_sources(recipe: dict) -> list:
     """Whom to credit for the figures the counties are coloured by: the program's own, or as the user says of theirs."""
-    if recipe["counties"]["fill"] != "density":
+    if not coloured_by_figures(recipe):
         return []
     if recipe["data"]["source"] in catalog.FIGURES:
         return [population_source(recipe)]

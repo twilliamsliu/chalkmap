@@ -48,7 +48,8 @@ DEFAULT = {
              "breaks": list(catalog.DENSITY_BREAKS)},
     "notes": [],                              # words and shapes put on the map: see `notes`
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
-    "relief": {"show": False},                # the land shaded as lit from the north-west, from the elevation model
+    "relief": {"show": False},
+    "climate": {"show": False, "element": "rain"},   # a climate map (catalog.CLIMATE) laid over the land                # the land shaded as lit from the north-west, from the elevation model
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
     "overlays": [],                           # the layers drawn over a map of Taiwan: keys of catalog.OVERLAYS
     # Used when base is "world". No continents means all of them.
@@ -315,5 +316,6 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         },
         "rivers": rivers,
         "relief": {"show": bool(r["relief"]["show"])},
+        "climate": {"show": bool(r["climate"]["show"]), "element": _choice(r["climate"]["element"], list(catalog.CLIMATE), "氣候圖")},
         "overlays": _names(r["overlays"], catalog.OVERLAY_KEYS, "疊加圖層"),
     }

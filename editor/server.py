@@ -105,6 +105,7 @@ def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
         "taiwanCounties": [{"name": name, "regions": cat.regions_of(name)} for name in cat.counties],
         "towns": cat.towns, "levels": catalog.LEVELS,
         "overlays": [{"key": o.key, "group": o.group, "label": o.label} for o in catalog.OVERLAYS],
+        "climate": {key: {"name": name, "title": title} for key, (name, title, _, _) in catalog.CLIMATE.items()},
         "figures": {key: {"name": name, "title": title, "breaks": breaks} for key, (name, title, breaks) in catalog.FIGURES.items()},
         "regions": catalog.REGIONS, "insets": list(catalog.INSETS),
         "fonts": catalog.FONTS, "palettes": catalog.PALETTES, "greyPalette": catalog.GREY_PALETTE,

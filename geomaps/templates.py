@@ -28,6 +28,8 @@ TEMPLATES = [
     ("nature", "國家公園與保護區", "國家公園、自然保留區、野生動物保護區、重要濕地",
      {"title": "臺灣的國家公園與保護區", **NO_SUBTITLE, "counties": {"fill": "plain", "labels": "none"},
       "overlays": ["national_park", "reserve", "wildlife", "wetland"]}),
+    ("rain", "年雨量分布圖", "1991–2020 年平均，5 公里網格",
+     {"title": "臺灣年雨量分布", "subtitle": "1991–2020 年平均", "counties": {"labels": "none"}, "climate": {"show": True, "element": "rain"}}),
     ("world", "世界各國", "依洲別上色，可選投影",
      {"base": "world", "title": "世界各國", **NO_SUBTITLE, "page": {"orientation": "landscape"},
       "show": {"northArrow": False, "scaleBar": False}}),

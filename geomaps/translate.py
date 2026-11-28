@@ -132,7 +132,8 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classe
     out += (cmd("layer.rename", {"layer": area_stem, "name": TOWNS}) + gp("dissolve", input=TOWNS, field="COUNTYNAME", output=COUNTIES)
             if towns else cmd("layer.rename", {"layer": area_stem, "name": COUNTIES}))
     parts, field = (TOWNS, "NAME") if towns else (COUNTIES, "COUNTYNAME")
-    land = WHITE if layer["fill"] == "none" else colours["land"]      # "none" is the bare outline, for fill-in maps
+    # "none" is the bare outline, for fill-in maps; a climate map is multiplied over white, so its colours are its own.
+    land = WHITE if layer["fill"] == "none" or recipe.get("climate", {}).get("show") else colours["land"]
     out += cmd("layer.color", {"layer": LAND, "color": land + "ff"})
     out += cmd("layer.outline", {"layer": LAND, "color": colours["ink"], "width": 0.8})
     fills = []
@@ -281,6 +282,28 @@ def add_relief(job: Job, recipe: dict, area_file: Path, bounds: list) -> str:
     return RELIEF_LAYER
 
 
+CLIMATE_LAYER = "climate"
+
+
+def climate_colours(recipe: dict) -> list:
+    """The climate map's class colours: its own, or greys on a black-and-white map."""
+    _, _, breaks, colours = catalog.CLIMATE[recipe["climate"]["element"]]
+    return grey_ramp(5, 75, len(colours)) if recipe["colour"] == "grey" else list(colours)
+
+
+def add_climate(job: Job, recipe: dict, area_file: Path, bounds: list) -> tuple:
+    """The climate map of the area, multiplied over the land (white in it is nothing). Gives (its layer, its legend's title and rows)."""
+    _, title, breaks, _ = catalog.CLIMATE[recipe["climate"]["element"]]
+    colours = climate_colours(recipe)
+    file = prepare.climate_window(area_file, bounds, recipe["climate"]["element"], colours)
+    job.data.append(file)
+    job.commands += cmd("layer.rename", {"layer": file.stem, "name": CLIMATE_LAYER})
+    job.commands += cmd("raster.symbology", {"layer": CLIMATE_LAYER, "type": "rgb"})
+    job.commands += cmd("layer.blend", {"layer": CLIMATE_LAYER, "mode": "multiply"})
+    rows = [("swatch", colour, label) for colour, label in zip(colours, classify.labels(breaks))]
+    return CLIMATE_LAYER, title, rows
+
+
 def build(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
     """Everything needed to draw `recipe` (already normalized) to `out` (.png or .pdf)."""
     if recipe["base"] == "world":
@@ -347,12 +370,16 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     regions = [*area["regions"], *area["insets"]]
     area_file = (prepare.town_area if towns else prepare.area)(cat, area["counties"], regions)
     drawn = (cat.select_towns if towns else cat.select)(area["counties"], regions)
-    classes = classes_of(recipe, cat, drawn) if recipe["counties"]["fill"] == "density" else None
+    # A climate map takes the place of the counties' colours: one map, one legend.
+    classes = classes_of(recipe, cat, drawn) if recipe["counties"]["fill"] == "density" and not recipe["climate"]["show"] else None
     commands, fills = county_commands(recipe, area_file.stem, colours, classes)
     job = Job(data=[area_file], commands=commands)
-    order, rows = [LAND, *([TOWNS] if towns else []), COUNTIES], []
-    shading = [add_relief(job, recipe, area_file, bounds)] if recipe["relief"]["show"] else []
-    legend_title = ""
+    order, rows, legend_title, shading = [LAND, *([TOWNS] if towns else []), COUNTIES], [], "", []
+    if recipe["climate"]["show"]:
+        layer, legend_title, rows = add_climate(job, recipe, area_file, bounds)
+        shading.append(layer)
+    if recipe["relief"]["show"]:
+        shading.append(add_relief(job, recipe, area_file, bounds))
     if classes:
         rows += classes.rows
         legend_title = classes.title

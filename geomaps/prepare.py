@@ -11,10 +11,11 @@ import os
 import threading
 from pathlib import Path
 
-from . import catalog, contours, graticule, labels, outlines, paths, relief, tm
+from . import catalog, climate, contours, graticule, labels, outlines, paths, relief, tm
 from .engine import cmd, gp, run, stage
 
 CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
+STAGE_CLIMATE = "準備氣候圖（這個範圍第一次用，會久一點）"
 STAGE_RELIEF = "準備地形陰影（這個範圍第一次用，會久一點）"
 STAGE_OVERLAYS = "準備交通與其他圖層（這個範圍第一次用，會久一點）"
 STAGE_CONTOURS, STAGE_RIVERS = "準備等高線資料（這個範圍第一次用，會久一點）", "準備河川資料（這個範圍第一次用，會久一點）"
@@ -225,6 +226,25 @@ def relief_window(area_file: Path, bounds: list) -> Path:
     draft = _draft(path)
     try:
         relief.write(grid, draft)
+        os.replace(draft, path)
+    finally:
+        draft.unlink(missing_ok=True)
+    return path
+
+
+def climate_window(area_file: Path, bounds: list, element: str, colours: list) -> Path:
+    """The area coloured by a climate normal's classes (see `climate`), as an RGB GeoTIFF."""
+    _, _, breaks, _ = catalog.CLIMATE[element]
+    path = _path("climate", [catalog.CLIMATE_FILE], area_file.name, bounds, element, colours, climate.VERSION, suffix=".tif")
+    if path.exists():
+        return path
+    stage(STAGE_CLIMATE)
+    polygons = [[[tm.from_lon_lat(x, y) for x, y, *_ in ring] for ring in polygon] for f in features_of(area_file)
+                for polygon in (f["geometry"]["coordinates"] if f["geometry"]["type"] == "MultiPolygon" else [f["geometry"]["coordinates"]])]
+    rows, corner = climate.picture(climate.normals(catalog.CLIMATE_FILE), catalog.CLIMATE_INDEX[element], breaks, colours, bounds, polygons)
+    draft = _draft(path)
+    try:
+        climate.write(rows, corner, draft)
         os.replace(draft, path)
     finally:
         draft.unlink(missing_ok=True)

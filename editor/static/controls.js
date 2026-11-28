@@ -94,6 +94,17 @@ function contoursGroup(recipe, options, meta, set, actions) {
   const hint = shown.length ? shown.join("、") : "關";
   return group("等高線", hint, body);
 }
+// A climate map over the land: annual rainfall or mean temperature. It takes the place of the counties' colours.
+function climateGroup(recipe, options, set) {
+  const layer = recipe.climate;
+  const body = [check("顯示氣候分布圖", layer.show, (v) => set({ "climate.show": v }))];
+  if (layer.show) {
+    body.push(field("畫什麼", select(Object.entries(options.climate).map(([key, c]) => [key, c.name]), layer.element, (v) => set({ "climate.element": v }))));
+    body.push(el("p", { class: "group-note", text: "1991–2020 年的平均，5 公里網格；畫氣候圖時，縣市不再依數值上色。金門、連江沒有氣溫資料。" }));
+  }
+  return group("氣候", layer.show ? options.climate[layer.element].name : "關", body);
+}
+
 // The layers drawn over the map (roads, railways, ...), a group of switches for each heading they are listed under.
 function overlayGroups(recipe, options, set) {
   const headings = [...new Set(options.overlays.map((overlay) => overlay.group))];
@@ -251,7 +262,7 @@ export function buildControls(form, recipe, options, meta, set, actions) {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
     layers: world ? [worldLayerGroup(recipe, options, set)]
       : [countiesGroup(recipe, options, meta, set, actions), contoursGroup(recipe, options, meta, set, actions), riversGroup(recipe, options, meta, set, actions),
-        ...overlayGroups(recipe, options, set)],
+        climateGroup(recipe, options, set), ...overlayGroups(recipe, options, set)],
     text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
     notes: notesPanel(recipe, meta, set, actions),
     page: [pageGroup(recipe, options, set)],

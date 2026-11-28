@@ -23,6 +23,7 @@ RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
 PACKS_FOLDER = PATHS.packs                    # the data sets the teacher has added (geomaps.packs)
 CARRIED_FOLDER = PATHS.carried               # the data sets the application comes with, laid out the same way
 OVERLAYS_FOLDER = PATHS.overlays
+CLIMATE_FILE = PATHS.overlays.parent / "climate" / "climate_normals.json"   # prep/climate.py
 
 # The engine's family name, and what the editor calls it.
 FONTS = {"Noto Sans TC": "思源黑體", "Noto Serif TC": "思源宋體", "LXGW WenKai TC": "霞鶩文楷",
@@ -133,6 +134,17 @@ OVERLAYS = [
 OVERLAY_KEYS = [overlay.key for overlay in OVERLAYS]
 OVERLAY_OF = {overlay.key: overlay for overlay in OVERLAYS}
 STATION_KINDS = ("railway", "hsr", "metro")     # the lines whose stations are drawn with them
+
+# Climate maps: what each shows, its legend title, its breaks and its colours, low to high (ColorBrewer Blues
+# and RdYlBu, reversed). The grid has no temperature for 金門 and 連江.
+CLIMATE = {
+    "rain": ("年雨量", "年雨量（公釐，1991–2020 年平均）", [1500, 2000, 2500, 3000, 3500, 4000],
+             ["#eff3ff", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#084594"]),
+    "temp": ("年均溫", "年平均氣溫（°C，1991–2020 年平均）", [10, 14, 18, 20, 22, 24],
+             ["#4575b4", "#91bfdb", "#e0f3f8", "#ffffbf", "#fee090", "#fc8d59", "#d73027"]),
+}
+CLIMATE_INDEX = {"temp": 0, "rain": 1}        # the place of each in a grid cell
+SOURCE_CLIMATE = "氣候：國家科學及技術委員會 TCCIP 網格化觀測資料（5 公里網格，1991–2020 年平均）"
 
 SOURCE_WORLD_BORDERS = "國界：Natural Earth 5.1.2 版（公有領域）"
 SOURCE_WORLD_NAMES = "國名：外交部（2026 年）"

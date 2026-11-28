@@ -29,16 +29,21 @@ def heights(grid: contours.Grid) -> list:
     return rows
 
 
-def tiff(width: int, rows: list, west: float = 0.0, north: float = 0.0, cell: float = 1.0) -> bytes:
-    """An uncompressed 16-bit GeoTIFF of these rows, one strip each: in TWD97 TM2 (EPSG:3826) with its
-    north-west corner at (`west`, `north`) and square cells of `cell` metres, and GDAL's no-data tag."""
-    height, row_bytes = len(rows), 2 * width
+def tiff(width: int, rows: list, west: float = 0.0, north: float = 0.0, cell: float = 1.0, samples: int = 1,
+         bits: int = 16, signed: bool = True, nodata: int | None = MISSING) -> bytes:
+    """An uncompressed GeoTIFF of these rows (bytes, or arrays of samples), one strip each: in TWD97 TM2
+    (EPSG:3826) with its north-west corner at (`west`, `north`) and square cells of `cell` metres. One sample
+    a cell is a grey or height; three are red, green and blue. `nodata` is said in GDAL's tag."""
+    height, row_bytes = len(rows), width * samples * bits // 8
     extra = [  # tag, type, count, packed values: each written after the pixels, its entry pointing at it
-        (TAG_NODATA, ASCII, len(f"{MISSING}") + 1, f"{MISSING}\x00".encode("ascii")),
         (TAG_PIXEL_SCALE, DOUBLE, 3, struct.pack("<3d", cell, cell, 0.0)),
         (TAG_TIEPOINT, DOUBLE, 6, struct.pack("<6d", 0.0, 0.0, 0.0, west, north, 0.0)),
         (TAG_GEOKEYS, SHORT_TYPE, len(GEOKEYS), struct.pack(f"<{len(GEOKEYS)}H", *GEOKEYS)),
     ]
+    if nodata is not None:
+        extra.append((TAG_NODATA, ASCII, len(f"{nodata}") + 1, f"{nodata}\x00".encode("ascii")))
+    if samples > 1:
+        extra.append((elevation.TAG_BITS, elevation.SHORT, samples, struct.pack(f"<{samples}H", *([bits] * samples))))
     pixels_at = 8
     at = pixels_at + row_bytes * height
     offsets_at, at = at, at + 4 * height
@@ -50,50 +55,56 @@ def tiff(width: int, rows: list, west: float = 0.0, north: float = 0.0, cell: fl
         blocks.append(padded)
         at += len(padded)
     tags = [(elevation.TAG_WIDTH, elevation.LONG, 1, width), (elevation.TAG_HEIGHT, elevation.LONG, 1, height),
-            (elevation.TAG_BITS, elevation.SHORT, 1, 16), (elevation.TAG_COMPRESSION, elevation.SHORT, 1, 1),
-            (elevation.TAG_PHOTOMETRIC, elevation.SHORT, 1, 1),
+            *([(elevation.TAG_BITS, elevation.SHORT, 1, bits)] if samples == 1 else []),
+            (elevation.TAG_COMPRESSION, elevation.SHORT, 1, 1), (elevation.TAG_PHOTOMETRIC, elevation.SHORT, 1, 1 if samples == 1 else 2),
             (elevation.TAG_STRIP_OFFSETS, elevation.LONG, height, offsets_at if height > 1 else pixels_at),
-            (elevation.TAG_SAMPLES, elevation.SHORT, 1, 1), (elevation.TAG_ROWS_PER_STRIP, elevation.LONG, 1, 1),
+            (elevation.TAG_SAMPLES, elevation.SHORT, 1, samples), (elevation.TAG_ROWS_PER_STRIP, elevation.LONG, 1, 1),
             (elevation.TAG_STRIP_BYTES, elevation.LONG, height, sizes_at if height > 1 else row_bytes),
-            (elevation.TAG_SAMPLE_FORMAT, elevation.SHORT, 1, elevation.SIGNED_SAMPLES), *placed]
+            *([(elevation.TAG_SAMPLE_FORMAT, elevation.SHORT, 1, elevation.SIGNED_SAMPLES)] if signed else []), *placed]
     tags.sort()
     head = b"II*\x00" + struct.pack("<I", at)
-    pixels = b"".join(row.tobytes() for row in rows)
+    pixels = b"".join(row if isinstance(row, (bytes, bytearray)) else row.tobytes() for row in rows)
     offsets = struct.pack(f"<{height}I", *(pixels_at + row_bytes * n for n in range(height)))
     sizes = struct.pack(f"<{height}I", *([row_bytes] * height))
     entries = b"".join(struct.pack("<HHII", *tag) for tag in tags)
     return head + pixels + offsets + sizes + b"".join(blocks) + struct.pack("<H", len(tags)) + entries + b"\x00" * 4
 
 
-def mask(grid: contours.Grid, polygons: list) -> None:
-    """Marks missing every cell whose centre lies outside the polygons (each a list of rings in TM2 metres,
-    the first its outline and the rest its holes), so the shading stops at the area's edge. Each polygon is
-    filled row by row between the edges that cross it, apart from the others: a county inside another (新竹市
-    in the hole of 新竹縣) is inside, not cancelled out."""
-    crossings: list = [{} for _ in range(grid.height)]
+def inside(width: int, height: int, x0: float, y0: float, cell: float, polygons: list) -> list:
+    """For each row from the south, which cells' centres lie inside the polygons (each a list of rings in TM2
+    metres, the first its outline and the rest its holes). Each polygon is filled row by row between the edges
+    that cross it, apart from the others: a county inside another (新竹市 in the hole of 新竹縣) is inside."""
+    crossings: list = [{} for _ in range(height)]
     for index, polygon in enumerate(polygons):
         for ring in polygon:
             for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
                 if y1 == y2:
                     continue
                 low, high = (y1, y2) if y1 < y2 else (y2, y1)
-                first = max(0, math.ceil((low - grid.y0) / grid.cell))
-                last = min(grid.height - 1, math.ceil((high - grid.y0) / grid.cell) - 1)
+                first = max(0, math.ceil((low - y0) / cell))
+                last = min(height - 1, math.ceil((high - y0) / cell) - 1)
                 for row in range(first, last + 1):
-                    y = grid.y0 + row * grid.cell
+                    y = y0 + row * cell
                     crossings[row].setdefault(index, []).append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
-    for row, by_polygon in enumerate(crossings):
-        inside = array("b", [0]) * grid.width
+    rows = []
+    for by_polygon in crossings:
+        filled = array("b", [0]) * width
         for xs in by_polygon.values():
             xs.sort()
             for start, end in zip(xs[::2], xs[1::2]):
-                low = max(0, math.ceil((start - grid.x0) / grid.cell))
-                high = min(grid.width - 1, math.floor((end - grid.x0) / grid.cell))
-                for col in range(low, high + 1):
-                    inside[col] = 1
+                for col in range(max(0, math.ceil((start - x0) / cell)), min(width - 1, math.floor((end - x0) / cell)) + 1):
+                    filled[col] = 1
+        rows.append(filled)
+    return rows
+
+
+def mask(grid: contours.Grid, polygons: list) -> None:
+    """Marks missing every cell of the grid whose centre lies outside the polygons (see `inside`), so the
+    shading stops at the area's edge."""
+    for row, filled in enumerate(inside(grid.width, grid.height, grid.x0, grid.y0, grid.cell, polygons)):
         base = row * grid.width
         for col in range(grid.width):
-            if not inside[col]:
+            if not filled[col]:
                 grid.z[base + col] = contours.NODATA
 
 
