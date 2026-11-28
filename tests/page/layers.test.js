@@ -27,6 +27,16 @@ test("the aging index is a figure of its own, with its own breaks and title", as
   await drawn();
 });
 
+test("breaks the user typed stay when the map changes level", async () => {
+  choose(dataField("分界值（分成 5 級）"), "150, 250");
+  await drawn();
+  choose(dataField("畫到哪一層"), "county");
+  await drawn();
+  equal((await recipeNow()).data.breaks, [150, 250], "the user's own");
+  choose(dataField("畫到哪一層"), "town");
+  await drawn();
+});
+
 test("figures by township are read from a county and a township in two cells", async () => {
   choose(dataField("用什麼資料上色"), "custom");
   check($("importer").open, "the import dialog");

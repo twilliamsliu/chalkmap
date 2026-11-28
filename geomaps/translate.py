@@ -261,7 +261,10 @@ def add_overlays(job: Job, recipe: dict, area_file: Path, colours: dict) -> tupl
     """The overlays of the area, cut and added to the job. Gives (their legend rows, their layers)."""
     files = dict.fromkeys(catalog.OVERLAY_OF[key].file for key in recipe["overlays"])
     cut = {name: prepare.clipped_overlay(name, area_file) for name in files}
-    commands, rows, layers = overlay_commands(recipe, {name: path.stem for name, path in cut.items()}, colours)
+    # A file with nothing in the area comes back as a layer without fields, which the engine cannot pick from.
+    cut = {name: path for name, path in cut.items() if prepare.features_of(path)}
+    shown = {**recipe, "overlays": [key for key in recipe["overlays"] if catalog.OVERLAY_OF[key].file in cut]}
+    commands, rows, layers = overlay_commands(shown, {name: path.stem for name, path in cut.items()}, colours)
     job.data += list(cut.values())
     job.commands += commands
     return rows, layers

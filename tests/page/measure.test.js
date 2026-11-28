@@ -22,6 +22,8 @@ test("points clicked along the map give the distance along them, and do not move
   equal(dots(), 2, "a click on the last point again (a double click's second) adds none");
   await sleep(800);
   equal((await recipeNow()).view, null, "the map was not dragged");
+  press("Enter", $("focus-measure-clear"));
+  equal(dots(), 2, "Enter on a button is the button's: the measurement is neither ended nor changed");
   press("Backspace");
   equal(dots(), 1, "Backspace takes the last point back");
   press("Escape");

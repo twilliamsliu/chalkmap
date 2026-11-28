@@ -46,10 +46,15 @@ def tiff(width: int, rows: list, west: float = 0.0, north: float = 0.0, cell: fl
         extra.append((elevation.TAG_BITS, elevation.SHORT, samples, struct.pack(f"<{samples}H", *([bits] * samples))))
     pixels_at = 8
     at = pixels_at + row_bytes * height
+    pad = at % 2                               # what follows the pixels starts on a word boundary, as TIFF asks
+    at += pad
     offsets_at, at = at, at + 4 * height
     sizes_at, at = at, at + 4 * height
     blocks, placed = [], []
     for tag, kind, count, data in extra:
+        if kind == ASCII and len(data) <= 4:       # a value of four bytes or fewer is kept in the entry itself
+            placed.append((tag, kind, count, int.from_bytes(data.ljust(4, b"\x00"), "little")))
+            continue
         placed.append((tag, kind, count, at))
         padded = data + b"\x00" * (len(data) % 2)
         blocks.append(padded)
@@ -67,7 +72,7 @@ def tiff(width: int, rows: list, west: float = 0.0, north: float = 0.0, cell: fl
     offsets = struct.pack(f"<{height}I", *(pixels_at + row_bytes * n for n in range(height)))
     sizes = struct.pack(f"<{height}I", *([row_bytes] * height))
     entries = b"".join(struct.pack("<HHII", *tag) for tag in tags)
-    return head + pixels + offsets + sizes + b"".join(blocks) + struct.pack("<H", len(tags)) + entries + b"\x00" * 4
+    return head + pixels + b"\x00" * pad + offsets + sizes + b"".join(blocks) + struct.pack("<H", len(tags)) + entries + b"\x00" * 4
 
 
 def inside(width: int, height: int, x0: float, y0: float, cell: float, polygons: list) -> list:

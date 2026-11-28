@@ -52,3 +52,21 @@ class TiffTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AlignmentTest(unittest.TestCase):
+    def test_after_an_odd_number_of_pixel_bytes_every_offset_is_even(self):
+        data = relief.tiff(1, [b"\x01\x02\x03"], 0.0, 0.0, 1.0, samples=3, bits=8, signed=False, nodata=None)
+        at = struct.unpack("<I", data[4:8])[0]
+        self.assertEqual(at % 2, 0)
+        count = struct.unpack("<H", data[at:at + 2])[0]
+        for tag, kind, n, value in struct.iter_unpack("<HHII", data[at + 2:at + 2 + 12 * count]):
+            if tag in (relief.TAG_PIXEL_SCALE, relief.TAG_TIEPOINT, relief.TAG_GEOKEYS):
+                self.assertEqual(value % 2, 0, tag)
+
+    def test_a_short_no_data_value_is_kept_in_its_entry(self):
+        data = relief.tiff(1, [array("h", [5])], 0.0, 0.0, 1.0, nodata=0)
+        at = struct.unpack("<I", data[4:8])[0]
+        count = struct.unpack("<H", data[at:at + 2])[0]
+        entries = {t: (n, v) for t, _, n, v in struct.iter_unpack("<HHII", data[at + 2:at + 2 + 12 * count])}
+        self.assertEqual(entries[relief.TAG_NODATA], (2, int.from_bytes(b"0\x00\x00\x00", "little")))

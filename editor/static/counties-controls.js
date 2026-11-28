@@ -66,13 +66,14 @@ export function typedBreaks(text) {
 // The title a map is given for figures that come with the program: 臺灣各鄉鎮市區老化指數.
 export const autoTitle = (options, level, source) =>
   (options.figures[source] ? `臺灣各${options.levels[level]}${options.figures[source].name}` : null);
-// The changes that go with drawing other parts or other figures: the breaks those figures start with, while
-// the breaks are the user's to set; a title that was the one given for the old ones follows; and townships,
-// which have no numbers, get their names.
+// The changes that go with drawing other parts or other figures: the breaks those figures start with, unless
+// the user has typed breaks of their own; a title that was the one given for the old ones follows; and
+// townships, which have no numbers, get their names.
 export function figureChanges(recipe, options, level, source) {
   const changes = { "counties.level": level, "data.source": source };
   const figure = options.figures[source];
-  if (figure && recipe.data.method === "manual") changes["data.breaks"] = figure.breaks[level];
+  const given = Object.values(options.figures).some((one) => one.breaks[recipe.counties.level].join() === recipe.data.breaks.join());
+  if (figure && recipe.data.method === "manual" && given) changes["data.breaks"] = figure.breaks[level];
   const before = autoTitle(options, recipe.counties.level, recipe.data.source);
   const after = autoTitle(options, level, source);
   if (after && before === recipe.title) changes.title = after;

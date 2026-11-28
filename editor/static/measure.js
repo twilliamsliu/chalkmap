@@ -140,7 +140,7 @@ export function bindMeasure() {
   // Enter ends a measurement, Backspace takes its last point back, and Escape takes it away before it ends focus mode.
   window.addEventListener("keydown", (event) => {
     if (!measuring() || !s.measure.points.length || document.querySelector("dialog[open]")) return;
-    if (event.target.closest?.("input, select, textarea")) return;
+    if (event.target.closest?.("input, select, textarea, button, a, [role=button]")) return;     // keys on a control are the control's
     const act = { Enter: finish, Backspace: back, Escape: clearMeasure }[event.key];
     if (!act) return;
     event.preventDefault();

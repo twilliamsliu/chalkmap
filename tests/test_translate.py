@@ -479,3 +479,23 @@ class AreaOverlayTest(unittest.TestCase):
         self.assertEqual(rows, [("swatch", translate.on_white("#2f9e4433"), "國家公園")])
         self.assertEqual(translate.on_white("#00000080"), "#7f7f7f")
         self.assertEqual(translate.on_white("#123456"), "#123456")
+
+
+class EmptyOverlayTest(unittest.TestCase):
+    def test_a_file_with_nothing_in_the_area_draws_nothing_and_breaks_nothing(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder:
+            empty, full = Path(folder) / "overlay_empty.geojson", Path(folder) / "overlay_full.geojson"
+            empty.write_text(json.dumps({"type": "FeatureCollection", "features": []}))
+            full.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"KIND": "national_park"}, "geometry": None}]}))
+            files = {catalog.TRANSPORT_LINES: empty, catalog.NATURE_AREAS: full}
+            job = layout.Job()
+            recipe = {"colour": "colour", "font": "Noto Sans TC", "overlays": ["national_park", "metro"]}
+            with mock.patch.object(translate.prepare, "clipped_overlay", side_effect=lambda name, area: files[name]):
+                rows, layers = translate.add_overlays(job, recipe, Path(folder) / "area.geojson", layout.COLOURS["colour"])
+            self.assertEqual(layers, ["national_park"])
+            self.assertEqual(job.data, [full])
+            self.assertNotIn("metro", " ".join(job.commands))
