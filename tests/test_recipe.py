@@ -281,3 +281,41 @@ class ReliefTest(unittest.TestCase):
     def test_relief_is_off_by_default_and_a_switch(self):
         self.assertEqual(recipe.normalize({}, CAT)["relief"], {"show": False})
         self.assertEqual(recipe.normalize({"relief": {"show": 1}}, CAT)["relief"], {"show": True})
+
+
+class LayersTest(unittest.TestCase):
+    """The map's layers, listed bottom to top: what is drawn follows from the list and what is hidden."""
+
+    def test_a_recipe_from_before_the_list_has_it_made_from_what_it_shows(self):
+        r = recipe.normalize({"contours": {"show": True}, "rivers": {"show": True}, "overlays": ["highway"]}, CAT)
+        self.assertEqual(r["layers"], ["counties", "contours", "rivers", "highway"])
+        self.assertEqual((r["hidden"], r["counties"]["show"]), ([], True))
+
+    def test_the_list_decides_what_is_drawn_and_hidden_ones_are_not(self):
+        r = recipe.normalize({"layers": ["counties", "rivers", "relief", "metro"], "hidden": ["rivers", "nowhere"],
+                              "contours": {"show": True}}, CAT)
+        self.assertEqual(r["layers"], ["counties", "rivers", "relief", "metro"])
+        self.assertEqual(r["hidden"], ["rivers"])
+        self.assertEqual([r[s]["show"] for s in ("rivers", "relief", "contours")], [False, True, False])
+        self.assertEqual(r["overlays"], ["metro"])
+
+    def test_the_base_layer_is_always_listed_and_may_be_hidden(self):
+        r = recipe.normalize({"layers": ["rivers"], "hidden": ["counties"]}, CAT)
+        self.assertEqual(r["layers"][0], "counties")
+        self.assertFalse(r["counties"]["show"])
+
+    def test_an_unknown_layer_is_refused(self):
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"layers": ["counties", "ferry"]}, CAT)
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"layers": ["counties", "file:a1"]}, CAT)      # no such file
+
+    def test_the_users_own_layer_is_kept_and_listed(self):
+        point = {"type": "Feature", "properties": {"名稱": "學校"}, "geometry": {"type": "Point", "coordinates": [121.5, 25.0]}}
+        layer = {"id": "a1", "name": "學校", "shape": "point", "geojson": {"type": "FeatureCollection", "features": [point]},
+                 "fields": ["名稱"], "labels": "名稱"}
+        r = recipe.normalize({"files": [layer], "layers": ["counties", "file:a1"]}, CAT)
+        self.assertEqual(r["files"][0]["labels"], "名稱")
+        self.assertEqual(r["layers"], ["counties", "file:a1"])
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"files": [{**layer, "shape": "line"}]}, CAT)

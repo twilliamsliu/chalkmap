@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import re
 
-from . import catalog, classify, contours, notes, sheet
+from . import catalog, classify, contours, notes, sheet, userdata
 from .checks import is_number
 
 VERSION = 1
@@ -53,6 +53,13 @@ DEFAULT = {
     "stations": {"show": False, "names": ["臺北", "臺中", "高雄", "花蓮", "臺東", "恆春", "阿里山", "澎湖"]},   # climate charts beside them                # the land shaded as lit from the north-west, from the elevation model
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
     "overlays": [],                           # the layers drawn over a map of Taiwan: keys of catalog.OVERLAYS
+    # The map's layers, bottom to top, as the editor lists them: a section of this recipe (counties, contours,
+    # relief, climate, rivers, stations; world), an overlay's key, or "file:ID" for one of `files`. A layer
+    # is drawn when it is listed and not `hidden`; its section's "show" and the list of overlays follow from
+    # these. A recipe from before them has its layers worked out from what it shows.
+    "layers": ["counties"],
+    "hidden": [],
+    "files": [],                              # the user's own layers (geomaps.userdata), kept in the recipe
     # Used when base is "world". No continents means all of them.
     "world": {"continents": [], "centre": "pacific", "projection": "robinson", "fill": "continent",
               "labels": "zh", "borders": True, "highlight": [], "borderWidth": 0.4},
@@ -256,6 +263,7 @@ def _counties(layer: dict, area: dict) -> dict:
     if level == "town" and labels == "number":
         raise RecipeError("鄉鎮市區圖不能標編號，請改標名稱或不標")
     return {
+        "show": bool(layer.get("show", True)),
         "level": level,
         "fill": _choice(layer["fill"], ["none", "plain", "density"], "縣市底色"),
         "palette": _choice(layer["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE, catalog.CUSTOM_PALETTE], "色票"),
@@ -278,6 +286,31 @@ def _rivers(layer: dict) -> dict:
     }
 
 
+SECTIONS = ["counties", "climate", "relief", "contours", "rivers", "stations"]     # a map of Taiwan's, in their old order
+BASES = {"taiwan": "counties", "world": "world"}       # the layer every map of a base has: it may be hidden, not taken away
+
+
+def _layers(given: dict, r: dict, base: str, files: list) -> tuple:
+    """(the layers listed, bottom to top; those hidden). A recipe from before the list has it made from what it shows."""
+    allowed = {*SECTIONS, "world", *catalog.OVERLAY_KEYS, *(f"file:{f['id']}" for f in files)}
+    if "layers" in given:
+        listed = r["layers"]
+        if not isinstance(listed, list) or any(not isinstance(item, str) for item in listed):
+            raise RecipeError("圖層清單：格式不對")
+        unknown = [item for item in listed if item not in allowed]
+        if unknown:
+            raise RecipeError(f"圖層清單：不認得「{unknown[0]}」")
+        layers = list(dict.fromkeys(listed))
+    else:
+        overlays = _names(r["overlays"], catalog.OVERLAY_KEYS, "疊加圖層")
+        layers = [BASES[base], *(s for s in SECTIONS[1:] if base == "taiwan" and r[s]["show"]),
+                  *(k for k in overlays if base == "taiwan"), *(f"file:{f['id']}" for f in files)]
+    if BASES[base] not in layers:
+        layers.insert(0, BASES[base])
+    hidden = r["hidden"] if isinstance(r["hidden"], list) else []
+    return layers, [item for item in layers if item in hidden]
+
+
 def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None) -> dict:
     """A complete, valid recipe from a partial or untrusted one. Raises RecipeError.
 
@@ -288,11 +321,20 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
     if given.get("version", VERSION) != VERSION:
         raise RecipeError(f"這份配方是第 {given.get('version')} 版，這個程式只讀第 {VERSION} 版")
     r = _merged(given)
+    base = _choice(r["base"], ["taiwan", "world"], "地圖範圍")
+    try:
+        files = userdata.normalize(r["files"])
+    except userdata.DataError as error:
+        raise RecipeError(str(error)) from error
+    layers, hidden = _layers(given, r, base, files)
+    drawn = [item for item in layers if item not in hidden]
+    for section in SECTIONS[1:]:
+        r[section] = {**r[section], "show": section in drawn}
+    r["overlays"] = [key for key in catalog.OVERLAY_KEYS if key in drawn]
     area, show = _area(r["area"], cat), r["show"]
-    counties, rivers = _counties(r["counties"], area), _rivers(r["rivers"])
+    counties, rivers = {**_counties(r["counties"], area), "show": BASES["taiwan"] in drawn}, _rivers(r["rivers"])
     page, title, subtitle = _page(r["page"]), _text(r["title"], "標題"), _text(r["subtitle"], "副標題")
     _room(page, show, title, subtitle, area)
-    base = _choice(r["base"], ["taiwan", "world"], "地圖範圍")
     return {
         "version": VERSION,
         "base": base,
@@ -320,4 +362,7 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "climate": {"show": bool(r["climate"]["show"]), "element": _choice(r["climate"]["element"], list(catalog.CLIMATE), "氣候圖")},
         "stations": {"show": bool(r["stations"]["show"]), "names": _names(r["stations"]["names"], catalog.station_names(), "測站")},
         "overlays": _names(r["overlays"], catalog.OVERLAY_KEYS, "疊加圖層"),
+        "layers": layers,
+        "hidden": hidden,
+        "files": files,
     }

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import catalog, graticule, prepare, sheet
 from .engine import cmd, gp
-from .layout import (COLOURS, NAMES, POINT_PLACEMENT, WHITE, Job, Legend, compose, frame_of, label_commands,
+from .layout import (COLOURS, NAMES, POINT_PLACEMENT, SHAPE_RANK, WHITE, Job, Legend, add_files, compose, frame_of, label_commands,
                         add_name_points, sql_list)
 
 DEGREE_METRES = 111_319.49                    # the engine's world projections: a degree on the equator, both ways
@@ -148,6 +148,8 @@ def add_graticule(job: Job, view: sheet.View, frame: sheet.Rect, projection: str
 
 def build(recipe: dict, out: Path, dpi: int) -> Job:
     """Everything needed to draw a normalized world recipe to `out`."""
+    if "world" in recipe.get("hidden", []):     # the countries hidden: nothing of them is drawn
+        recipe = {**recipe, "world": {**recipe["world"], "fill": "none", "borders": False, "labels": "none", "highlight": []}}
     layer, colours = recipe["world"], COLOURS[recipe["colour"]]
     world = catalog.load_world()
     file = prepare.world(world, layer["continents"])
@@ -161,6 +163,10 @@ def build(recipe: dict, out: Path, dpi: int) -> Job:
     own_names = layer["labels"] != "none" and (recipe["view"] is not None or not whole_world)
     if layer["labels"] != "none" and not own_names:
         job.commands += country_label_commands(recipe, COUNTRIES, colours, {"position": "auto"})
+    file_rows, files = add_files(job, recipe, colours)
+    rows = [*rows, *file_rows]
+    position = {item: index for index, item in enumerate(recipe.get("layers", []))}
+    stack = [*stack, *(name for name, item, shape in sorted(files, key=lambda f: (SHAPE_RANK[f[2]], position.get(f[1], 0))))]
     for priority, name in enumerate(stack):
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})
 

@@ -9,8 +9,8 @@ from pathlib import Path
 
 from . import catalog, classify, climographs, contours, prepare, sheet, translate_world
 from .engine import cmd, gp
-from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, WHITE, Job, Legend, add_name_points, compose,
-                     frame_of, label_commands, sql_list)
+from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, SHAPE_RANK, WHITE, Job, Legend, add_files,
+                     add_name_points, compose, frame_of, label_commands, on_paper, sql_list)
 from .recipe import RecipeError
 
 PROJECTION = "EPSG:3826"                      # TWD97 TM2 zone 121
@@ -213,11 +213,12 @@ def river_commands(recipe: dict, channels: str, tributaries: str, colours: dict)
     return out, rows, layers
 
 
-def on_white(colour: str) -> str:
-    """A see-through colour (#rrggbbaa) as it shows on white paper: what the legend's swatch is filled with."""
-    alpha = int(colour[7:9], 16) / 255 if len(colour) == 9 else 1
-    channels = [int(colour[n:n + 2], 16) for n in (1, 3, 5)]
-    return "#" + "".join(f"{round(255 - (255 - c) * alpha):02x}" for c in channels)
+on_white = on_paper                            # a see-through colour as it shows on white paper
+
+
+def owner_of(key: str, recipe: dict) -> str:
+    """The layer the user listed that an overlay is drawn for: itself, or the one that brought it along."""
+    return key if key in recipe["layers"] else next((o.key for o in catalog.OVERLAYS if key in o.also), key)
 
 
 def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
@@ -258,7 +259,7 @@ def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
 
 
 def add_overlays(job: Job, recipe: dict, area_file: Path, colours: dict) -> tuple:
-    """The overlays of the area, cut and added to the job. Gives (their legend rows, their layers)."""
+    """The overlays of the area, cut and added to the job. Gives (their legend rows, their engine layers)."""
     recipe = {**recipe, "overlays": catalog.drawn_overlays(recipe["overlays"])}
     files = dict.fromkeys(catalog.OVERLAY_OF[key].file for key in recipe["overlays"])
     cut = {name: prepare.clipped_overlay(name, area_file) for name in files}
@@ -366,8 +367,22 @@ def add_zoomed_names(job: Job, recipe: dict, colours: dict, visible: tuple, file
         add_name_points(job, points, RIVER_NAMES, river_label_commands(recipe, RIVER_NAMES, colours, POINT_PLACEMENT), top + 1)
 
 
+def stacked(recipe: dict, base: list, under: list, borders: list, over: list) -> list:
+    """The layers from the bottom: `base` as given (land, fills, shaded relief and climate: what covers the land
+    always lies under the rest), then `under` and `over` ordered as the user listed them within each kind of
+    shape (areas, lines, points), with the county borders between them. Each of `under` and `over` is
+    [(engine layer, recipe layer, shape)]."""
+    position = {item: index for index, item in enumerate(recipe["layers"])}
+
+    def ordered(entries: list) -> list:
+        return [name for name, item, shape in sorted(entries, key=lambda e: (SHAPE_RANK[e[2]], position.get(e[1], 0)))]
+    return [*base, *ordered(under), *borders, *ordered(over)]
+
+
 def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
-    """A map of Taiwan: counties, with contours and rivers over them when asked for."""
+    """A map of Taiwan: counties, with contours, rivers, the overlays and the user's own layers over them as listed."""
+    if not recipe["counties"]["show"]:           # the counties hidden: the land is left, plain and unnamed
+        recipe = {**recipe, "counties": {**recipe["counties"], "fill": "plain", "borders": False, "labels": "none", "highlight": []}}
     area, colours = recipe["area"], COLOURS[recipe["colour"]]
     bounds = cat.extent(area["counties"], area["regions"])
     towns = recipe["counties"]["level"] == "town"
@@ -378,7 +393,7 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     classes = classes_of(recipe, cat, drawn) if recipe["counties"]["fill"] == "density" and not recipe["climate"]["show"] else None
     commands, fills = county_commands(recipe, area_file.stem, colours, classes)
     job = Job(data=[area_file], commands=commands)
-    order, rows, legend_title, shading = [LAND, *([TOWNS] if towns else []), COUNTIES], [], "", []
+    rows, legend_title, shading = [], "", []
     if recipe["climate"]["show"]:
         layer, legend_title, rows = add_climate(job, recipe, area_file, bounds)
         shading.append(layer)
@@ -388,24 +403,30 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
         rows += classes.rows
         legend_title = classes.title
         job.meta["classes"] = {"breaks": list(classes.breaks), "counts": [len(m) for m in classes.members], "missing": list(classes.missing)}
-    if recipe["counties"]["highlight"]:
-        order.append(HIGHLIGHT)
     file = channels = None
+    drawn_lines = [(HIGHLIGHT, "counties", "area")] if recipe["counties"]["highlight"] else []
     if recipe["contours"]["show"]:
         file, contour_rows, layers = add_contours(job, recipe, area_file, bounds, colours)
-        rows, order = [*rows, *contour_rows], [*order, *layers]
+        rows = [*rows, *contour_rows]
+        drawn_lines += [(name, "contours", "line") for name in layers]
     if recipe["rivers"]["show"]:
         channels, river_rows, layers = add_rivers(job, recipe, area_file, colours)
-        rows, order = [*rows, *river_rows], [*order, *layers]
-    overlays = []
+        rows = [*rows, *river_rows]
+        drawn_lines += [(name, "rivers", "line") for name in layers]
+    on_top = []
     if recipe["overlays"]:
         overlay_rows, overlays = add_overlays(job, recipe, area_file, colours)
         rows = [*rows, *overlay_rows]
-    # County borders and names go over the lines unless the counties are filled; a higher priority draws on top.
+        on_top += [(key, owner_of(key, recipe), catalog.OVERLAY_OF[key].shape) for key in overlays]
+    file_rows, files = add_files(job, recipe, colours)
+    rows, on_top = [*rows, *file_rows], [*on_top, *files]
+    # County borders and names go over the contours and rivers unless the counties are filled; roads, railways
+    # and the user's layers go over everything. Within each, the user's order, areas under lines under points.
     borders = [*([TOWNS] if towns else []), COUNTIES]
-    lines = [name for name in order if name not in (LAND, *borders)]
-    stack = [LAND, *shading, *lines, *borders] if recipe["counties"]["fill"] != "density" else [LAND, *fills, *shading, *borders, *lines]
-    stack += overlays                          # roads and railways over everything else
+    if recipe["counties"]["fill"] != "density":
+        stack = stacked(recipe, [LAND, *shading], drawn_lines, borders, on_top)
+    else:
+        stack = stacked(recipe, [LAND, *fills, *shading], [], borders, [*drawn_lines, *on_top])
     for priority, name in enumerate(stack):
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})
     job.commands += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": PROJECTION})

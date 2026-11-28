@@ -65,6 +65,47 @@ class Legend:
     rows: list
 
 
+SHAPE_RANK = {"area": 0, "line": 1, "point": 2}      # what lies under what among the layers the user orders
+
+
+def add_files(job, recipe: dict, colours: dict) -> tuple:
+    """The user's own layers that are drawn, each from a file of its own in its own look, named on the map by the
+    property chosen. Gives (their legend rows, [(engine layer, recipe layer, shape)])."""
+    drawn = [item for item in recipe.get("layers", []) if item.startswith("file:") and item not in recipe.get("hidden", [])]
+    by_id = {f"file:{layer['id']}": layer for layer in recipe.get("files", [])}
+    rows, placed = [], []
+    for item in drawn:
+        layer = by_id[item]
+        path = prepare.user_file(layer)
+        name = f"file_{layer['id']}"
+        job.data.append(path)
+        job.commands += cmd("layer.rename", {"layer": path.stem, "name": name})
+        colour = layer["colour"]
+        if layer["shape"] == "point":
+            job.commands += cmd("layer.marker", {"layer": name, "shape": "circle", "size": layer["size"]})
+            job.commands += cmd("layer.color", {"layer": name, "color": colour + "ff"})
+            job.commands += cmd("layer.outline", {"layer": name, "color": "#ffffff", "width": 0.8})
+            rows.append(("swatch", colour, layer["name"]))
+        elif layer["shape"] == "line":
+            job.commands += cmd("layer.lineStrokes", {"layer": name, "strokes": [{"color": colour, "width": layer["width"], "cap": "round", "join": "round"}]})
+            rows.append(("line", colour, layer["width"], layer["name"]))
+        else:
+            job.commands += cmd("layer.color", {"layer": name, "color": colour + "40"})
+            job.commands += cmd("layer.outline", {"layer": name, "color": colour, "width": layer["width"]})
+            rows.append(("swatch", on_paper(colour + "40"), layer["name"]))
+        if layer["labels"]:
+            job.commands += label_commands(name, layer["labels"], recipe["font"], colours["text"], 7, haloWidth=1.5, placement={"position": "auto"})
+        placed.append((name, item, layer["shape"]))
+    return rows, placed
+
+
+def on_paper(colour: str) -> str:
+    """A see-through colour (#rrggbbaa) as it shows on white paper: what a legend's swatch is filled with."""
+    alpha = int(colour[7:9], 16) / 255 if len(colour) == 9 else 1
+    channels = [int(colour[n:n + 2], 16) for n in (1, 3, 5)]
+    return "#" + "".join(f"{round(255 - (255 - c) * alpha):02x}" for c in channels)
+
+
 def sources_of(recipe: dict) -> list:
     """The source to credit for each data set the recipe draws."""
     # The government's open data first, then the word on its licence, then what is not under it.

@@ -142,6 +142,17 @@ def county_outlines(area_file: Path, level: str = "county") -> Path:
     return path
 
 
+def user_file(layer: dict) -> Path:
+    """One of the user's own layers (`userdata`) as a GeoJSON file the engine reads, named by what it holds."""
+    text = json.dumps(layer["geojson"], ensure_ascii=False, sort_keys=True)
+    path = _path("file", [], hashlib.sha1(text.encode()).hexdigest())
+    if not path.exists():
+        draft = _draft(path)
+        draft.write_text(text, encoding="utf-8")
+        os.replace(draft, path)
+    return path
+
+
 def features_of(path: Path) -> list:
     return json.loads(path.read_text(encoding="utf-8"))["features"]
 
