@@ -114,7 +114,10 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `geomaps/graticule.py` | Latitude and longitude lines as data, for world projections the engine draws none in |
 | `geomaps/contours.py` | Contour lines traced from the 20 m elevation GeoTIFF (marching squares) |
 | `geomaps/tm.py` | TWD97 TM2 to and from longitude and latitude |
-| `geomaps/catalog.py` | Data files, fonts, palettes, counties and regions |
+| `geomaps/topology.py` | Polygons thinned without gaps between neighbours: shared borders cut where the neighbours change, each piece thinned once (used when the townships are prepared) |
+| `geomaps/relief.py` | Shaded relief: a window of the elevation model, blank outside the area, written as a GeoTIFF that carries its place in its own tags; the area mask by rows, and the GeoTIFF writer the climate maps use too |
+| `geomaps/climate.py` | Climate maps: the 1991–2020 normals interpolated between TCCIP's grid points, coloured by class, cut to the area |
+| `geomaps/catalog.py` | Data files, fonts, palettes, counties, townships and regions; the figures that come with the program; the overlays (roads, railways, protected areas, hazard zones), each picked by its KIND from a file the program carries; the climate maps' classes |
 | `geomaps/packs.py`, `intake.py` | The data sets beyond the core: the elevation model a teacher adds, and the rivers the application carries. Reading a zip, .tif or folder, checking, converting, keeping them with a manifest, all or nothing |
 | `geomaps/elevation.py` | The ministry's 20 m elevation model rewritten as whole metres in 16-bit integers, as the contour tracer reads it |
 | `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing or an adding under way, `/api/outlines`, `/api/packs` (and `/add`, `/remove`) |
@@ -133,7 +136,8 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `editor/static/wait.js` | A drawing that takes a while: its step, the seconds so far, and Cancel |
 | `editor/static/notes.js`, `annotate.js`, `tm.js` | Notes on the map: making and dragging them, the handles over the sheet, and the map's projection for telling a point of the sheet as a place |
 | `editor/static/csv.js`, `import.js` | Reading a table of figures by county (CSV file or pasted cells), and the dialog that brings them in |
-| `editor/static/pointer.js` | Focus mode's pointer: a ring, and the county under it lit up |
+| `editor/static/pointer.js` | Focus mode's pointer: a ring, and the county (or township) under it lit up |
+| `editor/static/measure.js`, `measure-math.js` | Measuring in focus mode: points clicked on a map of Taiwan give a distance or an area, shown and never saved; the sums in TM2 metres |
 | `editor/static/palettes.js` | The user's own palettes: the one used last and those saved on this computer |
 | `editor/static/inline.js` | Typing the title or subtitle where it stands on the map |
 | `editor/static/thumbs.js` | Small pictures of the recent files, kept in the browser's storage |
@@ -144,7 +148,10 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `editor/static/welcome.js`, `tour.js` | The terms asked for on a first launch, and the guided tour; `tests/page/tour.test.js` walks the tour and fails when a step has nothing to show |
 | `shell/mac/` | The Mac application shell: splash, window, menu bar, open, save and print panels, recent files |
 | `packaging/` | `build_mac.py` builds the Mac application; `make_icon.swift` drew `AppIcon.icns`; the install notes |
-| `prep/territory.py` | One-off data preparation: counties split by region (main island, Penghu, Kinmen, Matsu), with population joined on |
+| `prep/territory.py` | One-off data preparation: counties split by region (main island, Penghu, Kinmen, Matsu), with population, aging index and dependency ratio joined on |
+| `prep/townships.py` | The 368 townships split by region and thinned, with population, density, aging index and dependency ratio from the villages' figures |
+| `prep/transport.py`, `prep/nature.py` | The overlays' files: roads and railways with their stations; national parks, protected areas, wetlands, debris flows and landslides |
+| `prep/climate.py` | The 1991–2020 climate normals from TCCIP's monthly 5 km grids |
 | `prep/world.py` | One-off data preparation: Natural Earth countries with Traditional Chinese names |
 | `prep/dem.py` | `geomaps/elevation.py` from the command line |
 | `prep/packs.py` | Adding, listing and removing the data sets from the command line (`data/packs/` in development) |
@@ -187,14 +194,20 @@ recipe with `set()`. It does not import `draw.js`. A topic is added to the list 
   "legend": {"position": "bottom-left", "layout": "vertical"},
   "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": "#222222"},
   "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0, "colour": "#222222"},
-  "counties": {"fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "highlight": []},
+  "counties": {"level": "county", "fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "highlight": []},
   "notes": [{"type": "text", "anchor": "map", "at": [120.957, 23.47], "text": "玉山", "size": 11, "colour": "#222222", "bold": false, "backed": true, "pad": 1.2, "shade": 85}],
   "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5, "breaks": [200, 500, 1000, 2000]},
   "contours": {"show": true, "interval": 0, "labels": true},
-  "rivers": {"show": true, "tributaries": true, "names": ["淡水河", "基隆河"]}
+  "rivers": {"show": true, "tributaries": true, "names": ["淡水河", "基隆河"]},
+  "relief": {"show": false},
+  "climate": {"show": false, "element": "rain"},
+  "overlays": ["highway", "railway", "national_park"]
 }
 ```
 
+- `counties.level` is `"county"` or `"town"` (the 368 townships). `data.source` is `"density"`, `"aging"`, `"dependency"`
+  (figures that come with the program, for either level) or `"custom"`; the user's `data.values` name a township in full (`臺北市中正區`).
+- `overlays` lists layers of `catalog.OVERLAYS` drawn over the map; `climate` draws rainfall or temperature in place of the counties' colours.
 - `area.counties` empty means all 22. `view` null fits the area; otherwise `{"center": [lon, lat], "scale": n}`.
 - `contours.interval` 0 picks an interval for the area's size.
 - `base` is `"taiwan"` or `"world"`; a world map reads its own `world` section (continents, projection, centre, fill, labels).
