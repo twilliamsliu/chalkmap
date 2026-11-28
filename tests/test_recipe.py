@@ -275,3 +275,9 @@ class OverlaysTest(unittest.TestCase):
         self.assertEqual(recipe.normalize({}, CAT)["overlays"], [])
         with self.assertRaises(recipe.RecipeError):
             recipe.normalize({"overlays": ["ferry"]}, CAT)
+
+
+class ReliefTest(unittest.TestCase):
+    def test_relief_is_off_by_default_and_a_switch(self):
+        self.assertEqual(recipe.normalize({}, CAT)["relief"], {"show": False})
+        self.assertEqual(recipe.normalize({"relief": {"show": 1}}, CAT)["relief"], {"show": True})

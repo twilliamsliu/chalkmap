@@ -110,7 +110,7 @@ PACKS = {p.id: p for p in (
     Pack("elevation", "地形", "等高線", ("elevation",), "高程：內政部地政司 20 公尺網格數值地形模型", "2026 年版"),
     Pack("rivers", "河川", "河川與河名", ("river-channels", "river-tributaries"), "河川：經濟部水利署", "2020 年 10 月檔"),
 )}
-LAYER_PACKS = (("contours", "elevation"), ("rivers", "rivers"))      # a recipe's layer -> the pack it needs
+LAYER_PACKS = (("contours", "elevation"), ("relief", "elevation"), ("rivers", "rivers"))      # a recipe's layer -> the pack it needs
 PACK_OF_PART = {part_id: pack.id for pack in PACKS.values() for part_id in pack.parts}
 # The packs the application comes with. The Water Resources Agency answered on 27 November 2026 (case
 # 11511017) that its river data sets are under the open licence, whatever their description said.
@@ -235,7 +235,7 @@ def needs(recipe: dict) -> list:
     """The packs a recipe's layers need, whether or not they are added."""
     if recipe.get("base") == "world":
         return []
-    return [pack for layer, pack in LAYER_PACKS if recipe.get(layer, {}).get("show")]
+    return list(dict.fromkeys(pack for layer, pack in LAYER_PACKS if recipe.get(layer, {}).get("show")))
 
 
 def drawable(recipe: dict, folder: Path, carried: Path | None = None) -> tuple:

@@ -89,7 +89,9 @@ function contoursGroup(recipe, options, meta, set, actions) {
     body.push(field("等高距", select(intervals, layer.interval, (v) => set({ "contours.interval": Number(v) }))));
     body.push(check("標示高度", layer.labels, (v) => set({ "contours.labels": v })));
   }
-  const hint = !layer.show ? "關" : meta.contourInterval ? `每 ${meta.contourInterval} 公尺` : "開";
+  body.push(check("地形陰影（光從西北照來，印出來有立體感）", recipe.relief.show, (v) => set({ "relief.show": v })));
+  const shown = [layer.show && (meta.contourInterval ? `每 ${meta.contourInterval} 公尺` : "開"), recipe.relief.show && "陰影"].filter(Boolean);
+  const hint = shown.length ? shown.join("、") : "關";
   return group("等高線", hint, body);
 }
 // The layers drawn over the map (roads, railways, ...), a group of switches for each heading they are listed under.

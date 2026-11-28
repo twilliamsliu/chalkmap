@@ -11,10 +11,11 @@ import os
 import threading
 from pathlib import Path
 
-from . import catalog, contours, graticule, labels, outlines, paths
+from . import catalog, contours, graticule, labels, outlines, paths, relief, tm
 from .engine import cmd, gp, run, stage
 
 CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
+STAGE_RELIEF = "準備地形陰影（這個範圍第一次用，會久一點）"
 STAGE_OVERLAYS = "準備交通與其他圖層（這個範圍第一次用，會久一點）"
 STAGE_CONTOURS, STAGE_RIVERS = "準備等高線資料（這個範圍第一次用，會久一點）", "準備河川資料（這個範圍第一次用，會久一點）"
 CONTOUR_MARGIN = 0.01                         # degrees read beyond the area, so lines reach its edge
@@ -34,7 +35,7 @@ def _stamp(source: Path) -> list:
 
 
 # The prepared files made from each added data set (`geomaps.packs`), by the first part of their names.
-KINDS_OF_PART = {paths.ELEVATION_AT[0]: ("contours", "raw_contours"), paths.CHANNELS_AT[0]: ("channels",),
+KINDS_OF_PART = {paths.ELEVATION_AT[0]: ("contours", "raw_contours", "relief"), paths.CHANNELS_AT[0]: ("channels",),
                  paths.TRIBUTARIES_AT[0]: ("tributaries",)}
 
 
@@ -45,18 +46,18 @@ def forget(parts: list) -> int:
     if not kinds or not catalog.CACHE.exists():
         return 0
     gone = 0
-    for file in catalog.CACHE.glob("*.geojson"):
+    for file in [*catalog.CACHE.glob("*.geojson"), *catalog.CACHE.glob("relief_*.*")]:
         if file.name.rsplit("_", 1)[0] in kinds:
             file.unlink(missing_ok=True)
             gone += 1
     return gone
 
 
-def _path(kind: str, sources: list, *parts) -> Path:
+def _path(kind: str, sources: list, *parts, suffix: str = ".geojson") -> Path:
     """Where the prepared file is, or is to be written: the one that came with the application if there is one."""
     key = [CACHE_VERSION, [_stamp(s) for s in sources], *parts]
     digest = hashlib.sha1(json.dumps(key, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]
-    name = f"{kind}_{digest}.geojson"
+    name = f"{kind}_{digest}{suffix}"
     shipped = catalog.PATHS.prepared
     if shipped and (shipped / name).exists():
         return shipped / name
@@ -204,6 +205,26 @@ def clipped_overlay(name: str, area_file: Path) -> Path:
     try:
         run([area_file, source], [*gp("clip", input=source.stem, clip=area_file.stem, output="cut"),
                                   *cmd("share.exportLayer", {"layer": "cut", "path": str(draft)})])
+        os.replace(draft, path)
+    finally:
+        draft.unlink(missing_ok=True)
+    return path
+
+
+def relief_window(area_file: Path, bounds: list) -> Path:
+    """The heights of the area's box, thinned as for its contours and blank outside the area, as a GeoTIFF
+    the engine shades: see `relief`."""
+    path = _path("relief", [catalog.ELEVATION_FILE], area_file.name, bounds, relief.VERSION, suffix=".tif")
+    if path.exists():
+        return path
+    stage(STAGE_RELIEF)
+    grid = contours.read_window(catalog.ELEVATION_FILE, bounds, contours.step_for(bounds))
+    polygons = [[[tm.from_lon_lat(x, y) for x, y, *_ in ring] for ring in polygon] for f in features_of(area_file)
+                for polygon in (f["geometry"]["coordinates"] if f["geometry"]["type"] == "MultiPolygon" else [f["geometry"]["coordinates"]])]
+    relief.mask(grid, polygons)
+    draft = _draft(path)
+    try:
+        relief.write(grid, draft)
         os.replace(draft, path)
     finally:
         draft.unlink(missing_ok=True)

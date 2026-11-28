@@ -13,7 +13,7 @@ import { postJson } from "./api.js";
 
 const ADD_PATIENCE_MS = 15 * 60 * 1000;     // the elevation model takes about a quarter of a minute; a slow disk, more
 const CONFIRM_MS = 4000;                    // how long "確定移除？" waits for the second press
-const LAYER_PACKS = [["contours", "elevation"], ["rivers", "rivers"]];   // a recipe's layer, and the data set it draws
+const LAYER_PACKS = [["contours", "elevation"], ["relief", "elevation"], ["rivers", "rivers"]];   // a recipe's layer, and the data set it draws
 const STATE_WORDS = { ok: "已加裝", missing: "還沒加裝", broken: "有問題" };
 
 const packsNow = () => s.options?.packs ?? [];
@@ -24,7 +24,7 @@ const nameOf = (id) => packNamed(id)?.name ?? id;
 // The data sets a recipe draws that are not added, by id. A world map draws none.
 export function missingOf(recipe) {
   if (!recipe || recipe.base === "world") return [];
-  return LAYER_PACKS.filter(([layer, pack]) => recipe[layer]?.show && !available(pack)).map(([, pack]) => pack);
+  return [...new Set(LAYER_PACKS.filter(([layer, pack]) => recipe[layer]?.show && !available(pack)).map(([, pack]) => pack))];
 }
 
 // "地形" or "地形和河川": for sentences about what is missing.
@@ -231,7 +231,7 @@ export function showPackAlert() {
   const missing = s.started && !s.browsing ? missingOf(s.recipe) : [];
   dom.packAlert.hidden = !missing.length;
   if (!missing.length) return;
-  const words = `還沒加裝${namesOf(missing)}的圖資，${missing.map((id) => (id === "elevation" ? "等高線" : "河川")).join("和")}暫時不會畫出來`;
+  const words = `還沒加裝${namesOf(missing)}的圖資，${missing.map((id) => (id === "elevation" ? "等高線與地形陰影" : "河川")).join("和")}暫時不會畫出來`;
   dom.packAlert.replaceChildren(el("span", { text: words }), el("span", { text: "圖資管理" }));
   dom.packAlert.title = `${words}。點一下看怎麼加裝。`;
   dom.packAlert.setAttribute("aria-label", dom.packAlert.title);

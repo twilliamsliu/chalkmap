@@ -266,6 +266,21 @@ def add_overlays(job: Job, recipe: dict, area_file: Path, colours: dict) -> tupl
     return rows, layers
 
 
+RELIEF_LAYER = "relief"
+RELIEF_SEE_THROUGH = {"colour": 45, "grey": 55}     # percent: the shading darkens what is under it, not hides it
+
+
+def add_relief(job: Job, recipe: dict, area_file: Path, bounds: list) -> str:
+    """The shaded relief of the area, multiplied over the land and fills. Gives its layer."""
+    file = prepare.relief_window(area_file, bounds)
+    job.data.append(file)
+    job.commands += cmd("layer.rename", {"layer": file.stem, "name": RELIEF_LAYER})
+    job.commands += cmd("raster.symbology", {"layer": RELIEF_LAYER, "type": "shadedRelief", "grey": True, "azimuth": 315, "altitude": 45, "zFactor": 2})
+    job.commands += cmd("layer.blend", {"layer": RELIEF_LAYER, "mode": "multiply"})
+    job.commands += cmd("layer.transparency", {"layer": RELIEF_LAYER, "value": RELIEF_SEE_THROUGH[recipe["colour"]]})
+    return RELIEF_LAYER
+
+
 def build(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job:
     """Everything needed to draw `recipe` (already normalized) to `out` (.png or .pdf)."""
     if recipe["base"] == "world":
@@ -336,6 +351,7 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     commands, fills = county_commands(recipe, area_file.stem, colours, classes)
     job = Job(data=[area_file], commands=commands)
     order, rows = [LAND, *([TOWNS] if towns else []), COUNTIES], []
+    shading = [add_relief(job, recipe, area_file, bounds)] if recipe["relief"]["show"] else []
     legend_title = ""
     if classes:
         rows += classes.rows
@@ -357,7 +373,7 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int) -> Job
     # County borders and names go over the lines unless the counties are filled; a higher priority draws on top.
     borders = [*([TOWNS] if towns else []), COUNTIES]
     lines = [name for name in order if name not in (LAND, *borders)]
-    stack = [LAND, *lines, *borders] if recipe["counties"]["fill"] != "density" else [LAND, *fills, *borders, *lines]
+    stack = [LAND, *shading, *lines, *borders] if recipe["counties"]["fill"] != "density" else [LAND, *fills, *shading, *borders, *lines]
     stack += overlays                          # roads and railways over everything else
     for priority, name in enumerate(stack):
         job.commands += cmd("layer.priority", {"layer": name, "value": priority})

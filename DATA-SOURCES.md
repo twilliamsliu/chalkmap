@@ -50,6 +50,14 @@ sheets were surveyed in different years, which the agency does not give sheet by
 are not the terrain as it stood in 2026. The river files carry no edition and no year of survey: October
 2020 is the date on the files served. The country names table is updated daily; the date is the download's.
 
+**The elevation model has a hole.** About 12 by 13 km of the 2026 model, around 121.01–121.13°E and
+24.45–24.57°N in the mountains where 新竹縣 meets 苗栗縣, has no heights: contours and shaded relief are blank
+there. It is so in the agency's file, not made by the program.
+
+**Shaded relief** is drawn from a window of the model the program cuts for each map's area (`geomaps/relief.py`):
+the same thinning as the contours, blank outside the area, written as a small GeoTIFF the engine shades. Nothing
+of it is kept beyond the cache.
+
 **The elevation model is a DTM.** The data set's title, description, keywords and file index (which
 calls the files 數值高程模型資料) all say bare-ground heights; one download link on the page is
 labelled "DSM", a surface model with buildings and trees. The heights themselves settle it: around
