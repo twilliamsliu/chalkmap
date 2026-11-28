@@ -467,3 +467,15 @@ class OverlayTest(unittest.TestCase):
         recipe = {"base": "taiwan", "counties": {"fill": "plain", "level": "county"}, "contours": {"show": False},
                   "rivers": {"show": False}, "data": {"source": "density"}, "overlays": ["highway", "metro"]}
         self.assertEqual(layout.sources_of(recipe).count(catalog.SOURCE_TRANSPORT), 1)
+
+
+class AreaOverlayTest(unittest.TestCase):
+    def test_an_area_is_see_through_and_its_legend_swatch_is_as_it_shows_on_paper(self):
+        recipe = {"colour": "colour", "font": "Noto Sans TC", "overlays": ["national_park"]}
+        out, rows, layers = translate.overlay_commands(recipe, {catalog.NATURE_AREAS: "areas_x"}, layout.COLOURS["colour"])
+        joined = " ".join(out)
+        self.assertIn('"color": "#2f9e4433"', joined)
+        self.assertIn("KIND = 'national_park'", joined)
+        self.assertEqual(rows, [("swatch", translate.on_white("#2f9e4433"), "國家公園")])
+        self.assertEqual(translate.on_white("#00000080"), "#7f7f7f")
+        self.assertEqual(translate.on_white("#123456"), "#123456")

@@ -100,8 +100,27 @@ class Overlay:
 
 SOURCE_TRANSPORT = "道路、軌道：內政部國土測繪中心（2024–2026 年版）"
 TRANSPORT_LINES, TRANSPORT_STATIONS = "transport_lines.geojson", "transport_stations.geojson"
-# In the order they are drawn, the last on top: the railway's dashes over the high-speed line it shares a tunnel with.
+NATURE_AREAS, HAZARD_AREAS, HAZARD_LINES = "nature_areas.geojson", "hazard_areas.geojson", "hazard_lines.geojson"
+SOURCE_PARKS = "國家公園、重要濕地：內政部國家公園署（各園區最新計畫圖；濕地 2026 年 1 月版）"
+SOURCE_RESERVES = "保護區：農業部林業及自然保育署（2025–2026 年版）"
+SOURCE_HAZARDS = "土石流、大規模崩塌潛勢：農業部農村發展及水土保持署（115 年度）"
+NATURE, HAZARDS = "自然保育", "災害潛勢"
+# In the order they are drawn, the last on top: areas under lines, the railway's dashes over the high-speed line
+# it shares a tunnel with, stations over all. An area's fill is see-through, so what is under it still shows.
 OVERLAYS = [
+    Overlay("national_park", NATURE, "國家公園", NATURE_AREAS, "area", {"colour": ("#2f9e4433", "#2b8a3e"), "grey": ("#00000012", "#333333")},
+            SOURCE_PARKS, names="NAME"),
+    Overlay("reserve", NATURE, "自然保留區、自然保護區", NATURE_AREAS, "area", {"colour": ("#0ca67840", "#087f5b"), "grey": ("#00000020", "#222222")},
+            SOURCE_RESERVES),
+    Overlay("wildlife", NATURE, "野生動物保護區、重要棲息環境", NATURE_AREAS, "area", {"colour": ("#f59f0033", "#d9480f"), "grey": ("#00000018", "#555555")},
+            SOURCE_RESERVES),
+    Overlay("wetland", NATURE, "重要濕地", NATURE_AREAS, "area", {"colour": ("#1c7ed640", "#1864ab"), "grey": ("#00000020", "#444444")}, SOURCE_PARKS),
+    Overlay("debris_area", HAZARDS, "土石流影響範圍", HAZARD_AREAS, "area", {"colour": ("#e6497740", "#c2255c"), "grey": ("#00000025", "#333333")},
+            SOURCE_HAZARDS),
+    Overlay("landslide", HAZARDS, "大規模崩塌潛勢區", HAZARD_AREAS, "area", {"colour": ("#f7670750", "#d9480f"),
+                                                                         "grey": ("#00000030", "#111111")}, SOURCE_HAZARDS),
+    Overlay("debris_stream", HAZARDS, "土石流潛勢溪流", HAZARD_LINES, "line", {"colour": ("#a61e4d", 0.9, None), "grey": ("#222222", 0.9, [3, 1])},
+            SOURCE_HAZARDS),
     Overlay("highway", "交通", "國道", TRANSPORT_LINES, "line", {"colour": ("#2b8a3e", 1.8, None), "grey": ("#222222", 1.8, None)}, SOURCE_TRANSPORT),
     Overlay("expressway", "交通", "快速公路", TRANSPORT_LINES, "line", {"colour": ("#74b816", 1.3, None), "grey": ("#555555", 1.3, None)}, SOURCE_TRANSPORT),
     Overlay("provincial", "交通", "省道", TRANSPORT_LINES, "line", {"colour": ("#e8590c", 0.8, None), "grey": ("#888888", 0.8, None)}, SOURCE_TRANSPORT),

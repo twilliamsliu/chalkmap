@@ -212,6 +212,13 @@ def river_commands(recipe: dict, channels: str, tributaries: str, colours: dict)
     return out, rows, layers
 
 
+def on_white(colour: str) -> str:
+    """A see-through colour (#rrggbbaa) as it shows on white paper: what the legend's swatch is filled with."""
+    alpha = int(colour[7:9], 16) / 255 if len(colour) == 9 else 1
+    channels = [int(colour[n:n + 2], 16) for n in (1, 3, 5)]
+    return "#" + "".join(f"{round(255 - (255 - c) * alpha):02x}" for c in channels)
+
+
 def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
     """The overlays the recipe asks for, from their files cut to the area (`lines`: file name to its stem).
     Gives (commands, legend rows, layers, lowest first)."""
@@ -237,7 +244,7 @@ def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
         elif overlay.shape == "area":
             fill, edge = look
             out += cmd("layer.color", {"layer": overlay.key, "color": fill}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 0.8})
-            rows.append(("swatch", fill[:7], overlay.label))
+            rows.append(("swatch", on_white(fill), overlay.label))
         else:
             fill, edge = look
             out += cmd("layer.marker", {"layer": overlay.key, "shape": "circle", "size": 5})

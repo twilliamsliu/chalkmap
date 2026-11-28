@@ -37,7 +37,7 @@ class OfferedTest(unittest.TestCase):
     def test_each_template_says_which_added_data_sets_it_draws(self):
         needs = {t["id"]: t["needs"] for t in templates.offered(CAT, WORLD)}
         self.assertEqual((needs["rivers"], needs["contours"], needs["region"]), (["rivers"], ["elevation"], ["elevation", "rivers"]))
-        self.assertEqual({key for key, value in needs.items() if not value}, {"density", "towns", "aging", "blank", "grey", "transport", "world"})
+        self.assertEqual({key for key, value in needs.items() if not value}, {"density", "towns", "aging", "blank", "grey", "transport", "nature", "world"})
 
     def test_world_maps_are_left_out_without_the_worlds_data(self):
         self.assertNotIn("world", [t["id"] for t in templates.offered(CAT, [])])
