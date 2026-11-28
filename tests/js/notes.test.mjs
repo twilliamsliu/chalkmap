@@ -134,3 +134,9 @@ test("a text is held on the map only while all of its words are inside the frame
   assert.equal(held([[60, 120]], ON, [[5, 117], [45, 123]]).anchor, "page");
   assert.equal(held([[60, 120]], null, [[40, 117], [80, 123]]).anchor, "page");           // a world map holds everything on the page
 });
+
+test("on the canvas a note is held on the map even reaching out of the frame: the canvas has no paper", () => {
+  const canvas = { ...ON, canvas: true };
+  assert.equal(held([[60, 120], [5, 5]], canvas).anchor, "map");
+  assert.deepEqual(held([[60, 120]], canvas), { anchor: "map", points: [[121.0, 24.0]] });
+});

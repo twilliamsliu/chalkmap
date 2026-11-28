@@ -35,11 +35,12 @@ export function toMap([x, y], on) {
 /** How a note with these points on the sheet is to be held: on the map when the map can say where they are and
  * all of the note is inside its frame, else on the page. One rule for every kind: what can be seen of it decides.
  * @param {number[][]} points millimetres
- * @param {object | null} on `ground`
+ * @param {object | null} on `ground`, with `canvas: true` when the drawing is the canvas
  * @param {number[][]} reach the corners of what the note takes of the sheet, when that is more than its points (a text's words about its one point)
  * @returns {{anchor: "map" | "page", points: number[][]}} */
 export function held(points, on, reach = points) {
-  if (on && [...points, ...reach].every((point) => inFrame(point, on.frame))) return { anchor: "map", points: points.map((point) => toMap(point, on)) };
+  // On the canvas there is no paper to hold a note to: a note there is held on the map, wherever it is dragged.
+  if (on?.canvas || on && [...points, ...reach].every((point) => inFrame(point, on.frame))) return { anchor: "map", points: points.map((point) => toMap(point, on)) };
   return { anchor: "page", points: points.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]) };
 }
 

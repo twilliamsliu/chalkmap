@@ -24,7 +24,14 @@ const HELD = { map: "跟著地圖", page: "固定在紙上" };
 export const shown = (index) => Boolean(s.lastGood) && JSON.stringify(s.recipe.notes[index]) === JSON.stringify(s.lastGood.notes[index]);
 // What tells points of the drawing on screen as places on the ground: by the view it was drawn at, which
 // `s.meta.view` runs ahead of once the map has been moved or a change undone.
-const drawnGround = () => ground(s.lastGood, { ...s.meta, view: s.shownView });
+// On the canvas it says so: a note there is held on the map, as the canvas has no paper (notes.js held).
+const drawnGround = () => {
+  const on = ground(s.lastGood, { ...s.meta, view: s.shownView });
+  return on && s.meta.canvas ? { ...on, canvas: true } : on;
+};
+// A world map's notes are held on the paper, which the canvas does not show: they are put there on the sheet.
+const NO_PAPER = "世界地圖的標註固定在紙上，畫面上看不到：請按「排版出圖」再加";
+const paperless = () => Boolean(s.meta.canvas) && !drawnGround();
 
 // Brings a note's settings forward and marks them, so the eye lands on what was just clicked.
 function select(index, takeFocus = true) {
@@ -141,6 +148,7 @@ export function placeNotes(perMm) {
 /** Puts a new note of a kind in the middle of the map. Nothing can be placed before a map is drawn. */
 export function addNote(kind) {
   if (!s.meta.frame) return;
+  if (paperless()) return showStatus(NO_PAPER);
   if (s.recipe.notes.length >= MOST) return showStatus(`標註最多 ${MOST} 個`);
   const note = newNote(kind, s.meta.frame, drawnGround(), s.recipe.notes.length);
   openNoteRow(kind, s.recipe.notes.length);      // the new one's settings are what is wanted next
@@ -220,6 +228,7 @@ export function showAlert() {
 export function centreNote(index) {
   const note = s.recipe.notes[index];
   if (!note || !s.meta.frame) return;
+  if (paperless()) return showStatus(NO_PAPER);
   // Where the drawing has a place for it, it is moved there as a drag would move it: its size kept, and held by the same rule.
   const place = (s.meta.notes || []).find((one) => one.index === index);
   if (place?.points.length && shown(index)) {

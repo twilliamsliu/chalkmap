@@ -82,7 +82,9 @@ export async function syncOutlines() {
   if (!lightsCounties() || !settled()) return;       // when a drawing ends, it asks again
   const drawn = s.lastGood;
   try {
-    const response = await postJson("/api/outlines", { recipe: drawn }, AbortSignal.timeout(OUTLINES_PATIENCE_MS));
+    // On the canvas the outlines are laid on the canvas the picture was drawn at, not on the sheet.
+    const canvas = s.meta.canvas ? [s.meta.page.width, s.meta.page.height] : undefined;
+    const response = await postJson("/api/outlines", { recipe: drawn, canvas }, AbortSignal.timeout(OUTLINES_PATIENCE_MS));
     if (!response.ok) return;
     const { counties } = await response.json();
     if (asked === s.outlinesAsked && lightsCounties() && settled() && s.lastGood === drawn && Array.isArray(counties)) {
