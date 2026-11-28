@@ -48,3 +48,22 @@ test("points round an area give its size and perimeter; Escape with nothing meas
   equal(pressed($("focus-measure")), "不量", "focus mode begins again with no tool");
   press("Escape");
 });
+
+test("a measurement kept on the map becomes notes: its lines and what it comes to", async () => {
+  $("focus-mode").click();
+  segment($("focus-measure"), "量距離").click();
+  check($("focus-measure-keep").hidden, "nothing to keep yet");
+  clickAt(0.4, 0.3);
+  clickAt(0.45, 0.6);
+  clickAt(0.5, 0.7);
+  check(!$("focus-measure-keep").hidden, "two segments can be kept");
+  const before = (await recipeNow()).notes.length;
+  $("focus-measure-keep").click();
+  await drawn();
+  const notes = (await recipeNow()).notes;
+  equal(notes.length, before + 3, "two lines and a word");
+  check(notes.slice(-3, -1).every((n) => n.type === "line" && n.anchor === "map"), "lines held on the map");
+  check(/^約 [\d,.]+ (公里|公尺)$/.test(notes[notes.length - 1].text), `the distance: ${notes[notes.length - 1].text}`);
+  check(dots() === 0, "the measuring is cleared");
+  press("Escape");
+});

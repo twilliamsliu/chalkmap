@@ -287,6 +287,24 @@ test("a box is resized by a corner and can be filled; a note is deleted with its
   equal((await notesNow()).map((note) => note.type), ["text", "box"], "the arrow is gone, the others keep their order");
 });
 
+test("a circle is given its radius in kilometres on the ground, and keeps its middle", async () => {
+  add("圓圈");
+  await drawn();
+  const index = (await notesNow()).length - 1;
+  const radius = row(index).querySelector('input[aria-label="半徑（公里）"]');
+  check(radius && Number(radius.value) > 0, "a radius to type");
+  radius.value = "20";
+  radius.dispatchEvent(new Event("change"));
+  await drawn();
+  const circle = (await notesNow())[index];
+  const middle = (n) => [(n.from[0] + n.to[0]) / 2, (n.from[1] + n.to[1]) / 2];
+  check(Math.abs(circle.to[1] - circle.from[1]) > 0.35 && Math.abs(circle.to[1] - circle.from[1]) < 0.37, `40 km north to south: ${circle.from} ${circle.to}`);
+  check(Math.abs(middle(circle)[0] - 120.7) < 0.6, "about where it was");
+  equal(row(index).querySelector('input[aria-label="半徑（公里）"]').value, "20", "the radius it now has");
+  row(index).querySelector(".note-remove").click();
+  await drawn();
+});
+
 test("on a world map notes are held on the page", async () => {
   $("rail").querySelector('[data-tab="area"]').click();
   choose(fieldOf(group("地圖"), "地圖的範圍") ?? document.querySelector('#controls .tab-panel[data-tab="area"] select'), "world");

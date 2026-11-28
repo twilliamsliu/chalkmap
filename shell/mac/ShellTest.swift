@@ -128,7 +128,7 @@ final class ShellTest {
         let after = try String(contentsOf: file, encoding: .utf8)
         guard after != before, let data = after.data(using: .utf8),
               let saved = try JSONSerialization.jsonObject(with: data) as? [String: Any], saved["title"] as? String == "殼層測試",
-              saved["view"] is [String: Any] else { throw Failure(why: "the file was not saved with the change: \(after.prefix(200))") }
+              saved["canvas"] is [String: Any] else { throw Failure(why: "the file was not saved with the change: \(after.prefix(200))") }   // a map opens on the canvas: the zoom moved it
     }
 
     private func lostSaveCalledOff() async throws {

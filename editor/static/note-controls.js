@@ -2,7 +2,7 @@
 // Which kind is listed and which note is open are how the user is working, not part of the map.
 
 import { el } from "./elements.js";
-import { KINDS as NOTE_KINDS, withNote } from "./notes.js";
+import { KINDS as NOTE_KINDS, withNote, radiusOf, withRadius, RADIUS_KM } from "./notes.js";
 import { group, field, check, text, range } from "./fields.js";
 
 // The notes tab lists one kind of note at a time, each folded to a line until it is opened. Which kind is
@@ -46,6 +46,14 @@ function noteFields(note, place, index, change, actions, base) {
   } else {
     fields.push(range("粗細", note.width, NOTE_LINE[0], NOTE_LINE[1], (v) => change({ width: v }), NOTE_LINE[2], " 點"));
     if (note.type === "box" || note.type === "ellipse") fields.push(check("裡面塗上淡淡的顏色", note.filled, (v) => change({ filled: v })));
+    const km = radiusOf(note);
+    if (km !== null) {
+      // A circle of so many kilometres about the place it is on: a reach from a station, a town, an epicentre.
+      const input = el("input", { type: "number", min: RADIUS_KM[0], max: RADIUS_KM[1], step: 0.1, value: String(km), "aria-label": "半徑（公里）",
+        onchange: () => { const v = Number(input.value); if (v > 0) change(withRadius(note, v)); } });
+      fields.push(field("半徑（公里，在地上量）", input),
+        el("p", { class: "note-held", text: "輸入半徑會變成正圓，圓心不動。例如「離震央 30 公里」。" }));
+    }
   }
   fields.push(colourPick("顏色", note.colour, (v) => change({ colour: v })));
   if (base === "taiwan") {

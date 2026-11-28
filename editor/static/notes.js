@@ -106,3 +106,21 @@ export function under(places, [x, y]) {
 
 /** The notes with the one at `index` replaced, or left out when `note` is null. */
 export const withNote = (notes, index, note) => notes.flatMap((one, at) => (at !== index ? [one] : note ? [note] : []));
+
+export const RADIUS_KM = [0.1, 500];     // the least and most a circle drawn by its radius may be
+
+/** The radius on the ground, in kilometres, of an ellipse held on the map: half its larger side; null for any other note. */
+export function radiusOf(note) {
+  if (note.type !== "ellipse" || note.anchor !== "map") return null;
+  const [[x1, y1], [x2, y2]] = [fromLonLat(...note.from), fromLonLat(...note.to)];
+  return Math.round(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 2 / 10) / 100;
+}
+
+/** An ellipse held on the map made a circle of `km` on the ground about its middle (TM2 keeps shapes, so a circle
+ * on the ground is a circle on the sheet). */
+export function withRadius(note, km) {
+  const r = Math.min(RADIUS_KM[1], Math.max(RADIUS_KM[0], km)) * 1000;
+  const [[x1, y1], [x2, y2]] = [fromLonLat(...note.from), fromLonLat(...note.to)];
+  const [cx, cy] = [(x1 + x2) / 2, (y1 + y2) / 2];
+  return { ...note, from: toLonLat(cx - r, cy + r), to: toLonLat(cx + r, cy - r) };
+}
