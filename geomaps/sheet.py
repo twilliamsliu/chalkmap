@@ -265,6 +265,17 @@ class Sheet:
         return self._add("layout.addElement", {"kind": "line", "dir": "horizontal", "color": colour, "width": width,
                                                "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
 
+    def dashes(self, rect: Rect, colour: str, width: float, dash: list) -> None:
+        """A dashed line across `rect`: a short line for each dash. `dash` is (dash, gap, ...) in points, as for a layer."""
+        x, end, at = rect.x, rect.x + rect.w, 0
+        scale = POINT_MM * 1.4                    # a legend's line is drawn heavier than the map's, so its pattern is too
+        while x < end:
+            length = dash[at % len(dash)] * scale
+            if at % 2 == 0:
+                self.line(Rect(x, rect.y, min(length, end - x), rect.h), colour, width)
+            x += length
+            at += 1
+
     def shape(self, kind: str, rect: Rect, **look) -> int:
         """A line, rectangle or ellipse in its box, looking as the engine takes it for that kind."""
         return self._add("layout.addElement", {"kind": kind, "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h, **look})
@@ -326,6 +337,8 @@ class Sheet:
                 mark = Rect(x, y + 0.6, SWATCH_W, LEGEND_ROW - 2)
                 if row[0] == "swatch":
                     self.box(mark, row[1] + "ff", ink + "aa", 0.3)
+                elif len(row) == 5 and row[3]:            # ("line", colour, width, dash, label): the dashes drawn one by one
+                    self.dashes(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7), row[3])
                 else:
                     self.line(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7))
                 room = legend_item_width(row) if layout == "horizontal" else inner

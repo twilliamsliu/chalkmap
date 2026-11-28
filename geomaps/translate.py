@@ -241,11 +241,11 @@ def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
             colour, width, dash = look
             out += cmd("layer.lineStrokes", {"layer": overlay.key, "strokes": [{"color": colour, "width": width, "cap": "round", "join": "round",
                                                                                **({"dash": dash} if dash else {})}]})
-            rows.append(("line", colour, width, overlay.label))
+            rows.append(("line", colour, width, dash, overlay.legend or overlay.label) if dash else ("line", colour, width, overlay.legend or overlay.label))
         elif overlay.shape == "area":
             fill, edge = look
             out += cmd("layer.color", {"layer": overlay.key, "color": fill}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 0.8})
-            rows.append(("swatch", on_white(fill), overlay.label))
+            rows.append(("swatch", on_white(fill), overlay.legend or overlay.label))
         else:
             fill, edge = look
             out += cmd("layer.marker", {"layer": overlay.key, "shape": "circle", "size": 5})
@@ -259,6 +259,7 @@ def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
 
 def add_overlays(job: Job, recipe: dict, area_file: Path, colours: dict) -> tuple:
     """The overlays of the area, cut and added to the job. Gives (their legend rows, their layers)."""
+    recipe = {**recipe, "overlays": catalog.drawn_overlays(recipe["overlays"])}
     files = dict.fromkeys(catalog.OVERLAY_OF[key].file for key in recipe["overlays"])
     cut = {name: prepare.clipped_overlay(name, area_file) for name in files}
     # A file with nothing in the area comes back as a layer without fields, which the engine cannot pick from.

@@ -499,3 +499,20 @@ class EmptyOverlayTest(unittest.TestCase):
             self.assertEqual(layers, ["national_park"])
             self.assertEqual(job.data, [full])
             self.assertNotIn("metro", " ".join(job.commands))
+
+
+class FaultTest(unittest.TestCase):
+    def test_the_faults_bring_their_inferred_traces_dashed_and_the_legend_shows_both(self):
+        self.assertEqual(catalog.drawn_overlays(["fault", "highway"]), ["highway", "fault", "fault_inferred"])
+        recipe = {"colour": "colour", "font": "Noto Sans TC", "overlays": catalog.drawn_overlays(["fault"])}
+        out, rows, layers = translate.overlay_commands(recipe, {catalog.FAULT_LINES: "faults_x"}, layout.COLOURS["colour"])
+        self.assertEqual(layers, ["fault", "fault_inferred"])
+        self.assertEqual(rows[0][-1], "活動斷層（觀察到的）")
+        self.assertEqual(rows[1][3], [5, 3])
+        self.assertNotIn("fault_inferred", catalog.OVERLAY_KEYS)          # never offered on its own
+
+    def test_a_dashed_legend_row_is_drawn_as_dashes(self):
+        paper = sheet.Sheet("Noto Sans TC", 210, 297)
+        before = len(paper.commands)
+        paper.dashes(sheet.Rect(0, 0, 8, 1), "#000000", 1.0, [4, 3])
+        self.assertGreater(len(paper.commands) - before, 2)

@@ -97,6 +97,9 @@ class Overlay:
     look: dict                                # {"colour": ..., "grey": ...}
     source: str                               # the line of sources it adds
     names: str = ""                           # the property it is labelled with, if any
+    also: tuple = ()                          # overlays drawn whenever this one is: listed nowhere themselves
+    listed: bool = True                       # offered in the editor; one drawn only along with another is not
+    legend: str = ""                          # its row in the legend, when that is not its label
 
 
 SOURCE_TRANSPORT = "道路、軌道：內政部國土測繪中心（2024–2026 年版）"
@@ -104,6 +107,8 @@ TRANSPORT_LINES, TRANSPORT_STATIONS = "transport_lines.geojson", "transport_stat
 NATURE_AREAS, HAZARD_AREAS, HAZARD_LINES = "nature_areas.geojson", "hazard_areas.geojson", "hazard_lines.geojson"
 SOURCE_PARKS = "國家公園、重要濕地：內政部國家公園署（各園區最新計畫圖；濕地 2026 年 1 月版）"
 SOURCE_RESERVES = "保護區：農業部林業及自然保育署（2025–2026 年版）"
+SOURCE_FAULTS = "活動斷層：經濟部地質調查及礦業管理中心（臺灣活動斷層網站，2021 年版，2025 年修訂未改位置）"
+FAULT_LINES = "fault_lines.geojson"
 SOURCE_HAZARDS = "土石流、大規模崩塌潛勢：農業部農村發展及水土保持署（115 年度）"
 NATURE, HAZARDS = "自然保育", "災害潛勢"
 # In the order they are drawn, the last on top: areas under lines, the railway's dashes over the high-speed line
@@ -120,6 +125,11 @@ OVERLAYS = [
             SOURCE_HAZARDS),
     Overlay("landslide", HAZARDS, "大規模崩塌潛勢區", HAZARD_AREAS, "area", {"colour": ("#f7670750", "#d9480f"),
                                                                          "grey": ("#00000030", "#111111")}, SOURCE_HAZARDS),
+    Overlay("fault", HAZARDS, "活動斷層", FAULT_LINES, "line",
+            {"colour": ("#e03131", 1.6, None), "grey": ("#111111", 1.6, None)}, SOURCE_FAULTS, names="NAME", also=("fault_inferred",),
+            legend="活動斷層（觀察到的）"),
+    Overlay("fault_inferred", HAZARDS, "活動斷層（推測或隱伏）", FAULT_LINES, "line",
+            {"colour": ("#e03131", 1.6, [5, 3]), "grey": ("#111111", 1.6, [5, 3])}, SOURCE_FAULTS, names="NAME", listed=False),
     Overlay("debris_stream", HAZARDS, "土石流潛勢溪流", HAZARD_LINES, "line", {"colour": ("#a61e4d", 0.9, None), "grey": ("#222222", 0.9, [3, 1])},
             SOURCE_HAZARDS),
     Overlay("highway", "交通", "國道", TRANSPORT_LINES, "line", {"colour": ("#2b8a3e", 1.8, None), "grey": ("#222222", 1.8, None)}, SOURCE_TRANSPORT),
@@ -131,9 +141,15 @@ OVERLAYS = [
     Overlay("stations", "交通", "車站（畫出的鐵路、高鐵、捷運的）", TRANSPORT_STATIONS, "point", {"colour": ("#ffffff", "#222222"), "grey": ("#ffffff", "#111111")},
             SOURCE_TRANSPORT, names="NAME"),
 ]
-OVERLAY_KEYS = [overlay.key for overlay in OVERLAYS]
+OVERLAY_KEYS = [overlay.key for overlay in OVERLAYS if overlay.listed]
 OVERLAY_OF = {overlay.key: overlay for overlay in OVERLAYS}
 STATION_KINDS = ("railway", "hsr", "metro")     # the lines whose stations are drawn with them
+
+
+def drawn_overlays(keys: list) -> list:
+    """The overlays drawn for those asked for: each with those it brings along, in the order they are drawn."""
+    wanted = {key for key in keys} | {extra for key in keys for extra in OVERLAY_OF[key].also}
+    return [overlay.key for overlay in OVERLAYS if overlay.key in wanted]
 
 # Climate maps: what each shows, its legend title, its breaks and its colours, low to high (ColorBrewer Blues
 # and RdYlBu, reversed). The grid has no temperature for 金門 and 連江.
