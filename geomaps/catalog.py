@@ -107,7 +107,8 @@ class Overlay:
     names: str = ""                           # the property it is labelled with, if any
     also: tuple = ()                          # overlays drawn whenever this one is: listed nowhere themselves
     listed: bool = True                       # offered in the editor; one drawn only along with another is not
-    legend: str = ""                          # its row in the legend, when that is not its label
+    legend: str = ""                          # its row in the legend, when that is not its label; a point's only with one
+    clip: bool = True                         # cut to the map's area; epicentres at sea are not
 
 
 SOURCE_TRANSPORT = "道路、軌道：內政部國土測繪中心（2024–2026 年版）"
@@ -117,6 +118,8 @@ SOURCE_PARKS = "國家公園、重要濕地：內政部國家公園署（各園�
 SOURCE_RESERVES = "保護區：農業部林業及自然保育署（2025–2026 年版）"
 SOURCE_FAULTS = "活動斷層：經濟部地質調查及礦業管理中心（臺灣活動斷層網站，2021 年版，2025 年修訂未改位置）"
 FAULT_LINES = "fault_lines.geojson"
+SOURCE_QUAKES = "地震：交通部中央氣象署 地震目錄（1990–2025 年，規模 5 以上）"
+EARTHQUAKES = "earthquakes.geojson"
 SOURCE_HAZARDS = "土石流、大規模崩塌潛勢：農業部農村發展及水土保持署（115 年度）"
 NATURE, HAZARDS = "自然保育", "災害潛勢"
 # In the order they are drawn, the last on top: areas under lines, the railway's dashes over the high-speed line
@@ -138,6 +141,15 @@ OVERLAYS = [
             legend="活動斷層（觀察到的）"),
     Overlay("fault_inferred", HAZARDS, "活動斷層（推測或隱伏）", FAULT_LINES, "line",
             {"colour": ("#e03131", 1.6, [5, 3]), "grey": ("#111111", 1.6, [5, 3])}, SOURCE_FAULTS, names="NAME", listed=False),
+    Overlay("earthquake", HAZARDS, "地震震央（1990–2025，規模 5 以上）", EARTHQUAKES, "point",
+            {"colour": ("#ffd43b", "#a07a00", 3), "grey": ("#dddddd", "#444444", 3)}, SOURCE_QUAKES,
+            also=("quake_m6", "quake_m7"), legend="地震震央，規模 5–5.9", clip=False),
+    Overlay("quake_m6", HAZARDS, "地震震央（規模 6–6.9）", EARTHQUAKES, "point",
+            {"colour": ("#fd7e14", "#9c3d00", 5.5), "grey": ("#999999", "#222222", 5.5)}, SOURCE_QUAKES,
+            listed=False, legend="規模 6–6.9", clip=False),
+    Overlay("quake_m7", HAZARDS, "地震震央（規模 7 以上）", EARTHQUAKES, "point",
+            {"colour": ("#e03131", "#7a0000", 9), "grey": ("#333333", "#000000", 9)}, SOURCE_QUAKES,
+            listed=False, legend="規模 7 以上", clip=False),
     Overlay("debris_stream", HAZARDS, "土石流潛勢溪流", HAZARD_LINES, "line", {"colour": ("#a61e4d", 0.9, None), "grey": ("#222222", 0.9, [3, 1])},
             SOURCE_HAZARDS),
     Overlay("highway", "交通", "國道", TRANSPORT_LINES, "line", {"colour": ("#2b8a3e", 1.8, None), "grey": ("#222222", 1.8, None)}, SOURCE_TRANSPORT),

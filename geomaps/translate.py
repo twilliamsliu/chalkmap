@@ -248,9 +248,11 @@ def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
             out += cmd("layer.color", {"layer": overlay.key, "color": fill}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 0.8})
             rows.append(("swatch", on_white(fill), overlay.legend or overlay.label))
         else:
-            fill, edge = look
-            out += cmd("layer.marker", {"layer": overlay.key, "shape": "circle", "size": 5})
-            out += cmd("layer.color", {"layer": overlay.key, "color": fill + "ff"}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 1})
+            fill, edge, *size = look
+            out += cmd("layer.marker", {"layer": overlay.key, "shape": "circle", "size": size[0] if size else 5})
+            out += cmd("layer.color", {"layer": overlay.key, "color": fill + "ff"}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 0.6 if size else 1})
+            if overlay.legend:
+                rows.append(("swatch", fill, overlay.legend))
         if overlay.names:
             out += label_commands(overlay.key, overlay.names, recipe["font"], colours["text"], 7, haloWidth=1.5, placement={"position": "auto"})
         layers.append(overlay.key)
@@ -262,7 +264,8 @@ def add_overlays(job: Job, recipe: dict, area_file: Path, colours: dict) -> tupl
     """The overlays of the area, cut and added to the job. Gives (their legend rows, their engine layers)."""
     recipe = {**recipe, "overlays": catalog.drawn_overlays(recipe["overlays"])}
     files = dict.fromkeys(catalog.OVERLAY_OF[key].file for key in recipe["overlays"])
-    cut = {name: prepare.clipped_overlay(name, area_file) for name in files}
+    whole = {name for name in files if not any(o.file == name and o.clip for o in catalog.OVERLAYS)}
+    cut = {name: catalog.OVERLAYS_FOLDER / name if name in whole else prepare.clipped_overlay(name, area_file) for name in files}
     # A file with nothing in the area comes back as a layer without fields, which the engine cannot pick from.
     cut = {name: path for name, path in cut.items() if prepare.features_of(path)}
     shown = {**recipe, "overlays": [key for key in recipe["overlays"] if catalog.OVERLAY_OF[key].file in cut]}

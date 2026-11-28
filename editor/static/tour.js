@@ -51,6 +51,8 @@ const WORK = [
     text: "標題、副標題直接點一下修改；點圖例、指北針、比例尺，會跳到它們的設定。" },
   { id: "panel", target: () => dom.rail, title: "右邊是設定",
     text: "範圍、圖層、文字、標註、紙張，每個分頁管一類設定。改了之後地圖會自動重畫，按「還原」可以退回上一步。" },
+  { id: "layers", target: () => $("add-layer"), title: "圖層自己組",
+    text: "地圖一開始只有縣市。按「＋ 加入圖層」從圖層庫挑等高線、河川、交通、斷層、氣候⋯，也可以放自己的 KML、CSV 點位。每一層都能隱藏、調上下、拿掉。" },
   { id: "notes", target: () => dom.rail.querySelector('[data-tab="notes"]'), title: "在圖上加標註",
     text: "文字、箭頭、線、方框、圓圈。拖曳就能移動；整個放在地圖框裡的會跟著地圖走，放在框外的固定在紙上。" },
   { id: "display", target: () => dom.displayMenu, title: "圖上要顯示什麼",

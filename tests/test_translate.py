@@ -516,3 +516,24 @@ class FaultTest(unittest.TestCase):
         before = len(paper.commands)
         paper.dashes(sheet.Rect(0, 0, 8, 1), "#000000", 1.0, [4, 3])
         self.assertGreater(len(paper.commands) - before, 2)
+
+
+class EarthquakeTest(unittest.TestCase):
+    def test_epicentres_are_not_cut_to_the_land_and_each_band_has_its_size_and_row(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        self.assertEqual(catalog.drawn_overlays(["earthquake"]), ["earthquake", "quake_m6", "quake_m7"])
+        with tempfile.TemporaryDirectory() as folder:
+            whole = Path(folder) / catalog.EARTHQUAKES
+            whole.write_text(json.dumps({"type": "FeatureCollection", "features": [
+                {"type": "Feature", "properties": {"KIND": "earthquake"}, "geometry": {"type": "Point", "coordinates": [122.5, 24.0]}}]}))
+            job = layout.Job()
+            recipe = {"colour": "colour", "font": "Noto Sans TC", "overlays": ["earthquake"], "layers": ["counties", "earthquake"]}
+            with mock.patch.object(catalog, "OVERLAYS_FOLDER", Path(folder)), \
+                    mock.patch.object(translate.prepare, "clipped_overlay", side_effect=AssertionError("cut")):
+                rows, layers = translate.add_overlays(job, recipe, Path(folder) / "area.geojson", layout.COLOURS["colour"])
+        self.assertEqual(job.data, [whole])
+        self.assertEqual([row[-1] for row in rows], ["地震震央，規模 5–5.9", "規模 6–6.9", "規模 7 以上"])
+        self.assertIn('"size": 9', " ".join(job.commands))
