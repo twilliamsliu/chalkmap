@@ -138,7 +138,9 @@ def data_sources(recipe: dict) -> list:
 
 
 def population_source(recipe: dict) -> str:
-    """Whom to credit for the population figures that come with the program: the counties' or the townships'."""
+    """Whom to credit for the figures that come with the program: the factories', or the counties' or townships' population."""
+    if recipe["data"]["source"] == "factories":
+        return catalog.SOURCE_FACTORIES
     return catalog.SOURCE_POPULATION_TOWNS if recipe["counties"]["level"] == "town" else catalog.SOURCE_POPULATION
 
 

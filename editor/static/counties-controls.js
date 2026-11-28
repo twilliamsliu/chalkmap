@@ -101,6 +101,14 @@ function dataFields(recipe, options, meta, set, actions) {
     actions.importData();
   });
   const fields = [field("用什麼資料上色", source)];
+  if (data.source === "factories") {
+    // One industry's counts are far smaller than all of them: breaks the program gave go over to natural breaks.
+    const given = Object.values(options.figures).some((one) => one.breaks[level].join() === data.breaks.join());
+    const industries = [["", "全部製造業"], ...Object.entries(options.industries).map(([code, name]) => [code, `${code} ${name}`])];
+    fields.push(field("哪一種產業", select(industries, data.industry, (v) =>
+      set({ "data.industry": v, ...(data.method === "manual" && given && v ? { "data.method": "natural", "data.classes": 5 } : {}) }))));
+    fields.push(el("p", { class: "group-note", text: "經濟部登記工廠名錄（生產中的工廠，不含未登記工廠）。一家工廠登記好幾種產業時，每一種各算一次。" }));
+  }
   if (own) {
     fields.push(el("div", { class: "data-line" }, [el("span", { text: `已匯入 ${count} 個${options.levels[level]}的數值` }),
       el("button", { type: "button", class: "small", text: "重新匯入⋯", onclick: actions.importData })]));

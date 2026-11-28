@@ -44,7 +44,7 @@ DEFAULT = {
     # What the counties (or townships) are coloured by when fill is "density": figures that come with the
     # program (population density, the aging index, the dependency ratio), or the user's own ({name: number},
     # a township by its full name, 臺北市中正區). `breaks` are used by the method "manual".
-    "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
+    "data": {"source": "density", "industry": "", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
              "breaks": list(catalog.DENSITY_BREAKS)},
     "notes": [],                              # words and shapes put on the map: see `notes`
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
@@ -117,7 +117,10 @@ def _data(data: dict, counties: list) -> dict:
     classes = data["classes"]
     if isinstance(classes, bool) or not isinstance(classes, int) or not classify.MIN_CLASSES <= classes <= classify.MAX_CLASSES:
         raise RecipeError(f"級數：要是 {classify.MIN_CLASSES} 到 {classify.MAX_CLASSES}")
-    return {"source": _choice(data["source"], [*catalog.FIGURES, "custom"], "資料"), "values": kept,
+    industry = data.get("industry", "")
+    if industry and industry not in catalog.factories()["industries"]:
+        raise RecipeError(f"產業：不認得「{industry}」")
+    return {"source": _choice(data["source"], [*catalog.FIGURES, "custom"], "資料"), "industry": industry, "values": kept,
             "title": _text(data["title"], "圖例標題"), "credit": _text(data["credit"], "資料來源說明"),
             "method": method, "classes": len(bounds) + 1 if method == "manual" else classes, "breaks": bounds}
 

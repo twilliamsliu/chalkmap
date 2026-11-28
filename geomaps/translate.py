@@ -94,16 +94,27 @@ class Classes:
         return rows + ([("swatch", self.no_data, "沒有資料")] if self.missing else [])
 
 
+def figure_title(data: dict) -> str:
+    """The legend's title for figures that come with the program; a factory count says which industry it counts."""
+    if data["source"] == "factories" and data.get("industry"):
+        return f"{catalog.factories()['industries'][data['industry']]}工廠家數（家）"
+    return catalog.FIGURES[data["source"]][1] if data["source"] in catalog.FIGURES else catalog.VALUES_TITLE
+
+
 def classes_of(recipe: dict, cat: catalog.Catalog, drawn: list) -> Classes:
     """Sorts the counties (or townships) of the features drawn into classes by the recipe's data, method and breaks."""
     data, field = recipe["data"], catalog.NAME_FIELD[recipe["counties"]["level"]]
     names = list(dict.fromkeys(f["properties"][field] for f in drawn))
     if data["source"] == "custom":
         figures = {name: data["values"][name] for name in names if name in data["values"]}
+    elif data["source"] == "factories":
+        counts = catalog.factories()["towns" if recipe["counties"]["level"] == "town" else "counties"]
+        key = data.get("industry") or "total"
+        figures = {name: counts.get(name, {}).get(key, 0) for name in names}
     else:
         own = {f["properties"][field]: f["properties"].get(data["source"]) for f in drawn}
         figures = {name: value for name, value in own.items() if value is not None}
-    title = data["title"] or (catalog.FIGURES[data["source"]][1] if data["source"] in catalog.FIGURES else catalog.VALUES_TITLE)
+    title = data["title"] or figure_title(data)
     missing = tuple(name for name in names if name not in figures)
     # On a black-and-white map the classes are greys: a county without a figure is left white, which none of them is.
     no_data = WHITE if recipe["colour"] == "grey" or recipe["counties"]["palette"] == catalog.GREY_PALETTE else NO_DATA

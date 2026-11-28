@@ -17,6 +17,7 @@ VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="
 WORLD_FILE = PATHS.world
 COUNTIES_FILE = PATHS.counties
 TOWNS_FILE = PATHS.towns
+FACTORIES_FILE = PATHS.counties.parent / "factories.json"   # prep/factories.py: counts only, no factory of the list
 ELEVATION_FILE = PATHS.elevation
 RIVER_CHANNELS_FILE = PATHS.river_channels
 RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
@@ -60,6 +61,7 @@ FIGURES = {
     "aging": ("老化指數", "老化指數（65 歲以上人口 ÷ 0–14 歲人口 × 100）",
               {"county": [120, 160, 200, 240], "town": [100, 150, 200, 300]}),
     "dependency": ("扶養比", "扶養比（%）", {"county": [42, 44, 46, 48], "town": [40, 43, 46, 50]}),
+    "factories": ("工廠家數", "登記工廠家數（家）", {"county": [2000, 4000, 8000, 12000], "town": [50, 200, 500, 1000]}),
 }
 RAMP_STEPS = ["最淺", "淺", "中間", "深", "最深"]       # a palette's five colours, by name; other numbers of classes are worked out between them
 
@@ -79,6 +81,15 @@ SOURCE_BOUNDARY = "行政界：內政部國土測繪中心（2025 年 3 月版�
 DENSITY_TITLE, VALUES_TITLE = FIGURES["density"][1], "數值"       # a legend's title when the recipe gives none
 SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
 SOURCE_POPULATION_TOWNS = "人口、面積：內政部戶政司（2024 年底）"
+SOURCE_FACTORIES = "工廠：經濟部產業發展署 登記工廠名錄（115 年 10 月；一家登記多種產業時各算一次）"
+
+
+@lru_cache(maxsize=1)
+def factories() -> dict:
+    """The factory counts by county and township, and the industries' names; empty without the file."""
+    if not FACTORIES_FILE.exists():
+        return {"industries": {}, "towns": {}, "counties": {}}
+    return json.loads(FACTORIES_FILE.read_text(encoding="utf-8"))
 
 
 def source_elevation() -> str:

@@ -246,9 +246,10 @@ class SourcesTest(unittest.TestCase):
 
 class TownSourcesTest(SourcesTest):
     def test_the_townships_figures_are_credited_to_their_own_office(self) -> None:
-        for source in catalog.FIGURES:
+        for source in ("density", "aging", "dependency"):
             self.assertEqual(layout.sources_of(self._recipe(fill="density", level="town", source=source)),
                              [catalog.SOURCE_BOUNDARY, catalog.SOURCE_POPULATION_TOWNS, catalog.SOURCE_OPEN_LICENCE])
+        self.assertEqual(layout.sources_of(self._recipe(fill="density", level="town", source="factories"))[1], catalog.SOURCE_FACTORIES)
         self.assertEqual(layout.sources_of(self._recipe(fill="density", level="county", source="aging"))[1], catalog.SOURCE_POPULATION)
 
 
@@ -537,3 +538,20 @@ class EarthquakeTest(unittest.TestCase):
         self.assertEqual(job.data, [whole])
         self.assertEqual([row[-1] for row in rows], ["地震震央，規模 5–5.9", "規模 6–6.9", "規模 7 以上"])
         self.assertIn('"size": 9', " ".join(job.commands))
+
+
+class FactoryTest(unittest.TestCase):
+    COUNTS = {"industries": {"29": "機械設備製造業"}, "towns": {"臺北市中正區": {"total": 3, "29": 2}}, "counties": {"臺北市": {"total": 9}}}
+
+    def test_the_counts_of_the_industry_asked_for_and_none_where_there_are_none(self):
+        from unittest import mock
+        recipe = {"colour": "colour", "counties": {**ClassesTest.PALETTE, "level": "town"},
+                  "data": {"source": "factories", "industry": "29", "values": {}, "title": "", "credit": "", "method": "manual",
+                           "classes": 3, "breaks": [1, 2]}}
+        drawn = [{"properties": {"NAME": "臺北市中正區"}}, {"properties": {"NAME": "臺北市大安區"}}]
+        with mock.patch.object(catalog, "factories", return_value=self.COUNTS):
+            found = translate.classes_of(recipe, None, drawn)
+            self.assertEqual(found.title, "機械設備製造業工廠家數（家）")
+            self.assertEqual(found.members, (("臺北市大安區",), (), ("臺北市中正區",)))
+            county = {**recipe, "counties": {**recipe["counties"], "level": "county"}, "data": {**recipe["data"], "industry": ""}}
+            self.assertEqual(translate.classes_of(county, None, [{"properties": {"COUNTYNAME": "臺北市"}}]).title, "登記工廠家數（家）")
