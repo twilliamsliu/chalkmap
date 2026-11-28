@@ -228,13 +228,12 @@ def compose_canvas(recipe: dict, job: Job, colours: dict, size: tuple, view: she
     paper.frame(frame, view, False)
     if charts:
         charts(paper)
-    on_map = [note for note in recipe["notes"] if note.get("anchor") == "map"]
-    places = notes.placed(on_map, frame, to_page, frame)
-    notes.draw(paper, on_map, places)
+    places = [place for place in notes.placed(recipe["notes"], frame, to_page, frame) if recipe["notes"][place["index"]]["anchor"] == "map"]
+    notes.draw(paper, recipe["notes"], places)
     job.commands += paper.commands + cmd("layout.export", {"path": str(out), "dpi": dpi})
     job.meta.update({"page": {"width": width, "height": height}, "frame": {"x": 0, "y": 0, "w": width, "h": height},
                      "view": {"center": view.center, "scale": view.scale}, "fitted": recipe.get("canvas") is None,
-                     "elements": [], "notes": [], "canvas": True, "legend": {"title": legend.title, "rows": legend.rows}})
+                     "elements": [], "notes": places, "canvas": True, "legend": {"title": legend.title, "rows": legend.rows}})
 
 
 def view_from_canvas(recipe: dict, frame: sheet.Rect) -> sheet.View | None:

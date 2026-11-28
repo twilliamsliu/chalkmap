@@ -8,6 +8,8 @@ import { placePage } from "./page.js";
 import { dropOutlines } from "./ring.js";
 import { measuring } from "./measure.js";
 
+const onCanvas = () => s.mode === "map";            // mode.js: the canvas keeps its own view (mode.js imports this module)
+
 const VIEW_SETTLE_MS = 450;
 
 const ZOOM_STEP = 1.5;
@@ -51,11 +53,14 @@ function commitGesture() {
   const latitude = Math.max(-85, Math.min(85, center[1] + s.gesture.dy * metresPerPx / perLat));
   const view = { center: [center[0] - s.gesture.dx * metresPerPx / perLon, latitude], scale: newScale };
   s.gesture = null;
-  if (JSON.stringify(view) === JSON.stringify(s.recipe.view)) { clearGesture(); syncActions(); return; }     // a move that came to nothing
+  const key = onCanvas() ? "canvas" : "view";
+  const held = s.recipe[key] ? { center: s.recipe[key].center, scale: s.recipe[key].scale } : null;
+  if (JSON.stringify(view) === JSON.stringify(held)) { clearGesture(); syncActions(); return; }     // a move that came to nothing
   s.meta = { ...s.meta, view };
   showScale();
   s.history = remember(s.history, s.recipe);
-  s.recipe = { ...clone(s.recipe), view };
+  // The canvas's view keeps the canvas's size: a sheet with no view of its own shows the same ground.
+  s.recipe = { ...clone(s.recipe), [key]: onCanvas() ? { ...view, width: s.meta.page.width, height: s.meta.page.height } : view };
   tell("view");
 }
 
@@ -114,6 +119,6 @@ export function bindView() {
   });
   $("zoom-in").addEventListener("click", () => nudge({ zoom: ZOOM_STEP }));
   $("zoom-out").addEventListener("click", () => nudge({ zoom: 1 / ZOOM_STEP }));
-  $("zoom-fit").addEventListener("click", () => { s.gesture = null; clearGesture(); set({ view: null }); });
+  $("zoom-fit").addEventListener("click", () => { s.gesture = null; clearGesture(); set({ [onCanvas() ? "canvas" : "view"]: null }); });
   window.addEventListener("resize", placePage);
 }

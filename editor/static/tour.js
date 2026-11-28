@@ -13,6 +13,7 @@ import { showStatus } from "./status.js";
 import { focus } from "./focus.js";
 import { choose, begin, backToMap } from "./stage.js";
 import { RENDER_PATIENCE_MS } from "./wait.js";
+import { setMode, onCanvas } from "./mode.js";
 
 const SAMPLE = "density";              // the template a first tour is shown on
 const SAMPLE_PATIENCE_MS = RENDER_PATIENCE_MS + 5000;      // as long as the drawing itself is given, and a little more
@@ -46,20 +47,22 @@ const GALLERY = [
 
 const WORK = [
   { id: "sheet", target: () => dom.page, title: "這就是你的地圖",
-    text: "在地圖上拖曳可以平移，滾輪或觸控板兩指可以縮放。畫面上看到的，就是匯出的樣子。" },
-  { id: "title", target: () => spot("標題"), title: "圖上的字，點一下就能改",
+    text: "一開始是只有地圖的畫面，沒有紙張的限制：拖曳平移，滾輪或觸控板兩指縮放，愛看哪裡就看哪裡。" },
+  { id: "layers", target: () => $("add-layer"), title: "圖層自己組",
+    text: "地圖一開始只有縣市。按「＋ 加入圖層」從圖層庫挑等高線、河川、交通、斷層、氣候⋯，也可以放自己的 KML、CSV 點位。每一層都能隱藏、調上下、拿掉。" },
+  { id: "mode", target: () => $("layout-mode"), title: "要出圖時，按「排版出圖」",
+    text: "選紙張大小與方向，排標題、圖例、指北針；畫面上看到的範圍會自動放進紙上的地圖框。按「下一步」幫你切過去。" },
+  { id: "title", sheet: true, target: () => spot("標題"), title: "圖上的字，點一下就能改",
     text: "標題、副標題直接點一下修改；點圖例、指北針、比例尺，會跳到它們的設定。" },
   { id: "panel", target: () => dom.rail, title: "右邊是設定",
     text: "範圍、圖層、文字、標註、紙張，每個分頁管一類設定。改了之後地圖會自動重畫，按「還原」可以退回上一步。" },
-  { id: "layers", target: () => $("add-layer"), title: "圖層自己組",
-    text: "地圖一開始只有縣市。按「＋ 加入圖層」從圖層庫挑等高線、河川、交通、斷層、氣候⋯，也可以放自己的 KML、CSV 點位。每一層都能隱藏、調上下、拿掉。" },
   { id: "notes", target: () => dom.rail.querySelector('[data-tab="notes"]'), title: "在圖上加標註",
     text: "文字、箭頭、線、方框、圓圈。拖曳就能移動；整個放在地圖框裡的會跟著地圖走，放在框外的固定在紙上。" },
   { id: "display", target: () => dom.displayMenu, title: "圖上要顯示什麼",
     text: "標題、圖例、指北針、比例尺、經緯線要不要出現，還有影印用的黑白模式，都在這裡。" },
   { id: "export", target: () => dom.exportMenu, title: "做好了就匯出",
     text: "存成 PNG 可以貼進講義和簡報，存成 PDF 適合印刷。匯出的檔案和畫面上一模一樣。" },
-  { id: "sources", target: () => onSheet("sources"), title: "資料來源會一直印著",
+  { id: "sources", sheet: true, target: () => onSheet("sources"), title: "資料來源會一直印著",
     text: "地圖下方的資料來源和授權字樣不能關掉，這是政府開放資料的授權要求。把圖分享出去時，請不要把它裁掉。" },
   { id: "done", target: null, title: "就是這些",
     text: () => `記得存檔（${hosted() ? "⌘S" : "工具列的「儲存」"}）。要再看一次導覽，${hosted() ? "在選單「輔助說明 → 導覽」" : "在「設定」裡按「重看導覽」"}。` },
@@ -158,7 +161,7 @@ async function openSample(mine) {
   while (performance.now() < end) {
     await sleep(100);
     if (tour !== mine) return false;
-    if (s.started && !s.browsing && s.lastGood && !s.running && !s.queued) return true;
+    if (s.started && !s.browsing && s.lastGood && !s.running && !s.queued && Boolean(s.meta.canvas) === onCanvas()) return true;
     if ((s.failed && !s.running) || (!s.started && s.browsing)) return false;       // it failed, or was called off
   }
   return false;
@@ -171,9 +174,20 @@ async function go(direction) {
   const mine = tour;                   // a tour ended and started again meanwhile is another, and this one goes no further
   let next = tour.at + direction;
   for (;;) {
-    while (next >= 0 && next < tour.steps.length && tour.steps[next].target && !rectOf(tour.steps[next])) {
+    const waitsForSheet = (step) => step.sheet && onCanvas() && direction > 0;
+    while (next >= 0 && next < tour.steps.length && tour.steps[next].target && !waitsForSheet(tour.steps[next]) && !rectOf(tour.steps[next])) {
       if (direction > 0) tour.skipped.push(tour.steps[next].id);
       next += direction;
+    }
+    // A step of the sheet, reached from the canvas: the sheet is drawn first, and the step looked at again.
+    if (next >= 0 && next < tour.steps.length && tour.steps[next].sheet && onCanvas() && direction > 0) {
+      tour.busy = true;
+      setMode("sheet");
+      const drawnNow = await openSample(mine);
+      if (tour !== mine) return;
+      tour.busy = false;
+      if (!drawnNow) return end("版面沒有畫出來，導覽先停在這裡。");
+      continue;
     }
     if (next < tour.steps.length || tour.steps !== GALLERY) break;
     tour.busy = true;

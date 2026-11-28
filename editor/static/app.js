@@ -17,6 +17,7 @@ import { prefer, applyPrefs, openSettings, bindLooks } from "./looks.js";
 import { saveRecipe, recipeSaved, exportAs, printMap, openRecipe, rememberPicture, fillResolution } from "./files.js";
 import { bindImporter, openImporter } from "./import.js";
 import { bindLibrary } from "./library.js";
+import { bindMode } from "./mode.js";
 import { bindTour, startTour } from "./tour.js";
 import { bindWelcome, askForTerms, whenAgreed } from "./welcome.js";
 import { bindPacks, openPacks, addData } from "./packs.js";
@@ -174,6 +175,7 @@ async function start() {
   bindLooks();
   bindImporter();
   bindLibrary(openImporter);
+  bindMode();
   bindTour();
   bindWelcome();
   bindPacks();

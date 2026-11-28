@@ -97,6 +97,7 @@ export function begin() {
 export function resetMap() {
   if (s.drawing) cancelJob(s.drawing);     // nobody waits for a picture of the map being replaced, and the next one would wait behind it
   s.mapNumber += 1;
+  s.mode = "map";                          // a map taken up is first seen on the canvas (mode.js)
   s.meta = {};
   s.gesture = null;
   s.lastGood = null;

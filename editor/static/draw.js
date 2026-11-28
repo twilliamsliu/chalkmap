@@ -10,6 +10,7 @@ import { syncActions, allowed } from "./actions.js";
 import { set, on } from "./store.js";
 import { showStart, resetMap, browse } from "./stage.js";
 import { placePage } from "./page.js";
+import { canvasSize, viewKey, showCanvasLegend } from "./mode.js";
 import { clearGesture } from "./view.js";
 import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
@@ -62,7 +63,8 @@ export function travel(step) {
   s.gesture = null;
   clearGesture();
   // The view on screen is no longer the recipe's: until the next drawing says what a fitted view is, there is none to move.
-  s.meta = { ...s.meta, view: moved.state.view };
+  const kept = moved.state[viewKey()];
+  s.meta = { ...s.meta, view: kept ? { center: kept.center, scale: kept.scale } : null };
   show(moved.state);
 }
 
@@ -87,13 +89,14 @@ async function showDrawn(result, sent, began) {
   await dom.preview.decode().catch(() => {});
   if (current) clearGesture();
   placePage();
+  showCanvasLegend();
   if (!typing()) showSettings();
   checkDrawn(result.meta);
   showMessage("");
   const seconds = ((performance.now() - began) / 1000).toFixed(1);
   showScale();
   // A note the new drawing has put out of place is said in place of the sheet's size, which is known by now.
-  showStatus(`已更新　${noteWarning() || `紙張 ${s.meta.page.width} × ${s.meta.page.height} 公釐　出圖 ${seconds} 秒`}`);
+  showStatus(`已更新　${noteWarning() || `${s.meta.canvas ? "地圖畫面" : `紙張 ${s.meta.page.width} × ${s.meta.page.height} 公釐`}　出圖 ${seconds} 秒`}`);
   dom.page.dataset.drawn = String(Number(dom.page.dataset.drawn ?? 0) + 1);      // how many drawings have come back: for the page tests
 }
 
@@ -102,7 +105,7 @@ function drawFailed(error, sent) {
   if (error.cancelled && !s.lastGood) return abandon();
   // The picture on screen is the last one that worked: the view goes back to it. (A view the engine
   // could not draw would also fail every later drawing.)
-  if (s.recipe === sent && s.lastGood) s.recipe = { ...clone(s.recipe), view: s.lastGood.view };
+  if (s.recipe === sent && s.lastGood) s.recipe = { ...clone(s.recipe), [viewKey()]: s.lastGood[viewKey()] };
   if (s.lastGood) s.meta = { ...s.meta, view: s.shownView };
   s.gesture = null;
   clearGesture();
@@ -125,7 +128,8 @@ export async function draw() {
   const map = s.mapNumber;
   s.drawing = newJob();
   try {
-    const result = await (await post("/api/render", { recipe: sent, dpi: Number(dom.previewDpi.value) }, RENDER_PATIENCE_MS, "出圖中", false, s.drawing)).json();
+    const result = await (await post("/api/render", { recipe: sent, dpi: Number(dom.previewDpi.value), canvas: canvasSize() },
+      RENDER_PATIENCE_MS, "出圖中", false, s.drawing)).json();
     if (map !== s.mapNumber) return;       // the map was replaced meanwhile: this is a picture of the old one
     await showDrawn(result, sent, began);
   } catch (error) {

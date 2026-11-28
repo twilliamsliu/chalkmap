@@ -53,7 +53,7 @@ function areaGroup(recipe, options, set) {
   const all = options.taiwanCounties.map((c) => c.name);
   const drawn = recipe.area.counties;
   const pick = (names) => set({ "area.counties": names.length ? all.filter((n) => names.includes(n)) : all,
-    "counties.highlight": recipe.counties.highlight.filter((n) => !names.length || names.includes(n)), view: null });
+    "counties.highlight": recipe.counties.highlight.filter((n) => !names.length || names.includes(n)), view: null, canvas: null });
   const quick = [el("button", { type: "button", class: "chip chip-quiet", text: "全部", onclick: () => pick(all) }),
     ...Object.entries(PRESETS).map(([name, list]) =>
       el("button", { type: "button", class: "chip chip-quiet", text: name, onclick: () => pick(list) }))];
@@ -63,10 +63,10 @@ function areaGroup(recipe, options, set) {
       el("div", { class: "chips" }, chips(all, drawn, (names) => names.length && pick(names)))]),
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "主圖顯示的區域" }),
       el("div", { class: "checks" }, options.regions.map((region) => check(region, recipe.area.regions.includes(region),
-        (on) => set({ "area.regions": on ? [...recipe.area.regions, region] : recipe.area.regions.filter((r) => r !== region), view: null }))))]),
+        (on) => set({ "area.regions": on ? [...recipe.area.regions, region] : recipe.area.regions.filter((r) => r !== region), view: null, canvas: null }))))]),
     editorOf("insets", el("div", { class: "field" }, [el("span", { class: "field-label", text: "另外用插圖框顯示" }),
       el("div", { class: "checks" }, options.insets.map((region) => check(region, recipe.area.insets.includes(region),
-        (on) => set({ "area.insets": on ? [...recipe.area.insets, region] : recipe.area.insets.filter((r) => r !== region), view: null }))))])),
+        (on) => set({ "area.insets": on ? [...recipe.area.insets, region] : recipe.area.insets.filter((r) => r !== region), view: null, canvas: null }))))])),
   ]);
 }
 // A map of another base starts from that base's own layer alone; the user's own layers, which have their places
@@ -80,8 +80,8 @@ const layersFor = (base) => {
 export function baseChanges(base, options) {
   const d = options.default;
   return base === "world"
-    ? { base, view: null, "page.orientation": "landscape", "show.northArrow": false, "show.scaleBar": false, title: "世界各國", subtitle: "", ...layersFor(base) }
-    : { base, view: null, "page.orientation": "portrait", "show.northArrow": true, "show.scaleBar": true, title: d.title, subtitle: d.subtitle, ...layersFor(base) };
+    ? { base, view: null, canvas: null, "page.orientation": "landscape", "show.northArrow": false, "show.scaleBar": false, title: "世界各國", subtitle: "", ...layersFor(base) }
+    : { base, view: null, canvas: null, "page.orientation": "portrait", "show.northArrow": true, "show.scaleBar": true, title: d.title, subtitle: d.subtitle, ...layersFor(base) };
 }
 function baseGroup(recipe, options, set) {
   const bases = [["taiwan", "臺灣"], ...(options.worldAvailable ? [["world", "世界"]] : [])];
@@ -92,15 +92,15 @@ function baseGroup(recipe, options, set) {
 function worldAreaGroup(recipe, options, set) {
   const layer = recipe.world;
   const all = options.continents;
-  const pick = (names) => set({ "world.continents": names.length ? all.filter((n) => names.includes(n)) : all, view: null });
+  const pick = (names) => set({ "world.continents": names.length ? all.filter((n) => names.includes(n)) : all, view: null, canvas: null });
   const whole = layer.continents.length >= all.length - 1;
   const body = [
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "要畫的洲（點一下切換）" }),
       el("div", { class: "chips" }, [el("button", { type: "button", class: "chip chip-quiet", text: "全世界", onclick: () => pick(all) }),
         ...chips(all, whole ? [] : layer.continents, pick)])]),
-    field("投影", select(Object.entries(options.projections), layer.projection, (v) => set({ "world.projection": v, view: null }))),
+    field("投影", select(Object.entries(options.projections), layer.projection, (v) => set({ "world.projection": v, view: null, canvas: null }))),
   ];
-  if (whole) body.push(field("世界地圖的中心", select(Object.entries(options.centres), layer.centre, (v) => set({ "world.centre": v, view: null }))));
+  if (whole) body.push(field("世界地圖的中心", select(Object.entries(options.centres), layer.centre, (v) => set({ "world.centre": v, view: null, canvas: null }))));
   return group("世界", whole ? "全世界" : layer.continents.join("、"), body);
 }
 function worldLayerGroup(recipe, options, set) {

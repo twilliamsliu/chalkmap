@@ -58,9 +58,9 @@ test("the tour goes round the first screen, opens the sample, and round the map,
     if (at === "done") break;
     seen.push(await next(at, at === "paper" ? 90000 : undefined));
   }
-  equal(seen, ["templates", "packs", "paper", "sheet", "title", "panel", "layers", "notes", "display", "export", "sources", "done"], "the steps");
+  equal(seen, ["templates", "packs", "paper", "sheet", "layers", "mode", "title", "panel", "notes", "display", "export", "sources", "done"], "the steps");
   equal($("tour").dataset.skipped, "", "no step was passed over");
-  check($("tour-count").textContent === "12／12" && $("tour-next").textContent === "完成", "the count and the last button");
+  check($("tour-count").textContent === "13／13" && $("tour-next").textContent === "完成", "the count and the last button");
   check(!onGallery() && s_started(), "the sample map is open");
   $("tour-next").click();
   await until(() => !tourUp(), "the tour to end");
@@ -93,7 +93,8 @@ test("a step with nothing to point at is passed over, and noted", async () => {
   await drawn();
   window.geomapsEditor.run("tour");
   await until(() => step() === "sheet", "the tour again");
-  check(await next("sheet") === "panel", "the title's step is passed over");
+  check(await next("sheet") === "layers" && await next("layers") === "mode", "the canvas's steps");
+  check(await next("mode") === "panel", "the title's step is passed over");
   equal($("tour").dataset.skipped, "title", "and noted");
   press("Escape", window);
   await until(() => !tourUp(), "it to end");

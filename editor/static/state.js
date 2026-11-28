@@ -24,6 +24,7 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
 export const storage = (() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => {} }; } })();
 // Everything that changes while the page is up, in one place.
 export const s = {
+  mode: "map",          // the screen the map is worked on: "map" (the canvas, the map alone) or "sheet" (the paper): mode.js
   measure: { tool: "none", points: [], open: true },   // measuring in focus mode (measure.js): the tool, the points in TM2 metres, whether more may be added
   outlinesAsked: 0,   // counts the requests for county outlines, so only the answer to the latest is used
   options: null,

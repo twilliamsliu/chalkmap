@@ -69,11 +69,15 @@ const segment = (holder, text) => [...holder.children].find((b) => b.textContent
 const pressed = (holder) => [...holder.children].find((b) => b.getAttribute("aria-pressed") === "true")?.textContent;
 
 // Starts a map from a template and waits for its first drawing.
-async function start(template) {
+async function start(template, sheet = true) {
   await until(() => window.geomapsEditor && document.querySelector(`[data-template="${template}"]`), "the first screen");
   document.querySelector(`[data-template="${template}"]`).click();
   $("start-template").click();
   await drawn(`the first drawing of ${template}`);
+  // A map starts on the canvas; the tests of the sheet go over to it, as "排版出圖" does.
+  if (!sheet) return;
+  $("layout-mode").click();
+  await until(() => !working() && $("page").dataset.drawn && document.querySelector("#spots .spot"), "the sheet");
 }
 
 // Keeps what the page would save or export, instead of letting it leave: [{name, text}] newest last.

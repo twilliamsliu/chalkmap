@@ -169,7 +169,9 @@ export function forgetWarnings() { warned = new Set(); toTell = null; }
 // past the map frame or the sheet. A note changed since that drawing is not known of yet.
 function outOfPlace() {
   const places = Object.fromEntries((s.meta.notes || []).map((place) => [place.index, place]));
-  return s.recipe.notes.map((note, index) => ({ note, index, place: places[index], trouble: shown(index) ? noteTrouble(note, places[index]) : "" }))
+  // On the canvas the notes held on the paper are not drawn: they wait for the sheet, and are not out of place.
+  const waiting = (note) => s.meta.canvas && note.anchor === "page";
+  return s.recipe.notes.map((note, index) => ({ note, index, place: places[index], trouble: shown(index) && !waiting(note) ? noteTrouble(note, places[index]) : "" }))
     .filter(({ trouble }) => trouble === "gone" || trouble === "outside");
 }
 
