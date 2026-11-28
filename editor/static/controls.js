@@ -173,7 +173,10 @@ function legendGroup(recipe, set) {
   return group("圖例", recipe.show.legend ? `${place}．${Object.fromEntries(LEGEND_LAYOUTS)[recipe.legend.layout]}` : "不顯示", [
     field("位置", select(LEGEND_POSITIONS, recipe.legend.position, (v) => set({ "legend.position": v }))),
     field("排法", select(LEGEND_LAYOUTS, recipe.legend.layout, (v) => set({ "legend.layout": v }))),
-    el("p", { class: "group-note", text: "圖例擋到地圖時換個角落；指北針與比例尺會自動讓開。" }),
+    ...(recipe.legend.layout === "vertical"
+      ? [field("分成幾欄", select([1, 2, 3, 4].map((n) => [String(n), `${n} 欄`]), recipe.legend.columns, (v) => set({ "legend.columns": Number(v) })))] : []),
+    field("圖例下方的說明（選填）", text(recipe.legend.note, (v) => set({ "legend.note": v }), { maxlength: 80, placeholder: "例如：人口以 115 年 10 月戶籍登記為準" })),
+    el("p", { class: "group-note", text: "圖例擋到地圖時換個角落；指北針與比例尺會自動讓開。哪些圖層列在圖例上，在「圖層」分頁每一層裡勾選。" }),
   ]);
 }
 function pageGroup(recipe, options, set) {

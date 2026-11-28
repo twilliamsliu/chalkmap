@@ -219,9 +219,54 @@ def place(frame: Rect, corner: str, width: float, height: float, taken: list) ->
     return in_corner(frame, corner, width, height, []) or Rect(frame.x, frame.y, width, height)
 
 
+LEGEND_COLUMNS = 4
+LEGEND_NOTE_SIZE = 6.5         # points
+
+
 def legend_item_width(row: tuple) -> float:
     """The millimetres one legend entry takes when entries sit side by side: its mark, a gap, its label."""
     return SWATCH_W + LEGEND_MARK_GAP + text_width(row[-1], LEGEND_SIZE) + 1.0       # a little air: the width is an estimate
+
+
+NOTE_ROW = 3.4                 # millimetres a line of the legend's note takes
+
+
+def legend_cells(rows: list, layout: str, columns: int, room: float) -> tuple:
+    """Where each row of a legend goes: ([(row, x from the inner left, line, its room or None for the whole width)],
+    the width they take, how many lines). Side by side they fill lines no wider than `room`; one under
+    another they run down `columns` columns, each as wide as its widest row."""
+    if layout == "horizontal":
+        cells, widest = [], 0.0
+        for line, items in enumerate(legend_lines(rows, room)):
+            x = 0.0
+            for row in items:
+                cells.append((row, x, line, legend_item_width(row)))
+                x += legend_item_width(row) + LEGEND_ITEM_GAP
+            widest = max(widest, x - LEGEND_ITEM_GAP)
+        return cells, widest, len(legend_lines(rows, room))
+    columns = max(1, min(columns, len(rows)))
+    down = -(-len(rows) // columns)
+    stacks = [rows[at:at + down] for at in range(0, len(rows), down)]
+    if len(stacks) == 1:
+        return [(row, 0.0, line, None) for line, row in enumerate(rows)], max(legend_item_width(row) for row in rows), len(rows)
+    cells, x = [], 0.0
+    for stack in stacks:
+        span = max(legend_item_width(row) for row in stack)
+        cells += [(row, x, line, span) for line, row in enumerate(stack)]
+        x += span + LEGEND_ITEM_GAP
+    return cells, x - LEGEND_ITEM_GAP, down
+
+
+def wrapped(text: str, size: float, width: float) -> list:
+    """`text` broken into lines no wider than `width` millimetres, between characters (Chinese has no spaces to break at)."""
+    lines, line = [], ""
+    for char in text:
+        if line and text_width(line + char, size) > width:
+            lines.append(line.rstrip())
+            line = char.lstrip()
+        else:
+            line += char
+    return [*lines, line.rstrip()] if line.strip() else lines
 
 
 def legend_lines(rows: list, width: float) -> list:
@@ -307,45 +352,50 @@ class Sheet:
                                                "x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h, **look})
 
     def legend(self, frame: Rect, title: str, rows: list, ink: str, position: str = "bottom-left",
-               layout: str = "vertical", keep_right: float = 0.0) -> Rect | None:
+               layout: str = "vertical", keep_right: float = 0.0, columns: int = 1, note: str = "") -> Rect | None:
         """A boxed legend in a corner of the frame; returns its box, or None when there is nothing to list.
 
         A row is ("swatch", colour, label) or ("line", colour, width, label). `layout` sets the rows one
-        under another or side by side. `keep_right` is how many millimetres at the frame's right edge are
-        taken (the inset maps), which a legend on that side stays clear of.
+        under another or side by side; one under another they may run down `columns` columns. `note` is a
+        line of small words under the rows, wrapped to the box. `keep_right` is how many millimetres at the
+        frame's right edge are taken (the inset maps), which a legend on that side stays clear of.
         """
         if not rows:
             return None
-        lines = legend_lines(rows, frame.w - 2 * LEGEND_INSET - 2 * LEGEND_PAD - keep_right) if layout == "horizontal" else [[row] for row in rows]
-        widest = max(sum(legend_item_width(row) for row in line) + LEGEND_ITEM_GAP * (len(line) - 1) for line in lines)
+        room = frame.w - 2 * LEGEND_INSET - 2 * LEGEND_PAD - keep_right
+        cells, widest, count = legend_cells(rows, layout, columns, room)
         # One under another the box keeps its usual width unless the title or a label needs more.
         inner = max(widest, text_width(title, LEGEND_TITLE_SIZE), 0 if layout == "horizontal" else LEGEND_W - 2 * LEGEND_PAD)
+        noted = wrapped(note, LEGEND_NOTE_SIZE, max(inner, min(room, LEGEND_W * 1.5))) if note else []
+        inner = max([inner, *(text_width(line, LEGEND_NOTE_SIZE) for line in noted)])
         width = inner + 2 * LEGEND_PAD
-        height = LEGEND_PAD * 2 + LEGEND_ROW * (len(lines) + (1 if title else 0))
+        height = LEGEND_PAD * 2 + LEGEND_ROW * (count + (1 if title else 0)) + NOTE_ROW * len(noted)
         x = frame.x + frame.w - LEGEND_INSET - keep_right - width if position.endswith("right") else frame.x + LEGEND_INSET
         y = frame.y + LEGEND_INSET if position.startswith("top") else frame.y + frame.h - LEGEND_INSET - height
         # One too wide or too tall for the frame starts at the frame's edge: what does not fit runs off the far side.
         box = Rect(max(x, frame.x + LEGEND_INSET), max(y, frame.y + LEGEND_INSET), width, height)
         self.box(box, "#fffffff0", ink + "88", 0.3)
-        y = box.y + LEGEND_PAD
+        top = box.y + LEGEND_PAD
         if title:
-            self.text(title, Rect(box.x + LEGEND_PAD, y, inner, LEGEND_ROW - 1), size=LEGEND_TITLE_SIZE, bold=True)
-            y += LEGEND_ROW
-        for line in lines:
-            x = box.x + LEGEND_PAD
-            for row in line:
-                mark = Rect(x, y + 0.6, SWATCH_W, LEGEND_ROW - 2)
-                if row[0] == "swatch":
-                    self.box(mark, row[1] + "ff", ink + "aa", 0.3)
-                elif len(row) == 5 and row[3]:            # ("line", colour, width, dash, label): the dashes drawn one by one
-                    self.dashes(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7), row[3])
-                else:
-                    self.line(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7))
-                room = legend_item_width(row) if layout == "horizontal" else inner
-                self.text(row[-1], Rect(mark.x + SWATCH_W + LEGEND_MARK_GAP, y, room - SWATCH_W - LEGEND_MARK_GAP, LEGEND_ROW - 1), size=LEGEND_SIZE)
-                x += legend_item_width(row) + LEGEND_ITEM_GAP
-            y += LEGEND_ROW
+            self.text(title, Rect(box.x + LEGEND_PAD, top, inner, LEGEND_ROW - 1), size=LEGEND_TITLE_SIZE, bold=True)
+            top += LEGEND_ROW
+        for row, dx, line, span in cells:
+            self._legend_row(row, box.x + LEGEND_PAD + dx, top + line * LEGEND_ROW, inner if span is None else span, ink)
+        top += count * LEGEND_ROW
+        for line in noted:
+            self.text(line, Rect(box.x + LEGEND_PAD, top, inner, NOTE_ROW), size=LEGEND_NOTE_SIZE)
+            top += NOTE_ROW
         return box
+
+    def _legend_row(self, row: tuple, x: float, y: float, room: float, ink: str) -> None:
+        mark = Rect(x, y + 0.6, SWATCH_W, LEGEND_ROW - 2)
+        if row[0] == "swatch":
+            self.box(mark, row[1] + "ff", ink + "aa", 0.3)
+        elif len(row) == 5 and row[3]:            # ("line", colour, width, dash, label): the dashes drawn one by one
+            self.dashes(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7), row[3])
+        else:
+            self.line(Rect(mark.x, y + LEGEND_ROW / 2 - 0.8, SWATCH_W, 1), row[1], max(row[2] * 1.4, 0.7))
+        self.text(row[-1], Rect(mark.x + SWATCH_W + LEGEND_MARK_GAP, y, room - SWATCH_W - LEGEND_MARK_GAP, LEGEND_ROW - 1), size=LEGEND_SIZE)
 
     def insets(self, frame: Rect, insets: list, ink: str) -> list:
         """Small framed maps down the frame's right side, each (caption, centre, scale). Returns their boxes."""

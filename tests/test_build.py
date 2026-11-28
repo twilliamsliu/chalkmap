@@ -82,7 +82,7 @@ class BuildTaiwanTest(unittest.TestCase):
         fills = [layer for layer in layers if layer.startswith(translate.CLASS_LAYER)]
         self.assertTrue(fills)
         self.assertLess(max(layers.index(f) for f in fills), layers.index(translate.COUNTIES))
-        self.assertEqual(sorted(job.meta["classes"]), ["breaks", "counts", "missing"])
+        self.assertEqual(sorted(job.meta["classes"]), ["breaks", "counts", "missing", "written"])
 
     def test_contours_go_over_plain_counties_and_are_named_in_the_legend(self):
         job = self.build(counties={"fill": "plain"}, contours={"show": True})

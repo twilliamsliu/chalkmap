@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, classify, climographs, contours, prepare, sheet, translate_world
+from . import catalog, classify, climographs, contours, numbers, prepare, sheet, translate_world
 from .engine import cmd, gp
 from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, SHAPE_RANK, WHITE, Job, Legend, add_files,
                      add_name_points, compose, compose_canvas, frame_of, label_commands, on_paper, sql_list, view_from_canvas)
@@ -22,6 +22,7 @@ LAND, COUNTIES, HIGHLIGHT, CHANNELS, TRIBUTARIES, NAMED = "land", "counties", "h
 TOWNS = "towns"
 TOWN_BORDER = 0.5                             # a township border's share of the county border's width
 LABEL_SIZE = {"county": 10, "town": 7}        # points
+TEMPLATED = "templated"                        # the layer of the counties' template labels
 CLASS_LAYER, NO_DATA_LAYER = "class", "nodata"        # the fills of a map coloured by figures: "class0" is the lowest class
 NO_DATA = "#e4e4e4"                                   # a county the figures say nothing about
 HEIGHT_GAP = 0.09                             # contour heights closer than this share of the view's diagonal are thinned
@@ -101,8 +102,8 @@ def figure_title(data: dict) -> str:
     return catalog.FIGURES[data["source"]][1] if data["source"] in catalog.FIGURES else catalog.VALUES_TITLE
 
 
-def classes_of(recipe: dict, cat: catalog.Catalog, drawn: list) -> Classes:
-    """Sorts the counties (or townships) of the features drawn into classes by the recipe's data, method and breaks."""
+def figures_of(recipe: dict, drawn: list) -> tuple:
+    """(the names of the counties or townships drawn, {name: its figure} for those that have one)."""
     data, field = recipe["data"], catalog.NAME_FIELD[recipe["counties"]["level"]]
     names = list(dict.fromkeys(f["properties"][field] for f in drawn))
     if data["source"] == "custom":
@@ -114,6 +115,20 @@ def classes_of(recipe: dict, cat: catalog.Catalog, drawn: list) -> Classes:
     else:
         own = {f["properties"][field]: f["properties"].get(data["source"]) for f in drawn}
         figures = {name: value for name, value in own.items() if value is not None}
+    return names, figures
+
+
+def class_labels(data: dict, bounds: list) -> tuple:
+    """The legend's words for the classes: the figures as the format writes them, or the user's own words for a class."""
+    written = numbers.labels(bounds, data.get("format", numbers.PLAIN))
+    own = data.get("labels", [])
+    return tuple(own[i] if i < len(own) and own[i] else words for i, words in enumerate(written))
+
+
+def classes_of(recipe: dict, cat: catalog.Catalog, drawn: list) -> Classes:
+    """Sorts the counties (or townships) of the features drawn into classes by the recipe's data, method and breaks."""
+    data = recipe["data"]
+    names, figures = figures_of(recipe, drawn)
     title = data["title"] or figure_title(data)
     missing = tuple(name for name in names if name not in figures)
     # On a black-and-white map the classes are greys: a county without a figure is left white, which none of them is.
@@ -125,7 +140,7 @@ def classes_of(recipe: dict, cat: catalog.Catalog, drawn: list) -> Classes:
     for name, value in figures.items():
         members[classify.class_of(value, bounds)].append(name)
     return Classes(title, tuple(bounds), tuple(ramp_of(recipe, len(bounds) + 1)), tuple(tuple(m) for m in members), missing,
-                   tuple(classify.labels(bounds)), no_data)
+                   class_labels(data, bounds), no_data)
 
 
 def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classes | None) -> tuple:
@@ -167,9 +182,31 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classe
         out += gp("exportFeatures", input=COUNTIES, where=f"COUNTYNAME IN ({sql_list(layer['highlight'])})", output=HIGHLIGHT)
         out += cmd("layer.color", {"layer": HIGHLIGHT, "color": colours["highlight"] + "ff"})
         out += cmd("layer.outline", {"layer": HIGHLIGHT, "color": colours["ink"], "width": 0.8})
-    if layer["labels"] != "none" and recipe["view"] is None:
+    if layer["labels"] not in ("none", "template") and recipe["view"] is None:       # a template's words are a layer of their own
         out += county_label_commands(recipe, parts, colours, {"position": "auto", "callout": not towns})
     return out, fills
+
+
+def template_labels(recipe: dict, area_file: Path, drawn: list) -> Path:
+    """The area with each county's (or township's) LABEL its template filled in: its name and figure."""
+    field = catalog.NAME_FIELD[recipe["counties"]["level"]]
+    _, figures = figures_of(recipe, drawn)
+    template, fmt = recipe["counties"]["template"], recipe["data"]["format"]
+    texts = {}
+    for feature in prepare.features_of(area_file):
+        props = feature["properties"]
+        texts[props[field]] = numbers.filled(template, props.get("LABEL") or props[field], figures.get(props[field]), fmt)
+    return prepare.relabelled(area_file, texts, field)
+
+
+def add_template_labels(job: Job, recipe: dict, labelled: Path, colours: dict, top: int) -> None:
+    """The template's words over the map unzoomed, the engine placing them on each county as it does names."""
+    job.data.append(labelled)
+    job.commands += cmd("layer.rename", {"layer": labelled.stem, "name": TEMPLATED})
+    job.commands += cmd("layer.noFill", {"layer": TEMPLATED}) + cmd("layer.outline", {"layer": TEMPLATED, "color": "#00000000", "width": 0})
+    towns = recipe["counties"]["level"] == "town"
+    job.commands += county_label_commands(recipe, TEMPLATED, colours, {"position": "auto", "callout": not towns})
+    job.commands += cmd("layer.priority", {"layer": TEMPLATED, "value": top})
 
 
 def county_label_commands(recipe: dict, layer: str, colours: dict, placement: dict) -> list:
@@ -238,7 +275,9 @@ def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
     mode = "grey" if recipe["colour"] == "grey" else "colour"
     shown = [catalog.OVERLAY_OF[key] for key in recipe["overlays"]]
     out, rows, layers = [], [], []
+    omit = set(recipe.get("legend", {}).get("omit", []))
     for overlay in shown:
+        listed = not omit or owner_of(overlay.key, recipe) not in omit          # in the legend, unless its layer was left out of it
         source = lines[overlay.file]
         if overlay.key == "stations":
             kinds = [key for key in catalog.STATION_KINDS if key in recipe["overlays"]]
@@ -253,16 +292,18 @@ def overlay_commands(recipe: dict, lines: dict, colours: dict) -> tuple:
             colour, width, dash = look
             out += cmd("layer.lineStrokes", {"layer": overlay.key, "strokes": [{"color": colour, "width": width, "cap": "round", "join": "round",
                                                                                **({"dash": dash} if dash else {})}]})
-            rows.append(("line", colour, width, dash, overlay.legend or overlay.label) if dash else ("line", colour, width, overlay.legend or overlay.label))
+            if listed:
+                rows.append(("line", colour, width, dash, overlay.legend or overlay.label) if dash else ("line", colour, width, overlay.legend or overlay.label))
         elif overlay.shape == "area":
             fill, edge = look
             out += cmd("layer.color", {"layer": overlay.key, "color": fill}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 0.8})
-            rows.append(("swatch", on_white(fill), overlay.legend or overlay.label))
+            if listed:
+                rows.append(("swatch", on_white(fill), overlay.legend or overlay.label))
         else:
             fill, edge, *size = look
             out += cmd("layer.marker", {"layer": overlay.key, "shape": "circle", "size": size[0] if size else 5})
             out += cmd("layer.color", {"layer": overlay.key, "color": fill + "ff"}) + cmd("layer.outline", {"layer": overlay.key, "color": edge, "width": 0.6 if size else 1})
-            if overlay.legend:
+            if overlay.legend and listed:
                 rows.append(("swatch", fill, overlay.legend))
         if overlay.names:
             out += label_commands(overlay.key, overlay.names, recipe["font"], colours["text"], 7, haloWidth=1.5, placement={"position": "auto"})
@@ -319,7 +360,7 @@ def add_climate(job: Job, recipe: dict, area_file: Path, bounds: list) -> tuple:
     job.commands += cmd("layer.rename", {"layer": file.stem, "name": CLIMATE_LAYER})
     job.commands += cmd("raster.symbology", {"layer": CLIMATE_LAYER, "type": "rgb"})
     job.commands += cmd("layer.blend", {"layer": CLIMATE_LAYER, "mode": "multiply"})
-    rows = [("swatch", colour, label) for colour, label in zip(colours, classify.labels(breaks))]
+    rows = [("swatch", colour, label) for colour, label in zip(colours, numbers.labels(breaks))]
     return CLIMATE_LAYER, title, rows
 
 
@@ -375,14 +416,15 @@ def add_rivers(job: Job, recipe: dict, area_file: Path, colours: dict) -> tuple:
     return channels, river_rows, layers
 
 
-def add_zoomed_names(job: Job, recipe: dict, colours: dict, visible: tuple, files: tuple, top: int) -> None:
+def add_zoomed_names(job: Job, recipe: dict, colours: dict, visible: tuple, files: tuple, top: int, labelled: Path | None = None) -> None:
     """On a zoomed map, the names as points inside what shows: the engine would put each at a point of the
     whole feature, often off the sheet. `files` are the area's, the contours' and the channels' (None if not drawn);
     `top` is the priority above the map's layers."""
     area_file, contour_file, channels = files
     if recipe["counties"]["labels"] != "none":
         source = catalog.TOWNS_FILE if recipe["counties"]["level"] == "town" else catalog.COUNTIES_FILE
-        points = prepare.name_points(source, prepare.features_of(area_file), ("LABEL", "NUM"), visible, area_file.name)
+        named = labelled or area_file                    # a template's words, or the names
+        points = prepare.name_points(source, prepare.features_of(named), ("LABEL", "NUM"), visible, named.name)
         add_name_points(job, points, NAMES, county_label_commands(recipe, NAMES, colours, POINT_PLACEMENT), top)
     if contour_file and recipe["contours"]["labels"]:
         lines = [f for f in prepare.features_of(contour_file) if f["properties"].get("KIND") != contours.REGULAR]
@@ -427,19 +469,24 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int, canvas
         shading.append(layer)
     if recipe["relief"]["show"]:
         shading.append(add_relief(job, recipe, area_file, bounds))
-    if classes:
+    omit = set(recipe["legend"]["omit"])
+    if "climate" in omit:
+        rows, legend_title = [], ""
+    if classes and "counties" not in omit:
         rows += classes.rows
         legend_title = classes.title
-        job.meta["classes"] = {"breaks": list(classes.breaks), "counts": [len(m) for m in classes.members], "missing": list(classes.missing)}
+    if classes:
+        job.meta["classes"] = {"breaks": list(classes.breaks), "counts": [len(m) for m in classes.members], "missing": list(classes.missing),
+                               "written": numbers.labels(list(classes.breaks), recipe["data"]["format"])}     # each class's figures, before the user's words
     file = channels = None
     drawn_lines = [(HIGHLIGHT, "counties", "area")] if recipe["counties"]["highlight"] else []
     if recipe["contours"]["show"]:
         file, contour_rows, layers = add_contours(job, recipe, area_file, bounds, colours)
-        rows = [*rows, *contour_rows]
+        rows = [*rows, *([] if "contours" in omit else contour_rows)]
         drawn_lines += [(name, "contours", "line") for name in layers]
     if recipe["rivers"]["show"]:
         channels, river_rows, layers = add_rivers(job, recipe, area_file, colours)
-        rows = [*rows, *river_rows]
+        rows = [*rows, *([] if "rivers" in omit else river_rows)]
         drawn_lines += [(name, "rivers", "line") for name in layers]
     on_top = []
     if recipe["overlays"]:
@@ -461,8 +508,11 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int, canvas
 
     frame, view = taiwan_view(recipe, cat, canvas)
     insets = [] if canvas else [catalog.INSETS[name] for name in area["insets"]]
+    labelled = template_labels(recipe, area_file, drawn) if recipe["counties"]["labels"] == "template" else None
     if recipe["view"]:
-        add_zoomed_names(job, recipe, colours, sheet.visible_rect(view, frame), (area_file, file, channels), len(stack))
+        add_zoomed_names(job, recipe, colours, sheet.visible_rect(view, frame), (area_file, file, channels), len(stack), labelled)
+    elif labelled:
+        add_template_labels(job, recipe, labelled, colours, len(stack))
     charts = None
     if recipe["stations"]["show"] and recipe["stations"]["names"]:
         known = climographs.load(catalog.STATIONS_FILE)

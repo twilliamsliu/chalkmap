@@ -136,7 +136,41 @@ function dataFields(recipe, options, meta, set, actions) {
     }
   }
   if (drawn?.missing.length) fields.push(el("p", { class: "group-note", text: `沒有資料：${drawn.missing.join("、")}` }));
+  fields.push(formatFields(data.format, set));
+  if (drawn?.written) fields.push(classWords(data.labels, drawn.written, set));
   return fields;
+}
+const TEMPLATES = [["{名稱} {數值}", "名稱 數值"], ["{數值}", "只有數值"], ["{名稱}（{數值}）", "名稱（數值）"]];
+// How the figures are written, in the legend and in labels: "23.5 萬人", "12.5%".
+const DECIMALS = [["-1", "照原本的"], ["0", "整數"], ["1", "1 位小數"], ["2", "2 位小數"], ["3", "3 位小數"]];
+const SCALES = [["", "原本的數字"], ["萬", "以「萬」為單位"], ["億", "以「億」為單位"]];
+function formatFields(fmt, set) {
+  return el("details", { class: "sub-fields" }, [
+    el("summary", { text: `數字格式：${sample(fmt)}` }),
+    field("小數", select(DECIMALS, String(fmt.decimals), (v) => set({ "data.format": { ...fmt, decimals: Number(v) } }))),
+    field("大數字", select(SCALES, fmt.scale, (v) => set({ "data.format": { ...fmt, scale: v } }))),
+    field("單位（接在數字後面，例如 人、%、元）", text(fmt.unit, (v) => set({ "data.format": { ...fmt, unit: v } }), { maxlength: 8 })),
+    check("千分位逗號（12,345）", fmt.grouping, (v) => set({ "data.format": { ...fmt, grouping: v } })),
+  ]);
+}
+// 123456.789 as the format writes it, for the folded line.
+function sample(fmt) {
+  const value = 123456.789 / ({ "": 1, 萬: 1e4, 億: 1e8 })[fmt.scale];
+  const digits = fmt.decimals < 0 ? { maximumFractionDigits: 6 } : { minimumFractionDigits: fmt.decimals, maximumFractionDigits: fmt.decimals };
+  const words = `${fmt.scale}${fmt.unit}`;
+  return `${value.toLocaleString("en-US", { useGrouping: fmt.grouping, ...digits })}${words && !"%‰％".includes(words[0]) ? " " : ""}${words}`;
+}
+// The legend's words for each class: empty keeps its figures.
+function classWords(own, written, set) {
+  const boxes = written.map((words, at) => text(own[at] ?? "", (v) => {
+    const next = written.map((_, i) => (i === at ? v : own[i] ?? ""));
+    set({ "data.labels": next.some(Boolean) ? next : [] });
+  }, { placeholder: words, maxlength: 30, "aria-label": `第 ${at + 1} 級的圖例文字` }));
+  return el("details", { class: "sub-fields", ...(own.some(Boolean) ? { open: true } : {}) }, [
+    el("summary", { text: own.some(Boolean) ? "圖例文字：有自己改的" : "圖例文字：照數字" }),
+    el("p", { class: "group-note", text: "想寫「人口稠密」「10 萬人以上」就填在這裡；留空的照數字。" }),
+    ...boxes.map((box, at) => field(`第 ${at + 1} 級`, box)),
+  ]);
 }
 export function countiesGroup(recipe, options, meta, set, actions) {
   const layer = recipe.counties;
@@ -161,13 +195,17 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom), onclick: pickCustom },
   [el("span", { text: options.customPalette }), ramp(layer.custom)]));
   const level = layer.level;
-  const labels = [["name", "顯示名稱"], ...(level === "town" ? [] : [["number", "顯示編號"]]), ["none", "不顯示"]];
+  const labels = [["name", "顯示名稱"], ...(level === "town" ? [] : [["number", "顯示編號"]]), ["template", "名稱加數值（自訂）"], ["none", "不顯示"]];
   const body = [
     field("畫到哪一層", select(Object.entries(options.levels), level,
       (v) => set(figureChanges(recipe, options, v, recipe.data.source)))),
     editorOf("legend", field("底色", select([["density", "依數值分級設色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
     ...(layer.fill === "density" ? dataFields(recipe, options, meta, set, actions) : []),
     field(`${options.levels[level]}名稱`, select(labels, layer.labels, (v) => set({ "counties.labels": v }))),
+    ...(layer.labels === "template" ? [
+      field("標籤文字（{名稱}、{數值} 會換成每一區的）", text(layer.template, (v) => set({ "counties.template": v || "{名稱} {數值}" }), { maxlength: 40 })),
+      el("div", { class: "chips" }, TEMPLATES.map(([words, label]) => el("button", { type: "button", class: "chip", "aria-pressed": String(layer.template === words),
+        text: label, onclick: () => set({ "counties.template": words }) })))] : []),
     check(level === "town" ? "顯示縣市與鄉鎮市區界線" : "顯示縣市界線", layer.borders, (v) => set({ "counties.borders": v })),
     ...(layer.borders ? [widthField("界線粗細", layer.borderWidth, COUNTY_WIDTHS, (v) => set({ "counties.borderWidth": v }))] : []),
   ];

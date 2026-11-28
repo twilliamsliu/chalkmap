@@ -145,11 +145,11 @@ class NormalizeTest(unittest.TestCase):
 
 class LegendTest(unittest.TestCase):
     def test_an_older_recipe_gets_the_legend_where_it_always_was(self):
-        self.assertEqual(recipe.normalize({}, CAT)["legend"], {"position": "bottom-left", "layout": "vertical"})
+        self.assertEqual(recipe.normalize({}, CAT)["legend"], {"position": "bottom-left", "layout": "vertical", "columns": 1, "note": "", "omit": []})
 
     def test_a_corner_and_a_layout_are_kept(self):
         given = {"legend": {"position": "top-right", "layout": "horizontal"}}
-        self.assertEqual(recipe.normalize(given, CAT)["legend"], given["legend"])
+        self.assertEqual(recipe.normalize(given, CAT)["legend"], {**given["legend"], "columns": 1, "note": "", "omit": []})
 
     def test_an_unknown_corner_is_refused(self):
         with self.assertRaises(recipe.RecipeError):
@@ -319,3 +319,36 @@ class LayersTest(unittest.TestCase):
         self.assertEqual(r["layers"], ["counties", "file:a1"])
         with self.assertRaises(recipe.RecipeError):
             recipe.normalize({"files": [{**layer, "shape": "line"}]}, CAT)
+
+
+class FormatAndLegendWordsTest(unittest.TestCase):
+    def test_an_older_map_writes_its_figures_as_before(self):
+        data = recipe.normalize({}, CAT)["data"]
+        self.assertEqual(data["format"], {"decimals": -1, "grouping": True, "scale": "", "unit": ""})
+        self.assertEqual(data["labels"], [])
+
+    def test_a_format_given_in_part_keeps_the_rest(self):
+        data = recipe.normalize({"data": {"format": {"scale": "萬", "unit": "人"}}}, CAT)["data"]
+        self.assertEqual(data["format"], {"decimals": -1, "grouping": True, "scale": "萬", "unit": "人"})
+
+    def test_a_wrong_format_is_refused(self):
+        for fmt in ({"scale": "千"}, {"decimals": 7}, {"unit": "很長很長很長的單位名稱"}, "萬"):
+            with self.subTest(fmt=fmt), self.assertRaises(recipe.RecipeError):
+                recipe.normalize({"data": {"format": fmt}}, CAT)
+
+    def test_class_words_are_text_and_no_more_than_the_classes_can_be(self):
+        self.assertEqual(recipe.normalize({"data": {"labels": ["稀疏", "", " 稠密 "]}}, CAT)["data"]["labels"], ["稀疏", "", "稠密"])
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"data": {"labels": ["a"] * 20}}, CAT)
+
+    def test_legend_columns_note_and_layers_left_out(self):
+        legend = recipe.normalize({"legend": {"columns": 2, "note": "  人口以戶籍為準 ", "omit": ["rivers", "rivers"]}}, CAT)["legend"]
+        self.assertEqual((legend["columns"], legend["note"], legend["omit"]), (2, "人口以戶籍為準", ["rivers"]))
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"legend": {"columns": 5}}, CAT)
+
+    def test_a_template_label_needs_words(self):
+        counties = recipe.normalize({"counties": {"labels": "template", "template": "{名稱}：{數值}"}}, CAT)["counties"]
+        self.assertEqual(counties["template"], "{名稱}：{數值}")
+        with self.assertRaises(recipe.RecipeError):
+            recipe.normalize({"counties": {"labels": "template", "template": "  "}}, CAT)

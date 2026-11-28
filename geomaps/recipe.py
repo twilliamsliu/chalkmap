@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import re
 
-from . import catalog, classify, contours, notes, sheet, userdata
+from . import catalog, classify, contours, notes, numbers, sheet, userdata
 from .checks import is_number
 
 VERSION = 1
@@ -17,6 +17,8 @@ PAGE_AREA_MAX = 420 * 594                     # square millimetres (A2): larger 
 FRAME_MIN = 30                                # millimetres left for the map once the other elements are placed
 SCALE = (1_000, 400_000_000)                  # a street map to the whole world on a postcard
 TEXT_MAX = 200
+LABEL_MAX = 30                  # characters of a class's own words in the legend
+NOTE_MAX = 80                   # of the line under the legend
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 BORDER_WIDTH = (0.1, 3.0)                     # points
 VALUE_MAX = 1e15                              # a figure larger than this is a mistake, and awkward to print
@@ -37,19 +39,25 @@ DEFAULT = {
     "subtitle": "2024 年底",
     "show": {"title": True, "subtitle": True, "northArrow": True, "scaleBar": True, "legend": True, "sources": True,
              "graticule": False},
-    "legend": {"position": "bottom-left", "layout": "vertical"},      # which corner of the map; rows stacked or side by side
+    # Which corner of the map; rows stacked or side by side; in how many columns when stacked; a line of words
+    # under the rows; the layers (keys of `layers`) left out of it.
+    "legend": {"position": "bottom-left", "layout": "vertical", "columns": 1, "note": "", "omit": []},
     "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": sheet.FURNITURE_COLOUR},
     "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0,
                  "colour": sheet.FURNITURE_COLOUR},
     # level: what the map is divided into, the counties or their townships ("county" or "town").
+    # labels "template" writes `template` on each: {名稱} its name, {數值} its figure (geomaps/numbers.py).
     "counties": {"level": "county", "fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
+                 "template": "{名稱} {數值}",
                  "highlight": [], "custom": list(catalog.PALETTES["橘紅"]),       # custom: the colours of the palette "自訂"
                  "borderWidth": 0.6},                                              # points
     # What the counties (or townships) are coloured by when fill is "density": figures that come with the
     # program (population density, the aging index, the dependency ratio), or the user's own ({name: number},
     # a township by its full name, 臺北市中正區). `breaks` are used by the method "manual".
+    # `format` is how its figures are written (geomaps/numbers.py); `labels` what the legend calls each class
+    # in place of its figures, "" where the figures stay.
     "data": {"source": "density", "industry": "", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
-             "breaks": list(catalog.DENSITY_BREAKS)},
+             "breaks": list(catalog.DENSITY_BREAKS), "format": dict(numbers.PLAIN), "labels": []},
     "notes": [],                              # words and shapes put on the map: see `notes`
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
     "relief": {"show": False},
@@ -126,7 +134,27 @@ def _data(data: dict, counties: list) -> dict:
         raise RecipeError(f"產業：不認得「{industry}」")
     return {"source": _choice(data["source"], [*catalog.FIGURES, "custom"], "資料"), "industry": industry, "values": kept,
             "title": _text(data["title"], "圖例標題"), "credit": _text(data["credit"], "資料來源說明"),
-            "method": method, "classes": len(bounds) + 1 if method == "manual" else classes, "breaks": bounds}
+            "method": method, "classes": len(bounds) + 1 if method == "manual" else classes, "breaks": bounds,
+            "format": _format(data["format"]), "labels": _class_labels(data["labels"])}
+
+
+def _format(fmt) -> dict:
+    """How the figures are written: what is missing from an older map is as it was then."""
+    if not isinstance(fmt, dict):
+        raise RecipeError("數字格式：格式不對")
+    fmt = {**numbers.PLAIN, **fmt}
+    unit = _text(fmt["unit"], "單位")
+    if len(unit) > numbers.UNIT_MAX:
+        raise RecipeError(f"單位：最多 {numbers.UNIT_MAX} 個字")
+    return {"decimals": _choice(fmt["decimals"], list(numbers.DECIMALS), "小數位數"), "grouping": bool(fmt["grouping"]),
+            "scale": _choice(fmt["scale"], list(numbers.SCALES), "數字單位"), "unit": unit}
+
+
+def _class_labels(value) -> list:
+    """The legend's own words for the classes, lowest first; "" keeps a class's figures."""
+    if not isinstance(value, list) or len(value) > classify.MAX_CLASSES + 1:
+        raise RecipeError("圖例文字：格式不對")
+    return [_text(v, "圖例文字")[:LABEL_MAX] for v in value]
 
 
 def _custom(layer: dict) -> list:
@@ -259,7 +287,10 @@ def _furniture(r: dict) -> dict:
     arrow, bar = r["northArrow"], r["scaleBar"]
     return {
         "legend": {"position": _choice(r["legend"]["position"], list(sheet.LEGEND_POSITIONS), "圖例位置"),
-                   "layout": _choice(r["legend"]["layout"], list(sheet.LEGEND_LAYOUTS), "圖例排法")},
+                   "layout": _choice(r["legend"]["layout"], list(sheet.LEGEND_LAYOUTS), "圖例排法"),
+                   "columns": _choice(r["legend"]["columns"], list(range(1, sheet.LEGEND_COLUMNS + 1)), "圖例欄數"),
+                   "note": _text(r["legend"]["note"], "圖例說明")[:NOTE_MAX],
+                   "omit": _omitted(r["legend"]["omit"])},
         "northArrow": {"position": _choice(arrow["position"], list(sheet.CORNERS), "指北針位置"),
                        "style": _choice(arrow["style"], list(sheet.ARROW_STYLES), "指北針樣式"),
                        "size": _choice(arrow["size"], list(sheet.SIZES), "指北針大小"),
@@ -273,12 +304,22 @@ def _furniture(r: dict) -> dict:
     }
 
 
+def _omitted(value) -> list:
+    """The layers kept out of the legend, by their keys."""
+    if not isinstance(value, list) or len(value) > 64 or any(not isinstance(v, str) or len(v) > 80 for v in value):
+        raise RecipeError("圖例不列的圖層：格式不對")
+    return list(dict.fromkeys(value))
+
+
 def _counties(layer: dict, area: dict) -> dict:
     grey = [_number(v, 0, 100, "灰階深淺") for v in layer["grey"]] if isinstance(layer["grey"], list) else []
     if len(grey) != 2 or grey[0] >= grey[1]:
         raise RecipeError("灰階深淺：最淺要比最深小")
     level = _choice(layer["level"], list(catalog.LEVELS), "行政區層級")
-    labels = _choice(layer["labels"], ["none", "name", "number"], "縣市名稱")
+    labels = _choice(layer["labels"], ["none", "name", "number", "template"], "縣市名稱")
+    template = _text(layer["template"], "標籤文字")[:numbers.TEMPLATE_MAX]
+    if labels == "template" and not template:
+        raise RecipeError("標籤文字：還沒有寫，可以用 {名稱} 和 {數值}")
     if level == "town" and labels == "number":
         raise RecipeError("鄉鎮市區圖不能標編號，請改標名稱或不標")
     return {
@@ -291,6 +332,7 @@ def _counties(layer: dict, area: dict) -> dict:
         "grey": grey,
         "borders": bool(layer["borders"]),
         "labels": labels,
+        "template": template,
         "highlight": _names(layer["highlight"], area["counties"], "塗深的縣市"),
     }
 

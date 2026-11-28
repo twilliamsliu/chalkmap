@@ -96,7 +96,8 @@ def add_files(job, recipe: dict, colours: dict) -> tuple:
         if layer["labels"]:
             job.commands += label_commands(name, layer["labels"], recipe["font"], colours["text"], 7, haloWidth=1.5, placement={"position": "auto"})
         placed.append((name, item, layer["shape"]))
-    return rows, placed
+    omit = set(recipe.get("legend", {}).get("omit", []))
+    return [row for row, (_, item, _) in zip(rows, placed) if item not in omit], placed
 
 
 def on_paper(colour: str) -> str:
@@ -268,7 +269,8 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
     box = None
     if show["legend"]:
         keep_right = sheet.inset_side(frame, max(len(insets), 4)) + sheet.INSET_GAP if insets else 0.0
-        box = paper.legend(frame, legend.title, legend.rows, colours["ink"], recipe["legend"]["position"], recipe["legend"]["layout"], keep_right)
+        box = paper.legend(frame, legend.title, legend.rows, colours["ink"], recipe["legend"]["position"], recipe["legend"]["layout"], keep_right,
+                           recipe["legend"].get("columns", 1), recipe["legend"].get("note", ""))
         if box:
             place("legend", box)
     _arrow_and_bar(paper, recipe, frame, element, [rect for rect in [box, *inset_boxes] if rect], place)

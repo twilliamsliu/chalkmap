@@ -133,6 +133,8 @@ export function toggled(recipe, id) {
 }
 
 // A layer's group with its tools in its heading: shown or hidden, up, down, away.
+const UNLISTED = new Set(["relief", "stations"]);       // layers with no row in the legend
+
 function card(id, node, recipe, set) {
   const hidden = recipe.hidden.includes(id);
   const base = id === BASES[recipe.base];
@@ -149,6 +151,11 @@ function card(id, node, recipe, set) {
     ...(base ? [] : [tool("從地圖拿掉", "×", removed(recipe, id), { "data-tool": "remove" })]),
   ]);
   node.querySelector(".group-title").append(tools);
+  // Drawn, but not listed: a layer the map makes plain enough, or one that would make the legend too long.
+  if (!UNLISTED.has(id)) {
+    const listed = !recipe.legend.omit.includes(id);
+    node.querySelector(".group-body").append(check("列在圖例上", listed, (on) => set({ "legend.omit": on ? recipe.legend.omit.filter((k) => k !== id) : [...recipe.legend.omit, id] })));
+  }
   node.dataset.layer = id;
   node.classList.add("layer-card");
   node.classList.toggle("layer-hidden", hidden);

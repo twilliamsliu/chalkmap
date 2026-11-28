@@ -154,6 +154,16 @@ def user_file(layer: dict) -> Path:
     return path
 
 
+def relabelled(area_file: Path, texts: dict, field: str) -> Path:
+    """The area with each feature's LABEL replaced by texts[its `field`]: words written on the map in place of names."""
+    path = _path("labelled", [], area_file.name, texts, field)
+    if not path.exists():
+        collection = json.loads(area_file.read_text(encoding="utf-8"))
+        features = [{**f, "properties": {**f["properties"], "LABEL": texts.get(f["properties"][field], "")}} for f in collection["features"]]
+        _write(path, {**collection, "features": features})
+    return path
+
+
 def features_of(path: Path) -> list:
     return json.loads(path.read_text(encoding="utf-8"))["features"]
 

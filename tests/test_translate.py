@@ -275,6 +275,12 @@ class ClassesTest(unittest.TestCase):
         self.assertEqual(found.members, (("臺東縣",), ("宜蘭縣",), (), ("彰化縣",), ("臺北市",)))
         self.assertEqual([row[2] for row in found.rows], ["未滿 200", "200 – 499", "500 – 999", "1,000 – 1,999", "2,000 以上"])
 
+    def test_the_figures_are_written_in_the_format_and_a_class_may_have_words_of_its_own(self):
+        drawn = self.features(臺北市=9164.4, 臺東縣=59.8)
+        fmt = {"decimals": -1, "grouping": True, "scale": "", "unit": "人"}
+        found = translate.classes_of(self.recipe(format=fmt, labels=["人煙稀少", "", "", "", ""]), None, drawn)
+        self.assertEqual([row[2] for row in found.rows], ["人煙稀少", "200 – 499 人", "500 – 999 人", "1,000 – 1,999 人", "2,000 人以上"])
+
     def test_every_class_is_in_the_legend_even_when_the_area_reaches_only_some(self):
         # The east: all under 200. The engine's own colouring made one class of it and refused the other colours.
         found = translate.classes_of(self.recipe(), None, self.features(花蓮縣=68.1, 臺東縣=59.8))

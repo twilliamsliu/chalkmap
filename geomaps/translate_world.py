@@ -156,6 +156,8 @@ def build(recipe: dict, out: Path, dpi: int, canvas: tuple | None = None) -> Job
     job = Job(data=[file])
     job.commands += cmd("layer.rename", {"layer": file.stem, "name": COUNTRIES})
     rows, stack = add_fills(job, recipe, colours)
+    if "world" in recipe["legend"]["omit"]:
+        rows = []
     box = box_of(layer["continents"])
     whole_world = box == catalog.WORLD_BOX
     # Only a map of the whole world shows every country whole. Any other, a continent as much as a zoomed
