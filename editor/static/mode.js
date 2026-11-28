@@ -28,6 +28,16 @@ export function canvasSize() {
   return [mm(room.width), mm(room.height)];
 }
 
+/** The recipe drawn, with its canvas the size it was drawn at: a canvas drawn at another size (a window made
+ * larger, the panel put away, the map opened on another screen) shows that much more ground, and the sheet
+ * laid out from it (geomaps/layout.py view_from_canvas) is to show what was seen. */
+export function withCanvasSize(recipe, meta) {
+  if (!meta.canvas || !recipe.canvas || !meta.page) return recipe;
+  const { width, height } = meta.page;
+  if (recipe.canvas.width === width && recipe.canvas.height === height) return recipe;
+  return { ...recipe, canvas: { ...recipe.canvas, width, height } };
+}
+
 /** The canvas's centre and scale as the recipe keeps them, with the canvas's size when they were set. */
 export const canvasView = (view) => ({ ...view, width: s.meta.page.width, height: s.meta.page.height });
 
@@ -81,9 +91,10 @@ on("started", () => { showButton(); showCanvasLegend(); });
 export function bindMode() {
   dom.desk.append(legend);
   $("layout-mode").addEventListener("click", () => setMode(onCanvas() ? "sheet" : "map"));
-  // A canvas of another size is another picture: drawn again once the window has settled.
+  // A canvas of another size is another picture: drawn again once the desk has settled. The desk changes
+  // with the window, and with the panel put away or brought back and focus mode, which the window does not hear of.
   let resizing = null;
-  window.addEventListener("resize", () => {
+  new ResizeObserver(() => {
     if (!onCanvas() || !s.started || s.browsing) return;
     clearTimeout(resizing);
     resizing = setTimeout(() => {
@@ -91,6 +102,6 @@ export function bindMode() {
       const page = s.meta.page;
       if (page && (Math.abs(page.width - width) > 2 || Math.abs(page.height - height) > 2)) tell("view");
     }, RESIZE_SETTLE_MS);
-  });
+  }).observe(dom.desk);
   showButton();
 }

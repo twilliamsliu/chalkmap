@@ -30,6 +30,24 @@ test("moving the canvas changes the canvas's view, and the sheet then shows the 
   equal(recipe.canvas.center, centre, "the canvas where it was left");
 });
 
+test("the panel put away gives the canvas more room: drawn again to fill it, and the size kept with its view", async () => {
+  const before = (await recipeNow()).canvas;
+  check(before && before.width > 0, "a canvas of a size");
+  await until(() => !working(), "the page to be free");
+  awaited = finished();                       // the canvas came back in the test before without being waited for by count
+  window.geomapsEditor.run("togglePanel");
+  try {
+    await drawn("the canvas drawn again for the wider desk");
+    const after = (await recipeNow()).canvas;
+    check(after.width > before.width + 10, `wider: ${before.width} then ${after.width}`);
+    equal(after.center, before.center, "on the same ground");
+    await canBe({ undo: true });
+  } finally {
+    window.geomapsEditor.run("togglePanel");
+    await drawn("the canvas again with the panel back");
+  }
+});
+
 test("完整範圍 on the canvas fits the area again", async () => {
   $("zoom-fit").click();
   await drawn();
@@ -37,18 +55,16 @@ test("完整範圍 on the canvas fits the area again", async () => {
 });
 
 test("in focus mode on the canvas the counties are laid on the canvas, and the one at its middle lights", async () => {
-  const asked = [];
-  const real = window.fetch;
-  window.fetch = (path, options) => { if (path === "/api/outlines") asked.push(JSON.parse(options.body)); return real(path, options); };
+  const asked = () => requests.filter((request) => request.path === "/api/outlines").map((request) => request.body);
   try {
     $("focus-mode").click();
     await until(() => document.querySelectorAll(".outlines g path").length > 15, "the counties' outlines");
     const page = $("page").getBoundingClientRect();
     $("desk").dispatchEvent(new PointerEvent("pointermove", { clientX: page.left + page.width * 0.5, clientY: page.top + page.height * 0.5, bubbles: true }));
     equal(document.querySelectorAll(".outlines path.on").length, 1, "a county lit at the middle");
-    check(asked.length && Array.isArray(asked.at(-1).canvas), `the canvas's size was sent: ${JSON.stringify(asked.at(-1)?.canvas)}`);
+    const last = asked().at(-1);
+    check(Array.isArray(last?.canvas), `the canvas's size was sent: ${JSON.stringify(last?.canvas)}`);
   } finally {
-    window.fetch = real;
     press("Escape");
   }
 });

@@ -10,7 +10,7 @@ import { syncActions, allowed } from "./actions.js";
 import { set, on } from "./store.js";
 import { showStart, resetMap, browse } from "./stage.js";
 import { placePage } from "./page.js";
-import { canvasSize, viewKey, showCanvasLegend } from "./mode.js";
+import { canvasSize, viewKey, showCanvasLegend, withCanvasSize } from "./mode.js";
 import { clearGesture } from "./view.js";
 import { syncOutlines } from "./focus.js";
 import { markRail } from "./looks.js";
@@ -79,11 +79,14 @@ export function schedule(delay = RENDER_DELAY_MS) {
 // recipe takes the server's completed copy. The drawing still shows, and the queued one replaces it.
 async function showDrawn(result, sent, began) {
   const current = s.recipe === sent;
-  if (current) { s.recipe = result.recipe; s.stale = false; }
+  // The canvas's size is kept as drawn, which is no change of the user's: a map not changed stays so, and Undo does not hear of it.
+  const fitted = withCanvasSize(result.recipe, result.meta);
+  if (current && fitted !== result.recipe && s.baseline === JSON.stringify(result.recipe)) s.baseline = JSON.stringify(fitted);
+  if (current) { s.recipe = fitted; s.stale = false; }
   if (current && s.baseline === null) s.baseline = JSON.stringify(s.recipe);     // a new map as first drawn: nothing to lose yet
   s.failed = false;
   s.meta = current ? result.meta : { ...result.meta, view: s.meta.view || result.meta.view };
-  s.lastGood = result.recipe;
+  s.lastGood = fitted;
   s.shownView = result.meta.view;
   dom.preview.src = result.image;
   await dom.preview.decode().catch(() => {});
