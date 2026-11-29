@@ -1,17 +1,36 @@
-geo-teacher-maps
+Chalkmap 地理出圖
 Copyright 2026 Williams Liu (twilliamsliu)
 
 Licensed under the Apache License, Version 2.0. See LICENSE.
 
 This repository holds source code only: no map data, no fonts and no third-party programs.
-The packaged application bundles them. DATA-SOURCES.md lists every data set (agency, data set
-number, edition, licence, checksum and what was done to it), and the application's own
-licenses/NOTICE.md, written by packaging/build_mac.py, carries the attributions and licence texts.
+The packaged application bundles them, each under its own licence:
+
+- RustGIS rustgis-cli 0.6.0 (https://github.com/opengeos/RustGIS), Apache-2.0, unmodified.
+- CPython from astral-sh/python-build-standalone, PSF-2.0, unmodified. packaging/licenses/python/
+  holds the licence texts of the libraries compiled into it, copied unchanged from
+  python-build-standalone, and LICENSE.cpython-incorporated.txt, the licences of the software
+  incorporated into CPython itself, copied unchanged from its Doc/license.rst. The versions and checksums of both programs are pinned in
+  packaging/pins.json.
+- Five typefaces under the SIL Open Font License 1.1, unmodified: Noto Sans TC, Noto Serif TC,
+  LXGW WenKai TC, jf open 粉圓 and Iansui. The Han characters of jf open 粉圓 derive from
+  Kosugi Maru (Copyright (c) 2010 MOTOYA CO.,LTD.), which is under the Apache License 2.0;
+  its full text is LICENSE.
+- Map data from Taiwan's government agencies under the Open Government Data License,
+  version 1.0 (https://data.gov.tw/license), and Natural Earth (public domain).
+  DATA-SOURCES.md lists every data set: agency, official name, data.gov.tw number, edition,
+  licence, checksum and what was done to it. The station climate normals come from the
+  Central Weather Administration's 月平均-地面測站資料 (9208) and 氣象測站基本資料 (106682),
+  downloaded in 2026; the wetlands from 國家重要濕地 (25659); the wildlife areas from
+  野生動物保護區 (25540) and 野生動物重要棲息環境 (9932).
+- The elevation model and the active faults are not bundled: the user adds them.
+
+The application's own licenses/NOTICE.md, written by packaging/build_mac.py, carries the
+attributions in the form the Open Government Data License asks for, and the licence texts.
 
 The colour palettes in geomaps/catalog.py are taken from:
 - ColorBrewer 2.0 (https://colorbrewer2.org), Copyright (c) 2002 Cynthia Brewer, Mark Harrower,
   and The Pennsylvania State University, licensed under the Apache License, Version 2.0.
 - viridis (https://github.com/BIDS/colormap), released under CC0.
 
-packaging/licenses/python/ holds the licence texts of the libraries compiled into the bundled
-Python runtime, copied unchanged from astral-sh/python-build-standalone (release 20261110).
+The agencies and Natural Earth do not endorse this program or the maps it draws.

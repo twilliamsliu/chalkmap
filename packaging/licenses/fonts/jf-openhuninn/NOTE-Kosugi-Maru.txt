@@ -1,0 +1,16 @@
+jf open 粉圓 (jf open huninn) 2.1
+
+The font as a whole is under the SIL Open Font License 1.1 (the LICENSE file beside this note).
+
+Its Han characters (漢字) derive from Kosugi Maru, Copyright (c) 2010 MOTOYA CO.,LTD., which is
+released under the Apache License, Version 2.0. The full text of the Apache License 2.0 is in
+this application's licenses/LICENSE (the same licence the application itself is under).
+
+The font file is bundled unmodified.
+
+---
+
+jf open 粉圓 2.1 的字型整體依 SIL Open Font License 1.1 授權（本說明旁的 LICENSE）。
+其中的漢字部分衍生自 Kosugi Maru（Copyright (c) 2010 MOTOYA CO.,LTD.），Kosugi Maru 以
+Apache License 2.0 釋出；Apache License 2.0 的全文在本應用程式的 licenses/LICENSE。
+字型檔未經修改。
