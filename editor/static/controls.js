@@ -33,6 +33,10 @@ export function showTab(form, key) {
 // What is drawn on the sheet around the map, whatever the map is of: switches for each, and for black and white.
 const SHOWN = [["title", "標題"], ["subtitle", "副標題"], ["legend", "圖例"], ["northArrow", "指北針"], ["scaleBar", "比例尺"],
   ["graticule", "經緯線"], ["locator", "定位圖"]];       // the sources are always printed: the data's licence asks it of every map made from it
+// What the map view leaves out (geomaps/layout.py compose_canvas): these belong to the sheet. A world map draws its own
+// graticule on both. On the map view they say so (style.css), so a switch that changes nothing in sight is not a puzzle.
+const SHEET_ONLY = new Set(["title", "subtitle", "legend", "northArrow", "scaleBar", "graticule", "locator"]);
+const sheetOnly = (key, recipe) => SHEET_ONLY.has(key) && !(key === "graticule" && recipe.base === "world");
 // Fills the Display menu. Built once and then only re-marked, so the switch in use keeps the focus.
 // The preview as colour-blind eyes see it: on screen only, not part of the map or of what is exported.
 const VISION_CHOICES = [["", "一般"], ["protan", "紅色盲（第一型）"], ["deutan", "綠色盲（第二型）"], ["tritan", "藍色盲（第三型）"]];
@@ -46,10 +50,12 @@ export function buildDisplay(holder, recipe, set) {
     const row = (key, label, onChange) => {
       const box = check(label, false, onChange);
       box.dataset.target = key;
+      box.querySelector("span").append(el("small", { class: "sheet-only-tag", text: "排版出圖才有" }));
       return box;
     };
     holder.replaceChildren(
       el("p", { class: "menu-title", text: "圖上要顯示" }),
+      el("p", { class: "menu-note sheet-only-note", text: "地圖畫面只畫地圖；標著「排版出圖才有」的，按「排版出圖」才看得到。" }),
       ...SHOWN.map(([key, label]) => row(key, label, (on) => set({ [`show.${key}`]: on }))),
       el("hr", { class: "menu-rule" }),
       row("grey", "黑白（影印用）", (on) => set({ colour: on ? "grey" : "colour" })),
@@ -60,6 +66,7 @@ export function buildDisplay(holder, recipe, set) {
     const key = box.dataset.target;
     box.querySelector("input").checked = key === "grey" ? recipe.colour === "grey" : Boolean(recipe.show[key]);
     box.hidden = key === "locator" && recipe.base === "world";         // a locator map is of Taiwan
+    box.dataset.sheetOnly = String(sheetOnly(key, recipe));
   }
 }
 function areaGroup(recipe, options, set) {

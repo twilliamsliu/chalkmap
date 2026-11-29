@@ -12,6 +12,17 @@ test("a map starts on the canvas: the map alone, its legend beside it, no paper"
   check(status().includes("地圖畫面"), status());
 });
 
+// The Display menu's switches for what only the sheet draws: on the canvas they say so, on the sheet they do not.
+test("on the canvas the Display menu marks what only the sheet draws", async () => {
+  const tagged = () => [...$("display-list").querySelectorAll(".check")].filter((row) => !row.hidden && getComputedStyle(row.querySelector(".sheet-only-tag")).display !== "none")
+    .map((row) => row.dataset.target);
+  $("display-menu").open = true;
+  equal(tagged(), ["title", "subtitle", "legend", "northArrow", "scaleBar", "graticule", "locator"], "tagged on the canvas");
+  equal(getComputedStyle($("display-list").querySelector(".sheet-only-note")).display === "none", false, "and the note under the heading");
+  equal(getComputedStyle($("display-list").querySelector('[data-target="grey"] .sheet-only-tag')).display, "none", "black and white shows on both");
+  $("display-menu").open = false;
+});
+
 test("moving the canvas changes the canvas's view, and the sheet then shows the same ground", async () => {
   window.chalkmapEditor.zoomBy(1.5);
   await drawn();
@@ -22,6 +33,8 @@ test("moving the canvas changes the canvas's view, and the sheet then shows the 
   await until(() => !working() && document.querySelector("#spots .spot"), "the sheet");
   equal($("layout-mode").textContent, "回到地圖", "the button back");
   check($("canvas-legend").hidden, "no screen legend on the sheet");
+  check([...$("display-list").querySelectorAll(".sheet-only-tag, .sheet-only-note")].every((tag) => getComputedStyle(tag).display === "none"),
+    "on the sheet the Display menu marks nothing");
   const view = (await recipeNow()).view;
   equal(view, null, "the sheet keeps no view of its own until moved");
   $("layout-mode").click();
