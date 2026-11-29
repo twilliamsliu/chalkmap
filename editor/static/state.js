@@ -20,8 +20,8 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
   welcome: $("welcome"), tour: $("tour"), packs: $("packs"), packsList: $("packs-list"), packsResult: $("packs-result"),
   packsChoose: $("packs-choose"), packAlert: $("pack-alert"), startTemplate: $("start-template") };
 
-// The browser's storage, or a stand-in that keeps nothing when storage is turned off.
-export const storage = (() => { try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => {} }; } })();
+import { storage } from "./storage.js";
+export { storage };
 // Everything that changes while the page is up, in one place.
 export const s = {
   mode: "map",          // the screen the map is worked on: "map" (the canvas, the map alone) or "sheet" (the paper): mode.js

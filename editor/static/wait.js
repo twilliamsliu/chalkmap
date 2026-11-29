@@ -7,6 +7,7 @@ export const RENDER_PATIENCE_MS = 120000;   // how long a drawing may take befor
 
 const SHOW_AFTER_MS = 500;     // a quick drawing shows no card at all
 const TICK_MS = 500;
+const PROGRESS_PATIENCE_MS = TICK_MS * 4;     // a progress answer later than this is skipped: the next tick asks again
 const CANCEL_PATIENCE_MS = 5000;
 const CANCEL_RETRY_MS = 300;
 
@@ -28,7 +29,7 @@ export async function cancelJob(job) {
 
 async function stageOf(job) {
   try {
-    const response = await getFromServer(`/api/progress?job=${encodeURIComponent(job)}`, AbortSignal.timeout(TICK_MS * 4));
+    const response = await getFromServer(`/api/progress?job=${encodeURIComponent(job)}`, AbortSignal.timeout(PROGRESS_PATIENCE_MS));
     return response.ok ? (await response.json()).stage || "" : "";
   } catch { return ""; }
 }

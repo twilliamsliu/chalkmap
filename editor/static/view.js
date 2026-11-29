@@ -1,6 +1,6 @@
 // Moving the map: dragging and zooming on the preview become a new view (centre and scale) in the recipe.
 import { remember } from "./history.js";
-import { $, dom, s, clone } from "./state.js";
+import { $, dom, s, clone, storage } from "./state.js";
 import { showScale } from "./status.js";
 import { syncActions, allowed } from "./actions.js";
 import { set, tell } from "./store.js";
@@ -73,7 +73,7 @@ export function nudge(change) {
   if (!allowed().view) return;
   if (!dom.hint.hidden) {              // the hint has done its work once the map has been moved
     dom.hint.hidden = true;
-    try { localStorage.setItem(HINT_SEEN, "1"); } catch { /* not remembered */ }
+    try { storage.setItem(HINT_SEEN, "1"); } catch { /* not remembered */ }
   }
   if (!s.gesture) dropOutlines();        // the picture is about to slide from under the outlines
   s.gesture = s.gesture || { dx: 0, dy: 0, zoom: 1 };
@@ -85,7 +85,7 @@ export function nudge(change) {
 }
 
 export function bindView() {
-  try { dom.hint.hidden = localStorage.getItem(HINT_SEEN) === "1"; } catch { /* storage is off: the hint shows */ }
+  try { dom.hint.hidden = storage.getItem(HINT_SEEN) === "1"; } catch { /* storage is off: the hint shows */ }
   let last = null;
   dom.frame.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !allowed().view || measuring()) return;      // a click while measuring is a point

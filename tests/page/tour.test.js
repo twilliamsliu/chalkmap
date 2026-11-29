@@ -89,7 +89,7 @@ test("a step with nothing to point at is passed over, and noted", async () => {
   await until(() => tourUp() && step() === "sheet", "the tour");
   press("Escape", window);
   await until(() => !tourUp(), "it to end");
-  labelled("標題", $("display-list")).click();          // the title is not drawn: its step has nothing to show
+  $("display-list").querySelector('[data-target="title"] input').click();          // the title is not drawn: its step has nothing to show
   await drawn();
   window.chalkmapEditor.run("tour");
   await until(() => step() === "sheet", "the tour again");
@@ -98,7 +98,7 @@ test("a step with nothing to point at is passed over, and noted", async () => {
   equal($("tour").dataset.skipped, "title", "and noted");
   press("Escape", window);
   await until(() => !tourUp(), "it to end");
-  labelled("標題", $("display-list")).click();
+  $("display-list").querySelector('[data-target="title"] input').click();
   await drawn();
 });
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from geomaps import topology                                   # noqa: E402
-from geomaps.catalog import HAZARD_AREAS, HAZARD_LINES, NATURE_AREAS   # noqa: E402
+from geomaps import catalog                                    # noqa: E402
 from geomaps.geojson_io import read_features, write_collection    # noqa: E402
 
 TOLERANCE = 0.00003                           # degrees, about 3 metres
@@ -102,9 +102,9 @@ def write(path: Path, collected: list) -> None:
 
 def main(folder: str, out: str) -> None:
     source, target = Path(folder), Path(out)
-    write(target / NATURE_AREAS, thinned_areas(nature_areas(source)))
-    write(target / HAZARD_AREAS, thinned_areas(hazard_areas(source)))
-    write(target / HAZARD_LINES, hazard_lines(source))
+    write(target / catalog.NATURE_AREAS, thinned_areas(nature_areas(source)))
+    write(target / catalog.HAZARD_AREAS, thinned_areas(hazard_areas(source)))
+    write(target / catalog.HAZARD_LINES, hazard_lines(source))
 
 
 if __name__ == "__main__":

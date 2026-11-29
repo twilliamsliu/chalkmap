@@ -6,7 +6,9 @@ import { fromLonLat, toLonLat } from "./tm.js";
 export const KINDS = [["text", "文字"], ["arrow", "箭頭"], ["line", "線"], ["box", "方框"], ["ellipse", "圓圈"]];
 export const POINTS_OF = { text: ["at"], arrow: ["from", "to"], line: ["from", "to"], box: ["from", "to"], ellipse: ["from", "to"] };
 export const MOST = 40;
-const TEXT_COLOUR = "#222222";
+export const TEXT_COLOUR = "#222222";
+// How a text note looks when it is made: here, and for a measurement put on the map (measure.js).
+export const TEXT_LOOK = { size: 11, colour: TEXT_COLOUR, backed: true, pad: 1.2, shade: 85 };
 const SHAPE_COLOUR = "#c0392b";
 const NEW_SPAN = [16, 10];     // millimetres across and down that a new arrow, line, box or ellipse takes
 const STAGGER_MM = 4;          // each new note lies this far from where the last new one was put, so they do not hide one another
@@ -58,7 +60,7 @@ function withPoints(note, points, on, reach = points) {
 export function newNote(kind, frame, on, count) {
   const shift = (count % 6) * STAGGER_MM;
   const [x, y] = [frame.x + frame.w / 2 + shift, frame.y + frame.h / 2 + shift];
-  if (kind === "text") return withPoints({ type: "text", text: "文字", size: 11, colour: TEXT_COLOUR, bold: false, backed: true, pad: 1.2, shade: 85 }, [[x, y]], on);
+  if (kind === "text") return withPoints({ type: "text", text: "文字", ...TEXT_LOOK, bold: false }, [[x, y]], on);
   const look = kind === "box" || kind === "ellipse" ? { filled: false } : {};
   const [across, down] = NEW_SPAN;
   // An arrow starts lower left and points up to the right, at the middle; the others are laid about the middle.

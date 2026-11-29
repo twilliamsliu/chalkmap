@@ -9,6 +9,7 @@ import { syncActions } from "./actions.js";
 import { set } from "./store.js";
 import { download } from "./files.js";
 import { reclassed } from "./counties-controls.js";
+import { wireDialog } from "./dialogs.js";
 
 const LARGEST_FILE_BYTES = 2_000_000;      // a table of 368 townships is a few kilobytes
 const LISTED = 8;                          // names listed in a line before it says "and so on"
@@ -134,6 +135,5 @@ export function bindImporter() {
     showColumn();
   });
   part.apply.addEventListener("click", apply);
-  $("import-cancel").addEventListener("click", () => part.dialog.close());
-  for (const type of ["close", "cancel"]) part.dialog.addEventListener(type, () => setTimeout(syncActions));
+  wireDialog(part.dialog, { closers: [$("import-cancel")] });
 }

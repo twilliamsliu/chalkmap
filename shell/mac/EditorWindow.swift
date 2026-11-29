@@ -209,11 +209,15 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     // MARK: Talking with the page
 
+    /// Runs `script` in the page as the body of an async function, with `arguments` as its variables.
+    private func callPage(_ script: String, _ arguments: [String: Any] = [:], done: ((Result<Any, Error>) -> Void)? = nil) {
+        web.callAsyncJavaScript(script, arguments: arguments, in: nil, in: .page, completionHandler: done)
+    }
+
     /// Calls one of the functions the page offers a shell (`window.chalkmapEditor` in editor/static/app.js).
     private func ask(_ function: String, _ arguments: Any...) {
         if muted { return }
-        web.callAsyncJavaScript("if (window.chalkmapEditor) window.chalkmapEditor[name](...values)", arguments: ["name": function, "values": arguments],
-                                in: nil, in: .page, completionHandler: nil)
+        callPage("if (window.chalkmapEditor) window.chalkmapEditor[name](...values)", ["name": function, "values": arguments])
     }
 
     func run(_ command: EditorCommand) {
@@ -232,19 +236,19 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     /// Runs a test script in the page as the body of an async function and gives what it returns, as text.
     /// The script finds what the page has told the shell so far in `backlog`, as JSON texts.
     func runTest(_ script: String, then done: @escaping (Result<String, Error>) -> Void) {
-        web.callAsyncJavaScript(script, arguments: ["backlog": unheard], in: nil, in: .page) { result in
+        callPage(script, ["backlog": unheard]) { result in
             done(result.map { $0 as? String ?? String(describing: $0) })
         }
     }
 
     /// Runs a script in the page as the body of an async function and gives what it returns (nil when it fails).
     func evaluate(_ script: String, then done: @escaping (Any?) -> Void) {
-        web.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in done(try? result.get()) }
+        callPage(script) { result in done(try? result.get()) }
     }
 
     /// Clicks a control of the page by its id. For `--check`, which has no mouse.
     func press(_ id: String) {
-        web.callAsyncJavaScript("document.getElementById(id)?.click()", arguments: ["id": id], in: nil, in: .page, completionHandler: nil)
+        callPage("document.getElementById(id)?.click()", ["id": id])
     }
 
     func allows(_ command: EditorCommand) -> Bool {
@@ -257,7 +261,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         heard?(text)
         if muted {                                              // a test script hears the page and answers it; the shell does nothing
             unheard.append(text)
-            web.callAsyncJavaScript("window.pageTestHeard?.(JSON.parse(text))", arguments: ["text": text], in: nil, in: .page, completionHandler: nil)
+            callPage("window.pageTestHeard?.(JSON.parse(text))", ["text": text])
             return
         }
         guard follow(news) else { return }                      // news of a kind this shell does not know
@@ -664,7 +668,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             answered = true
             if edited { self.askAboutChanges(before: .close) } else { self.close() }
         }
-        web.callAsyncJavaScript("return window.chalkmapEditor ? window.chalkmapEditor.leaving() : false", arguments: [:], in: nil, in: .page) { [weak self] result in
+        callPage("return window.chalkmapEditor ? window.chalkmapEditor.leaving() : false") { [weak self] result in
             decide((try? result.get()) as? Bool ?? self?.state.edited ?? false)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.leavingAnswerSeconds) { [weak self] in decide(self?.state.edited ?? false) }

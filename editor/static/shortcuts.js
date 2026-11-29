@@ -2,6 +2,7 @@
 // The menu keys are the Mac shell's (shell/mac/AppMenu.swift); a browser has Undo and Redo of its own.
 import { el } from "./elements.js";
 import { $, s, typingAnywhere } from "./state.js";
+import { wireDialog, openDialog } from "./dialogs.js";
 
 const GROUPS = [
   ["檔案", [["⌘N", "新增"], ["⌘O", "打開"], ["⌘S", "儲存"], ["⇧⌘S", "另存新檔"], ["⌘E", "匯出 PNG"], ["⇧⌘E", "匯出 PDF"],
@@ -20,11 +21,11 @@ export function openShortcuts() {
     el("dl", { class: "shortcut-keys" }, keys.flatMap(([key, what]) => [el("dt", {}, [el("kbd", { text: key })]), el("dd", { text: what })])),
   ])));
   $("shortcuts-note").hidden = Boolean(s.options.hosted);      // in a browser the ⌘ keys are the browser's own
-  if (!sheet.open) sheet.showModal();
+  openDialog(sheet);
 }
 
 export function bindShortcuts() {
-  $("shortcuts-close").addEventListener("click", () => $("shortcuts").close());
+  wireDialog($("shortcuts"), { closers: [$("shortcuts-close")], outside: true });
   window.addEventListener("keydown", (event) => {
     if (event.key !== "?" || event.metaKey || event.ctrlKey || event.altKey || typingAnywhere() || document.querySelector("dialog[open]")) return;
     if (!$("tour").hidden) return;

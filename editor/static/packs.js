@@ -13,6 +13,7 @@ import { getFromServer, postJson } from "./api.js";
 import { packsDrawn } from "./layers-controls.js";
 
 const ADD_PATIENCE_MS = 15 * 60 * 1000;     // the elevation model takes about a quarter of a minute; a slow disk, more
+const REMOVE_PATIENCE_MS = 15 * 60 * 1000;  // removing waits for a drawing or an export under way to finish
 const CONFIRM_MS = 4000;                    // how long "確定移除？" waits for the second press
 const STATE_WORDS = { ok: "已加裝", missing: "還沒加裝", broken: "有問題" };
 const DRAWS = { elevation: "等高線與地形暈渲", rivers: "河川", faults: "活動斷層" };     // what is not drawn without each
@@ -277,7 +278,7 @@ async function removePack(id) {
   let answer = {};
   let ok = false;
   try {
-    const response = await postJson("/api/packs/remove", { pack: id });
+    const response = await postJson("/api/packs/remove", { pack: id }, AbortSignal.timeout(REMOVE_PATIENCE_MS));
     ok = response.ok;
     answer = await response.json();
   } catch {

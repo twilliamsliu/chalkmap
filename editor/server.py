@@ -132,6 +132,7 @@ def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
         "taiwanCounties": [{"name": name, "regions": cat.regions_of(name)} for name in cat.counties],
         "towns": cat.towns, "levels": catalog.LEVELS,
         "overlays": [{"key": o.key, "group": o.group, "label": o.label} for o in catalog.OVERLAYS if o.listed],
+        "layerFileBytes": userdata.MOST_BYTES,
         "climate": {key: {"name": name, "title": title} for key, (name, title, _, _) in catalog.CLIMATE.items()},
         "stations": catalog.station_names(),
         "industries": catalog.factories()["industries"],

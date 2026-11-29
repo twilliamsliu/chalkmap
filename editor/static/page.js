@@ -1,5 +1,5 @@
 // The sheet on the desk: its size, the parts of the drawing that can be clicked, and the settings a click leads to.
-import { el } from "./elements.js";
+import { el, flash } from "./elements.js";
 import { showTab } from "./controls.js";
 import { editInPlace, placeInPlace } from "./inline.js";
 import { placeNotes } from "./annotate.js";
@@ -12,7 +12,6 @@ import { measureDrawn } from "./measure.js";
 // The things on the sheet that can be clicked in the preview, by the server's names for them.
 const SPOT_NAMES = { title: "標題", subtitle: "副標題", legend: "圖例", northArrow: "指北針", scaleBar: "比例尺", insets: "附圖", locator: "定位圖" };       // the sources are not listed: they are always printed, and have no setting to jump to
 
-const FLASH_MS = 1700;               // how long a setting stays marked after its element was clicked (style.css .flash)
 
 // The sheet's texts that can be typed where they stand: their sizes in points, as translate.py sets them (wide page, narrow page).
 const TYPED_IN_PLACE = { title: { points: [20, 15], bold: true }, subtitle: { points: [10.5, 9], bold: false } };
@@ -86,10 +85,7 @@ function reveal(key) {
 function mark(control, key) {
   control.scrollIntoView({ block: "center" });
   control.querySelector("input[type=text], textarea, select, input")?.focus({ preventScroll: true });
-  control.classList.remove("flash");
-  void control.offsetWidth;            // the mark plays again on a second click
-  control.classList.add("flash");
-  setTimeout(() => control.classList.remove("flash"), FLASH_MS);
+  flash(control);
   showStatus(`已經打開「${SPOT_NAMES[key]}」的設定`);
 }
 

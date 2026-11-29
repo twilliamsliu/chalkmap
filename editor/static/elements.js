@@ -16,3 +16,13 @@ export function el(tag, props = {}, children = []) {
   node.append(...children);
   return node;
 }
+
+const FLASH_MS = 1700;               // how long a setting stays marked (style.css .flash)
+
+/** Marks `node` for a moment, so the eye lands on it; a second call plays the mark again. */
+export function flash(node) {
+  node.classList.remove("flash");
+  void node.offsetWidth;             // the mark plays again on a second call
+  node.classList.add("flash");
+  setTimeout(() => node.classList.remove("flash"), FLASH_MS);
+}

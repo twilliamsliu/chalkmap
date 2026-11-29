@@ -7,7 +7,7 @@ import { ground } from "./notes.js";
 import { segments } from "./gallery.js";
 import { toGround, toSheet, pathLength, ringArea, sayLength, sayArea } from "./measure-math.js";
 import { toLonLat } from "./tm.js";
-import { MOST } from "./notes.js";
+import { MOST, TEXT_LOOK } from "./notes.js";
 import { set } from "./store.js";
 import { showStatus } from "./status.js";
 
@@ -53,7 +53,7 @@ export function keepOnMap() {
   const lines = corners.slice(1).map((to, at) => ({ type: "line", anchor: "map", from: corners[at], to, colour: KEPT_COLOUR, width: 1.6 }));
   const [x, y] = ring ? [points.reduce((a, p) => a + p[0], 0) / points.length, points.reduce((a, p) => a + p[1], 0) / points.length]
     : points[points.length - 1];
-  const label = { type: "text", anchor: "map", at: toLonLat(x, y), text: words, size: 11, colour: "#222222", bold: true, backed: true, pad: 1.2, shade: 85 };
+  const label = { type: "text", anchor: "map", at: toLonLat(x, y), text: words, ...TEXT_LOOK, bold: true };
   if (s.recipe.notes.length + lines.length + 1 > MOST) {
     showStatus(`標註最多 ${MOST} 個，這次量的放不下；可以先刪掉一些標註，或少點幾個點`);
     return;

@@ -9,6 +9,8 @@ import { syncActions } from "./actions.js";
 import { set } from "./store.js";
 import { addedFirst, packOf, packOffered } from "./layers-controls.js";
 import { openPacks } from "./packs.js";
+import { base64Of } from "./bytes.js";
+import { wireDialog } from "./dialogs.js";
 
 const part = { dialog: $("library"), sections: $("library-sections"), input: $("library-input"), status: $("library-status") };
 // What comes with the program, by subject; the overlays join them under their own headings (catalog.OVERLAYS).
@@ -67,14 +69,12 @@ const newId = () => Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g,
 
 // A file of the user's own, read by the server into layers (geomaps/userdata.py) and put on the map, each over the rest.
 async function readFile(file) {
-  if (file.size > 20_000_000) return say("檔案太大：自己的圖層最大 20 MB。", "bad");
+  const most = s.options.layerFileBytes;                       // geomaps/userdata.py MOST_BYTES
+  if (file.size > most) return say(`檔案太大：自己的圖層最大 ${Math.round(most / 1_000_000)} MB。`, "bad");
   say(`讀取「${file.name}」中⋯`);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
   let answer;
   try {
-    const response = await postJson("/api/layer-file", { name: file.name, data: btoa(binary) });
+    const response = await postJson("/api/layer-file", { name: file.name, data: await base64Of(file) });
     answer = await response.json();
     if (!response.ok) return say(answer.error || "這個檔案讀不出來。", "bad");
   } catch {
@@ -115,8 +115,8 @@ export function bindLibrary(importTable) {
   });
   part.input.addEventListener("change", () => { const [file] = part.input.files; if (file) readFile(file); part.input.value = ""; });
   $("library-table").addEventListener("click", () => { part.dialog.close(); importTable(); });
-  $("library-close").addEventListener("click", () => part.dialog.close());
+
   part.sections.addEventListener("scroll", showMore, { passive: true });
   new ResizeObserver(showMore).observe(part.sections);
-  for (const type of ["close", "cancel"]) part.dialog.addEventListener(type, () => setTimeout(syncActions));
+  wireDialog(part.dialog, { closers: [$("library-close")] });
 }

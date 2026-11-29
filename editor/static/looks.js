@@ -6,6 +6,7 @@ import { $, dom, storage, s } from "./state.js";
 import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
 import { tell } from "./store.js";
+import { wireDialog } from "./dialogs.js";
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -72,13 +73,7 @@ export function bindLooks() {
   for (const tab of dom.rail.querySelectorAll("[data-tab]")) tab.addEventListener("click", () => pickTab(tab.dataset.tab));
   dom.togglePanel.addEventListener("click", () => prefer("panelOpen", !s.prefs.panelOpen));
   for (const id of ["open-settings", "open-settings-gallery"]) $(id).addEventListener("click", openSettings);
-  $("close-settings").addEventListener("click", () => dom.settings.close());
-  dom.settings.addEventListener("click", (event) => {       // a click on the dimmed surround, outside the dialog's own box
-    const box = dom.settings.getBoundingClientRect();
-    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-    if (event.target === dom.settings && !inside) dom.settings.close();
-  });
-  for (const type of ["close", "cancel"]) dom.settings.addEventListener(type, () => setTimeout(syncActions));
+  wireDialog(dom.settings, { closers: [$("close-settings")], outside: true });
   dom.settings.addEventListener("toggle", syncActions);
   systemDark.addEventListener("change", () => applyPrefs());
 }

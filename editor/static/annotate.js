@@ -1,6 +1,6 @@
 // Notes on the sheet as things to take hold of: over each note the drawing shows, handles to drag it by.
 // The drawing is one picture; a handle dragged moves alone, and the note follows when the map is drawn again.
-import { el } from "./elements.js";
+import { el, flash } from "./elements.js";
 import { showTab } from "./controls.js";
 import { openNoteRow, noteTrouble } from "./note-controls.js";
 import { ground, dragged, newNote, withNote, under, KINDS, POINTS_OF, MOST } from "./notes.js";
@@ -10,7 +10,6 @@ import { set, tell } from "./store.js";
 import { prefer, markRail } from "./looks.js";
 
 const CLICK_PX = 3;            // a press that moves less than this is a click, not a drag
-const FLASH_MS = 1700;
 const layer = el("div", { class: "notes-layer" });
 dom.page.append(layer);
 
@@ -46,10 +45,7 @@ function select(index, takeFocus = true) {
   if (!row) return;
   row.scrollIntoView({ block: "center" });
   if (takeFocus) (row.querySelector("input[type=text]") ?? row.querySelector(".note-head")).focus({ preventScroll: true });
-  row.classList.remove("flash");
-  void row.offsetWidth;        // the mark plays again on a second click
-  row.classList.add("flash");
-  setTimeout(() => row.classList.remove("flash"), FLASH_MS);
+  flash(row);
 }
 
 // What is said once a note is let go on the other ground: on the page, or on the map.

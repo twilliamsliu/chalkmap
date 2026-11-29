@@ -26,12 +26,6 @@ export const withSaved = (palettes, palette) => [palette, ...palettes.filter((ke
 /** @param {string[][]} palettes @param {number} index @returns {string[][]} the palettes without the one at `index` */
 export const withoutSaved = (palettes, index) => palettes.filter((_, at) => at !== index);
 
-/** The browser's storage, or a stand-in that keeps nothing when storage is turned off.
- * @returns {Pick<Storage, "getItem" | "setItem">} */
-export function browserStore() {
-  try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => {} }; }
-}
-
 function read(store, key) {
   try { return JSON.parse(store.getItem(key)); } catch { return null; }      // storage is off, or what is there is not ours
 }

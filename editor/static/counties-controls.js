@@ -2,8 +2,9 @@
 // (and the user's own colours), their borders and names.
 
 import { el } from "./elements.js";
+import { storage } from "./storage.js";
 import { confused } from "./colour-vision.js";
-import { blend, browserStore, keepSaved, lastPalette, rememberLast, savedPalettes, withSaved, withoutSaved } from "./palettes.js";
+import { blend, keepSaved, lastPalette, rememberLast, savedPalettes, withSaved, withoutSaved } from "./palettes.js";
 import { group, editorOf, field, check, select, widthField, text, chips, range } from "./fields.js";
 import { groupFields, withGroup, TAIWAN_PRESETS } from "./groups-controls.js";
 
@@ -25,7 +26,7 @@ function ramp(colours) {
 // The colours of the palette "自訂": one picker for each class, ways to make a ramp quickly, and the
 // palettes saved on this computer. `apply(colours)` makes them the map's.
 function customPalette(layer, options, apply) {
-  const store = browserStore();
+  const store = storage;
   const count = options.rampSteps.length;
   const pickers = options.rampSteps.map((label, at) => {
     const picker = el("input", { type: "color", value: layer.custom[at], "aria-label": `${label} 的顏色`,
@@ -192,7 +193,7 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   const custom = !grey && layer.palette === options.customPalette;
   // The user's colours become the map's, and are remembered here as the ones used last.
   const applyCustom = (colours) => {
-    rememberLast(browserStore(), colours);
+    rememberLast(storage, colours);
     set({ "counties.palette": options.customPalette, "counties.custom": colours });
   };
   const palettes = Object.entries(options.palettes).map(([name, colours]) => el("button", {
@@ -204,7 +205,7 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   const pickCustom = () => {
     if (custom) return;
     if (!untouched) return set({ "counties.palette": options.customPalette });
-    applyCustom(lastPalette(browserStore(), options.rampSteps.length) ?? options.palettes[layer.palette] ?? layer.custom);
+    applyCustom(lastPalette(storage, options.rampSteps.length) ?? options.palettes[layer.palette] ?? layer.custom);
   };
   palettes.push(el("button", { type: "button", class: "palette", "aria-pressed": String(custom), onclick: pickCustom },
   [el("span", { text: options.customPalette }), ramp(layer.custom), safeMark(layer.custom)]));

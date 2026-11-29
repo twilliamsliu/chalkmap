@@ -9,15 +9,14 @@ import { tell } from "./store.js";
 import { resetMap, showStage, showStart } from "./stage.js";
 import { placePage } from "./page.js";
 import { deskCanvas, showMode } from "./mode.js";
+import { base64Of } from "./bytes.js";
 
 const RECIPE_EXTENSION = "chalkmap";   // a recipe file: JSON inside, under an extension of its own rather than .json
 const OLD_EXTENSION = "geomap";        // what recipe files were saved as until 0.18.0: still opened, saved anew as .chalkmap
 
-const DOWNLOAD_KEPT_MS = 1000;       // how long a browser needs the download's address
-
+const DOWNLOAD_KEPT_MS = 1000;            // how long a browser needs the download's address
 const HOSTED_DOWNLOAD_KEPT_MS = 600000;   // a shell reads it only after the user has chosen where to save
-
-const EXPORT_PATIENCE_MS = 300000;
+const EXPORT_PATIENCE_MS = 300000;        // a large PNG at print resolution
 
 // Keeps the picture on screen as the picture of the file a shell names by `key`: the one just opened or
 // saved. Only while the two are the same thing: nothing changed since, and the drawing is of these settings.
@@ -67,18 +66,19 @@ export function recipeSaved(name) {
   syncActions();
 }
 
-export async function exportAs(format) {
+// Has the map made as a file by the server (`format`, at the export resolution) and hands the blob to `use`, saying
+// `working` meanwhile. Called off or failed, it says so (`cancelled`, `failed`); `explain` turns an error into words.
+async function exported(format, { working, cancelled, failed, explain = (error) => error.message }, use) {
   if (exportBlocked()) return;
   s.exporting = true;
   syncActions();
-  showStatus(`匯出 ${format.toUpperCase()} 中⋯`, true);
+  showStatus(`${working}⋯`, true);
   try {
-    const made = await post("/api/export", { recipe: s.recipe, format, dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, `匯出 ${format.toUpperCase()} 中`, true);
-    download(await made.blob(), fileName(format));
-    showStatus(saving(fileName(format)));
+    const made = await post("/api/export", { recipe: s.recipe, format, dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, working, true);
+    await use(await made.blob());
   } catch (error) {
-    if (!error.cancelled) showMessage(error.message);
-    showStatus(error.cancelled ? "已取消匯出" : "匯出失敗");
+    if (!error.cancelled) showMessage(explain(error));
+    showStatus(error.cancelled ? cancelled : failed);
   } finally {
     s.exporting = false;
     dom.page.dataset.busy = "false";
@@ -87,57 +87,34 @@ export async function exportAs(format) {
   }
 }
 
-const base64Of = (blob) => new Promise((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result).split(",")[1]);
-  reader.onerror = () => reject(new Error("讀不到要列印的檔案"));
-  reader.readAsDataURL(blob);
-});
+export function exportAs(format) {
+  const kind = format.toUpperCase();
+  return exported(format, { working: `匯出 ${kind} 中`, cancelled: "已取消匯出", failed: "匯出失敗" }, (blob) => {
+    download(blob, fileName(format));
+    showStatus(saving(fileName(format)));
+  });
+}
 
 // The map as a PNG on the clipboard, to paste into slides: a shell puts it there; a browser does, where it allows.
-export async function copyPicture() {
-  if (exportBlocked()) return;
-  s.exporting = true;
-  syncActions();
-  showStatus("複製圖片中⋯", true);
-  try {
-    const picture = await (await post("/api/export", { recipe: s.recipe, format: "png", dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, "複製圖片中", true)).blob();
+export function copyPicture() {
+  return exported("png", { working: "複製圖片中", cancelled: "已取消複製", failed: "沒有複製",
+    explain: (error) => (error.name === "NotAllowedError" ? "瀏覽器不讓網頁放圖片到剪貼簿，請改用「PNG 圖片」匯出" : error.message) }, async (picture) => {
     if (s.options.hosted) {
       tellHost("copy", { png: await base64Of(picture) }, true);
     } else {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": picture })]);
       showStatus("已複製圖片，可以直接貼進簡報或講義");
     }
-  } catch (error) {
-    if (!error.cancelled) showMessage(error.name === "NotAllowedError" ? "瀏覽器不讓網頁放圖片到剪貼簿，請改用「PNG 圖片」匯出" : error.message);
-    showStatus(error.cancelled ? "已取消複製" : "沒有複製");
-  } finally {
-    s.exporting = false;
-    dom.page.dataset.busy = "false";
-    tell("free");
-    syncActions();
-  }
+  });
 }
 
 // Printing is the shell's work: the page has the map made as a PDF, the same one Export gives, and hands it over.
-export async function printMap() {
-  if (!s.options.hosted || exportBlocked()) return;
-  s.exporting = true;
-  syncActions();
-  showStatus("準備列印中⋯", true);
-  try {
-    const sheet = await (await post("/api/export", { recipe: s.recipe, format: "pdf", dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, "準備列印中", true)).blob();
+export function printMap() {
+  if (!s.options.hosted) return undefined;
+  return exported("pdf", { working: "準備列印中", cancelled: "已取消列印", failed: "沒有列印" }, async (sheet) => {
     tellHost("print", { pdf: await base64Of(sheet), title: s.recipe.title || "地圖", ask: ++s.asks }, true);
     showStatus("請在列印視窗選擇印表機");
-  } catch (error) {
-    if (!error.cancelled) showMessage(error.message);
-    showStatus(error.cancelled ? "已取消列印" : "沒有列印");
-  } finally {
-    s.exporting = false;
-    dom.page.dataset.busy = "false";
-    tell("free");
-    syncActions();
-  }
+  });
 }
 
 // Opens a recipe from its text. `name` is the file's name, for the messages. `offer` is the number a shell
@@ -192,7 +169,7 @@ export async function openRecipe(name, text, offer = null) {
 export function fillResolution(menu, offered, key) {
   for (const [dpi, label] of Object.entries(offered.choices)) menu.append(new Option(label, dpi));
   let saved = null;
-  try { saved = localStorage.getItem(key); } catch { /* storage is off: use the default */ }
+  try { saved = storage.getItem(key); } catch { /* storage is off: use the default */ }
   menu.value = saved in offered.choices ? saved : String(offered.default);
-  menu.addEventListener("change", () => { try { localStorage.setItem(key, menu.value); } catch { /* not remembered */ } });
+  menu.addEventListener("change", () => { try { storage.setItem(key, menu.value); } catch { /* not remembered */ } });
 }
