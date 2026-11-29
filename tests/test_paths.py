@@ -50,14 +50,14 @@ class InstalledTest(unittest.TestCase):
             self.assertIn(root, path.parents)
 
     def test_added_data_sets_are_kept_with_the_users_files(self):
-        # The elevation model is the teacher's own download: an update must not lose it.
+        # The elevation model is the user's own download: an update must not lose it.
         p = paths.resolve(self.ENV, HOME, WORKSPACE, "darwin")
         own = HOME / "Library" / "Application Support" / paths.APP_FOLDER
         self.assertEqual(p.packs, own / "packs")
         self.assertIn(p.packs, p.elevation.parents)
         self.assertNotIn(p.cache, p.packs.parents)                 # emptying the cache keeps them
 
-    def test_the_faults_are_the_teachers_never_the_applications(self):
+    def test_the_faults_are_never_the_applications(self):
         # Their licence does not allow the program to carry them, even with a carried folder named.
         p = paths.resolve({**self.ENV, paths.CARRIED_VARIABLE: "/tmp/c"}, HOME, WORKSPACE, "darwin")
         self.assertEqual(p.faults, p.packs / "faults" / "fault_lines.geojson")

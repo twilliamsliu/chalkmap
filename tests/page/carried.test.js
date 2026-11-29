@@ -1,7 +1,7 @@
 // page-test: no data packs
 // page-test: rivers carried
 // The rivers as the application comes with them: there from the first launch, said to be the program's own,
-// never added again or removed. The elevation model is still the teacher's to add.
+// never added again or removed. The elevation model is still the user's to add.
 const RIVERS = [`${PAGE_TEST_DATA.raw}/rivers/riverpoly.zip`, `${PAGE_TEST_DATA.raw}/rivers/rivertrib.zip`];
 const ADDING_PATIENCE_MS = 60000;
 const card = (id) => document.querySelector(`[data-template="${id}"]`);
@@ -27,7 +27,7 @@ test("the data dialog says the rivers come with the program, and offers no remov
   check(pack("elevation").textContent.includes("178729"), "where to get the elevation model");
 });
 
-test("the rivers' zips dropped on the window are not added again, and the teacher is told why", async () => {
+test("the rivers' zips dropped on the window are not added again, and the user is told why", async () => {
   window.chalkmapEditor.addData(RIVERS);
   await until(() => result().includes("程式已經附上"), "the answer", ADDING_PATIENCE_MS);
   equal(pack("rivers").dataset.state, "carried", "the rivers' state");

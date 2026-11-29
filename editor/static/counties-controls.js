@@ -57,7 +57,7 @@ function customPalette(layer, options, apply) {
     el("div", { class: "field" }, [savedTitle, saved]),
   ];
 }
-const METHODS = [["manual", "自訂分界"], ["natural", "自然分界"], ["quantile", "等量（分位數）"], ["equal", "等距"]];
+const METHODS = [["manual", "自訂分界"], ["natural", "自然斷點"], ["quantile", "分位數"], ["equal", "等距"]];
 const BREAK_SEPARATORS = /[、,，;；\s]+/;
 const MOST_BREAKS = 6;
 export const plain = (value) => value.toLocaleString("zh-TW", { maximumFractionDigits: 6 });
@@ -162,7 +162,7 @@ function formatFields(fmt, set) {
   return el("details", { class: "sub-fields" }, [
     el("summary", { text: `數字格式：${sample(fmt)}` }),
     field("小數", select(DECIMALS, String(fmt.decimals), (v) => set({ "data.format": { ...fmt, decimals: Number(v) } }))),
-    field("大數字", select(SCALES, fmt.scale, (v) => set({ "data.format": { ...fmt, scale: v } }))),
+    field("數字單位", select(SCALES, fmt.scale, (v) => set({ "data.format": { ...fmt, scale: v } }))),
     field("單位（接在數字後面，例如 人、%、元）", text(fmt.unit, (v) => set({ "data.format": { ...fmt, unit: v } }), { maxlength: 8 })),
     check("千分位逗號（12,345）", fmt.grouping, (v) => set({ "data.format": { ...fmt, grouping: v } })),
   ]);
@@ -238,7 +238,7 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   }
   if (layer.fill === "density" && custom) body.push(...customPalette(layer, options, applyCustom));
   if (layer.fill === "density" && greys) {
-    body.push(range("灰階最淺（愈大愈深）", layer.grey[0], 0, 60, (v) => set({ "counties.grey": [v, Math.max(layer.grey[1], v + 10)] })));
+    body.push(range("最淺一級的灰階（數值愈大顏色愈深）", layer.grey[0], 0, 60, (v) => set({ "counties.grey": [v, Math.max(layer.grey[1], v + 10)] })));
     body.push(range("灰階最深", layer.grey[1], 30, 100, (v) => set({ "counties.grey": [Math.min(layer.grey[0], v - 10), v] })));
   }
   body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "塗深的縣市（考題用）" }),

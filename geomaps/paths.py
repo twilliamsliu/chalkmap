@@ -8,12 +8,12 @@ CHALKMAP_RESOURCES environment variable, which the launcher sets.
 Nothing here is the user's work: recipes and exported pictures are saved by the browser wherever the
 user chooses, so replacing the application never touches them.
 
-The elevation model does not come with the application: a teacher downloads it from the agency and adds
+The elevation model does not come with the application: a user downloads it from the agency and adds
 it (`geomaps.packs`). It lives in the packs folder, one folder for each data set, under the fixed names
 below whichever way it came; CHALKMAP_PACKS puts that folder elsewhere. The rivers come with the
 application, laid out the same way in a folder of its own inside it (`carried`). In development they are
 added like the elevation model, unless CHALKMAP_CARRIED names a folder that holds them as the application would.
-The active faults are never carried (their licence does not allow it): a teacher adds them, as the elevation model.
+The active faults are never carried (no licence clearly allows it), and are withheld in this version (geomaps.packs).
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ class Paths:
     state: Path | None = None                 # what the user has said once and for all (agreeing to the terms); not safe to delete
     packs: Path | None = None                 # the data sets the user has added; not safe to delete
     carried: Path | None = None               # the data sets the application comes with, laid out as the packs folder is
-    faults: Path | None = None                # the active faults, which the teacher adds: never in the overlays folder
+    faults: Path | None = None                # the active faults' pack (withheld in this version): never in the overlays folder
 
 
 def user_data(platform: str, env: dict, home: Path) -> Path:

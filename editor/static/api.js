@@ -9,6 +9,10 @@
 const TOKEN_HEADER = "X-Chalkmap-Token";        // editor/host.py TOKEN_HEADER
 const TOKEN_PARAMETER = "token";               // editor/host.py TOKEN_PARAMETER
 const TOKEN = new URLSearchParams(globalThis.location?.search ?? "").get(TOKEN_PARAMETER) ?? "";
+// How long a request is waited for when its caller names no patience of its own: a server that stopped answering
+// must not leave the page blank or turning for ever. Long enough for a removal that waits for a drawing to end.
+export const DEFAULT_PATIENCE_MS = 120000;
+const patience = (signal) => signal ?? AbortSignal.timeout(DEFAULT_PATIENCE_MS);
 
 /** `headers` with the token added.
  * @param {object} [headers]
@@ -17,19 +21,38 @@ const withToken = (headers = {}) => ({ ...headers, [TOKEN_HEADER]: TOKEN });
 
 /** GETs `path` from the server. Errors are the caller's.
  * @param {string} path
- * @param {AbortSignal} [signal]
+ * @param {AbortSignal} [signal] without one, DEFAULT_PATIENCE_MS
  * @returns {Promise<Response>} */
 export function getFromServer(path, signal) {
-  return fetch(path, { headers: withToken(), signal });
+  return fetch(path, { headers: withToken(), signal: patience(signal) });
+}
+
+/** What a failed answer says: the server's own words, else its status.
+ * @param {Response} response
+ * @returns {Promise<string>} */
+export async function errorOf(response) {
+  let said = "";
+  try { said = (await response.json()).error; } catch { /* not JSON: the status says what there is to say */ }
+  return said || `伺服器回應 ${response.status}`;
+}
+
+/** GETs `path` and reads the answer as JSON; a failed answer throws with what it says.
+ * @param {string} path
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<object>} */
+export async function getJson(path, signal) {
+  const response = await getFromServer(path, signal);
+  if (!response.ok) throw new Error(await errorOf(response));
+  return response.json();
 }
 
 /** POSTs `body` as JSON. Errors are the caller's: each knows what failing means for it.
  * @param {string} path
  * @param {object} body
- * @param {AbortSignal} [signal]
+ * @param {AbortSignal} [signal] without one, DEFAULT_PATIENCE_MS
  * @returns {Promise<Response>} */
 export function postJson(path, body, signal) {
-  return fetch(path, { method: "POST", headers: withToken({ "Content-Type": "application/json" }), body: JSON.stringify(body), signal });
+  return fetch(path, { method: "POST", headers: withToken({ "Content-Type": "application/json" }), body: JSON.stringify(body), signal: patience(signal) });
 }
 
 /** The address of `path` with the token in it, for what is loaded without a header of its own (an <img>).

@@ -41,7 +41,7 @@ def shell(folder: Path) -> Path:
 def run_file(program: Path, file: Path, folder: Path) -> list:
     """The results of one test file: [{"name", "ok", "why"?}]. A file that could not be run is one failed result."""
     script = folder / f"{file.stem}.js"
-    # Where the agencies' downloads are, for a test that adds data as a teacher would.
+    # Where the agencies' downloads are, for a test that adds data as a user would.
     places = json.dumps({"raw": str(WORKSPACE / "data" / "raw"), "repo": str(REPO)})
     script.write_text(f"const PAGE_TEST_DATA = {places};\n" + (HERE / "helpers.js").read_text(encoding="utf-8") + "\n"
                       + file.read_text(encoding="utf-8") + "\nreturn await runTests();\n", encoding="utf-8")

@@ -4,7 +4,7 @@ import { addedFirst, packAdded, packOf, packsDrawn } from "../../editor/static/l
 
 const options = (available) => ({ packs: [{ id: "elevation", name: "地形", available: true }, { id: "faults", name: "活動斷層", available }] });
 
-test("the fault overlay is drawn from the faults, the roads from nothing the teacher adds", () => {
+test("the fault overlay is drawn from the faults, the roads from no data set a user adds", () => {
   assert.equal(packOf("fault"), "faults");
   assert.equal(packOf("contours"), "elevation");
   assert.equal(packOf("highway"), undefined);

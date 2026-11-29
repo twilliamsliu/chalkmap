@@ -6,8 +6,9 @@ second classes and moved no fault, so the class is left out here. Each trace is 
 (PatternTyp 觀察) or inferred and concealed (推測或隱伏): KIND `fault` and `fault_inferred`, one feature
 for each fault and kind, named, its points rounded to 6 places.
 
-No licence clearly covers redistributing the layer, so the program does not carry it: a teacher
-adds the file (`geomaps.packs`), and prep/faults.py makes the same file from the command line.
+No licence clearly covers redistributing the layer, and the agency's system offers no download of it, so
+this version neither carries it nor takes it (`geomaps.packs.WITHHELD_PACKS`). The conversion is kept for the
+day the agency publishes the lines; prep/faults.py makes the same file from the command line.
 """
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the Mac application: one folder a teacher can double-click, with everything inside.
+"""Builds the Mac application: one folder a user can double-click, with everything inside.
 
     python3 packaging/build_mac.py --python PATH/TO/python [--out DIST]
 
@@ -62,7 +62,7 @@ FONT_FOLDERS = ["noto-sans-tc", "noto-serif-tc", "lxgw-wenkai-tc", "jf-openhunin
 WORK = WORKSPACE / "data/work"
 # Run as the installed program, with no data sets added: draws the small picture of every template that
 # needs none but the rivers it carries, which also prepares the layers it needs. A template that draws the
-# elevation model gets no picture: that is the teacher's own download, and nothing made from it is shipped.
+# elevation model gets no picture: that is the user's own download, and nothing made from it is shipped.
 DRAW_TEMPLATES = """
 import sys
 from pathlib import Path
@@ -89,7 +89,7 @@ DATA = {"territory/county_regions.geojson": "territory", "territory/town_regions
         "world/countries.geojson": "world", "climate/climate_normals.json": "climate",
         "stations/station_normals.json": "stations",
         **{f"overlays/{name}": "overlays" for name in dict.fromkeys(overlay.file for overlay in OVERLAYS) if name not in NOT_CARRIED}}
-# The agency's own downloads of the rivers, put in as a teacher would add them (geomaps/packs.py), into the
+# The agency's own downloads of the rivers, put in as a user would add them (geomaps/packs.py), into the
 # application's carried folder (Resources/data/packs, as geomaps.paths has it). Each must be a known edition.
 CARRIED_SOURCES = [WORKSPACE / "data/raw/rivers/riverpoly.zip", WORKSPACE / "data/raw/rivers/rivertrib.zip"]
 # Parts of the Python runtime the editor never imports: its test suite, Tk, IDLE, pip, C headers.
@@ -348,7 +348,7 @@ def add_carried(resources: Path) -> None:
     if outcome.problems or outcome.unverified or set(added) != wanted or not all(added.values()):
         sys.exit(f"the rivers did not go in as known editions: {outcome.as_json()}")
     (carried / packs.LOCK).unlink(missing_ok=True)       # nothing is added inside the application: no lock to keep
-    # Adding keeps a teacher's own folders to the teacher; the application's are read by every account on the Mac.
+    # Adding keeps a user's own folders to the user; the application's are read by every account on the Mac.
     for path in [carried, *carried.rglob("*")]:
         path.chmod(0o755 if path.is_dir() else 0o644)
 
@@ -372,7 +372,7 @@ def add_drawn(resources: Path, version: str) -> None:
                 copy(file, resources / "data/prepared" / file.name)
 
 
-# Names of files made from the data sets a teacher adds (the elevation model), which must never be in the
+# Names of files made from the data sets a user adds (the elevation model), which must never be in the
 # application. Taken from geomaps.packs (the files) and geomaps.prepare (the layers cut from them), which say what they are.
 ADDED_PARTS = [part for part in packs.PARTS.values() if packs.PACK_OF_PART[part.id] not in packs.CARRIED_PACKS]
 ADDED_DATA_NAMES = tuple(sorted({Path(name).stem for part in ADDED_PARTS for name in part.files}
@@ -385,7 +385,7 @@ def notice(version: str, python_version: str) -> str:
 
 
 def shipped_added_data(resources: Path) -> list:
-    """Files under the application's data made from the data sets a teacher adds: there must be none."""
+    """Files under the application's data made from the data sets a user adds: there must be none."""
     return sorted(str(f.relative_to(resources)) for f in (resources / "data").rglob("*") if f.name.startswith(ADDED_DATA_NAMES))
 
 
@@ -484,7 +484,7 @@ def build(runtime: Path, out: Path) -> Path:
     add_carried(resources)
     add_drawn(resources, version)
     if shipped_added_data(resources):
-        sys.exit(f"the application would carry data the teacher adds: {shipped_added_data(resources)}")
+        sys.exit(f"the application would carry data the user adds: {shipped_added_data(resources)}")
     if not_carried(resources):
         sys.exit(f"the application would carry data it must not: {not_carried(resources)}")
     (resources / "licenses/NOTICE.md").write_text(notice(version, python_version), encoding="utf-8")

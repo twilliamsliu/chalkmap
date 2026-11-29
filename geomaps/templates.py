@@ -53,7 +53,7 @@ class UnknownTemplate(KeyError):
 
 
 class NeedsPacks(Exception):
-    """The template draws a data set the teacher has not added: its picture is not drawn without it."""
+    """The template draws a data set the user has not added: its picture is not drawn without it."""
 
 
 def offered(cat: catalog.Catalog, world_codes: list) -> list:

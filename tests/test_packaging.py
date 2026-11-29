@@ -50,7 +50,7 @@ class InfoPlistTest(unittest.TestCase):
 
 
 class AddedDataTest(unittest.TestCase):
-    """The elevation model is the teacher's own download: nothing of it goes into the application. The rivers do."""
+    """The elevation model is the user's own download: nothing of it goes into the application. The rivers do."""
 
     def test_the_data_copied_in_is_the_programs_own(self):
         overlays = {overlay.file for overlay in build_mac.OVERLAYS} - set(build_mac.NOT_CARRIED)
@@ -142,7 +142,7 @@ class AddedDataTest(unittest.TestCase):
 
 
 class NamesTest(unittest.TestCase):
-    """Released as Chalkmap; what a teacher sees stays 地理出圖."""
+    """Released as Chalkmap; what a user sees stays 地理出圖."""
 
     def test_the_bundle_and_its_program_are_named_chalkmap(self):
         info = build_mac.info_plist("1.2.3")

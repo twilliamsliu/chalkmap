@@ -150,7 +150,7 @@ def sources_of(recipe: dict) -> list:
 
 
 def overlay_sources(recipe: dict, added: bool) -> list:
-    """Whom to credit for the overlays drawn: those that come with the program, or those the teacher added.
+    """Whom to credit for the overlays drawn: those that come with the program, or those the user added.
     An added overlay is not open data the program hands on, so its credit goes after the licence line."""
     keys = [key for key in recipe.get("overlays", []) if bool(catalog.OVERLAY_OF[key].pack) == added]
     return list(dict.fromkeys(catalog.OVERLAY_OF[key].source for key in keys))

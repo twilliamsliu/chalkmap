@@ -29,7 +29,7 @@ class ResolutionTest(unittest.TestCase):
 
 
 class MissingDataTest(unittest.TestCase):
-    """A layer whose data set the teacher has not added is not drawn, and the page is told, but kept."""
+    """A layer whose data set the user has not added is not drawn, and the page is told, but kept."""
 
     def test_the_layer_is_left_out_and_named(self):
         import tempfile

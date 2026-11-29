@@ -104,7 +104,7 @@ class NormalizeTest(unittest.TestCase):
         recipe.normalize(short, CAT)                                    # without insets the sheet will do
         with self.assertRaises(recipe.RecipeError) as caught:
             recipe.normalize({**short, "area": {"insets": ["金門"]}}, CAT)
-        self.assertIn("插圖", str(caught.exception))
+        self.assertIn("附圖", str(caught.exception))
         a5 = recipe.normalize({"page": {"size": "a5", "orientation": "landscape"}, "area": {"insets": ["金門"]}}, CAT)
         self.assertEqual(a5["area"]["insets"], ["金門"])          # the smallest printed sheet still takes them
 

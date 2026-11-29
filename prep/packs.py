@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Adds, lists and removes the data sets a teacher adds (`geomaps.packs`), from the command line.
+"""Adds, lists and removes the data sets a user adds (`geomaps.packs`), from the command line.
 
     python3 prep/packs.py add [--accept-unverified] FILE_OR_FOLDER ...
     python3 prep/packs.py status

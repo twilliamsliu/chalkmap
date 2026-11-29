@@ -116,7 +116,7 @@
       <div id="focus-dock" class="focus-dock" hidden>
       <button type="button" id="focus-handle" class="focus-handle" aria-controls="focus-bar" aria-expanded="false" title="量測與游標設定：滑鼠移過來就會出現，按一下讓它一直顯示"><span class="focus-grip" aria-hidden="true"></span>量測與游標</button>
       <form id="focus-bar" class="focus-bar" aria-label="專注模式的游標">
-        <div id="focus-measure" class="segments" role="group" aria-label="量測" title="在地圖上點幾個點：量距離，或圍出範圍量面積。雙擊或按 Enter 結束，Backspace 退一點，Esc 清掉"></div>
+        <div id="focus-measure" class="segments" role="group" aria-label="量測" title="在地圖上點幾個點：量距離，或圍出範圍量面積。點兩下或按 Enter 結束，delete 鍵退回上一點，Esc 清掉"></div>
         <button type="button" id="focus-measure-keep" class="focus-reset" hidden title="把量好的線和結果變成標註，會印出來，也會存進地圖">放到圖上</button>
         <button type="button" id="focus-measure-clear" class="focus-reset" hidden>清掉量測</button>
         <span class="focus-divider" aria-hidden="true"></span>
@@ -163,7 +163,7 @@
     </aside>
 
     <footer class="statusbar">
-      <p id="status" class="status" role="status" aria-live="polite">準備中…</p>
+      <p id="status" class="status" role="status" aria-live="polite">準備中⋯</p>
       <button type="button" id="status-action" class="status-action" hidden>在 Finder 顯示</button>
       <span class="tool-space"></span>
       <label class="status-option"><input type="checkbox" id="auto-update" checked> 自動更新預覽</label>
@@ -177,11 +177,11 @@
     <div class="field"><span class="field-label">外觀</span><div id="pref-theme" class="segments" role="group" aria-label="外觀"></div></div>
     <div class="field"><span class="field-label">設定面板的位置</span><div id="pref-side" class="segments" role="group" aria-label="設定面板的位置"></div></div>
     <div class="field"><span class="field-label">專注模式的游標</span><div id="pref-pointer" class="segments" role="group" aria-label="專注模式的游標"></div></div>
-    <div class="field"><span class="field-label">介面的字體大小</span><div id="pref-text" class="segments" role="group" aria-label="介面的字體大小"></div></div>
+    <div class="field"><span class="field-label">介面的文字大小</span><div id="pref-text" class="segments" role="group" aria-label="介面的文字大小"></div></div>
     <p class="settings-note">這些只記在這台電腦上，不會存進地圖檔。</p>
     <div class="settings-foot">
       <button type="button" id="settings-tour" class="plain-button">重看導覽</button>
-      <button type="button" id="settings-shortcuts" class="plain-button">快捷鍵（?）</button>
+      <button type="button" id="settings-shortcuts" class="plain-button">快速鍵（?）</button>
       <button type="button" id="close-settings" class="primary settings-done">關閉</button>
     </div>
     <button type="button" class="dialog-x" data-closes="close-settings" aria-label="關閉" title="關閉（Esc）">✕</button>
@@ -196,8 +196,8 @@
       <div class="library-items">
         <button type="button" id="library-file" class="library-item"><span class="library-name">加入自己的檔案⋯</span>
           <span class="library-note">KML／KMZ（Google 我的地圖可匯出）、GeoJSON、GPX、壓縮的 SHP、有經緯度的 CSV</span></button>
-        <button type="button" id="library-table" class="library-item"><span class="library-name">匯入縣市或鄉鎮的數值⋯</span>
-          <span class="library-note">每個縣市（或鄉鎮）一個數字的表格，用來分級上色</span></button>
+        <button type="button" id="library-table" class="library-item"><span class="library-name">匯入縣市或鄉鎮市區的數值⋯</span>
+          <span class="library-note">每個縣市（或鄉鎮市區）一個數字的表格，用來分級上色</span></button>
       </div>
       <input type="file" id="library-input" accept=".kml,.kmz,.gpx,.geojson,.json,.csv,.txt,.tsv,.zip" hidden>
       <p id="library-status" class="importer-summary" role="status"></p>
@@ -243,7 +243,7 @@
   </dialog>
 
   <dialog id="shortcuts" class="settings shortcuts" aria-labelledby="shortcuts-title">
-    <h2 id="shortcuts-title" class="settings-title">快捷鍵</h2>
+    <h2 id="shortcuts-title" class="settings-title">快速鍵</h2>
     <p id="shortcuts-note" class="settings-note" hidden>⌘ 開頭的是「地理出圖」程式選單的按鍵；在瀏覽器裡請用畫面上的按鈕（還原、重做除外）。</p>
     <div id="shortcuts-list" class="shortcut-groups"></div>
     <div class="settings-foot"><button type="button" id="shortcuts-close" class="primary settings-done">知道了</button></div>

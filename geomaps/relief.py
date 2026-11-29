@@ -1,5 +1,5 @@
 """Shaded relief: the heights of a map's area, thinned as for the contours, written as a small GeoTIFF the
-engine shades and lays over the land. The teacher's 20 m elevation model is far too large for the engine to
+engine shades and lays over the land. The user's 20 m elevation model is far too large for the engine to
 read whole (about 190 million cells); the window cut here is at most `contours.MAX_CELLS`.
 """
 from __future__ import annotations

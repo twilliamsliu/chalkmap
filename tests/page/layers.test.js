@@ -151,7 +151,7 @@ test("a climate map comes from the library and takes the place of the figures", 
   equal(recipe.climate, { show: true, element: "temp" }, "the recipe");
   addLayer("relief");
   await drawn();
-  check(group("地形陰影"), "shaded relief has its own layer");
+  check(group("地形暈渲"), "shaded relief has its own layer");
 });
 
 test("climate charts are drawn beside the stations chosen", async () => {

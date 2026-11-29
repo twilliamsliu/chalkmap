@@ -51,7 +51,7 @@ function noteFields(note, place, index, change, actions, base) {
       // A circle of so many kilometres about the place it is on: a reach from a station, a town, an epicentre.
       const input = el("input", { type: "number", min: RADIUS_KM[0], max: RADIUS_KM[1], step: 0.1, value: String(km), "aria-label": "半徑（公里）",
         onchange: () => { const v = Number(input.value); if (v > 0) change(withRadius(note, v)); } });
-      fields.push(field("半徑（公里，在地上量）", input),
+      fields.push(field("實際半徑（公里）", input),
         el("p", { class: "note-held", text: "輸入半徑會變成正圓，圓心不動。例如「離震央 30 公里」。" }));
     }
   }

@@ -14,7 +14,7 @@ const part = { dialog: $("library"), sections: $("library-sections"), input: $("
 // What comes with the program, by subject; the overlays join them under their own headings (catalog.OVERLAYS).
 // One drawn from a data set not added says so until it is added (`addedFirst`).
 const BUILT_IN = [
-  ["地形", [["contours", "等高線", "依地形畫出的等高線"], ["relief", "地形陰影", "印出來有立體感"]]],
+  ["地形", [["contours", "等高線", "依地形畫出的等高線"], ["relief", "地形暈渲", "印出來有立體感"]]],
   ["水文", [["rivers", "河川", "主要河道與支流，可標河名"]]],
   ["氣候", [["climate", "氣候分布圖", "年雨量或年平均氣溫，1991–2020"], ["stations", "測站氣候圖", "各測站的月雨量與月均溫"]]],
 ];

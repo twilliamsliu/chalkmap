@@ -1,4 +1,4 @@
-// What follows the pointer in focus mode, so a class can see where the teacher points: a ring around it,
+// What follows the pointer in focus mode, so a room can see where the presenter points: a ring around it,
 // and the county under it lit up. The preview is one picture; the counties' outlines come from the server,
 // in millimetres of the sheet, and lie over it unseen until the pointer is on one.
 import { el } from "./elements.js";

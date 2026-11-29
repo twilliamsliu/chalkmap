@@ -83,7 +83,7 @@ def world_codes() -> list:
 
 
 def pack_report() -> dict:
-    """The data sets beyond the core (added by the teacher, or carried), and how each stands, for the page."""
+    """The data sets beyond the core (added by the user, or carried), and how each stands, for the page."""
     return {"packs": packs.statuses(catalog.PACKS_FOLDER, catalog.CARRIED_FOLDER)}
 
 
@@ -314,7 +314,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
         except Exception:                      # the page must get an answer; details go to the log, not the browser
             log.exception("unexpected failure")
-            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "出圖時發生未預期的錯誤，詳情在伺服器的記錄裡"})
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "出圖時發生未預期的錯誤，詳情在伺服器的紀錄裡"})
         finally:
             if watch:
                 JOBS.close(watch)
@@ -413,7 +413,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
         except Exception:
             log.exception("adding data failed")
-            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "加裝時發生未預期的錯誤，詳情在伺服器的記錄裡", **pack_report()})
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "加裝時發生未預期的錯誤，詳情在伺服器的紀錄裡", **pack_report()})
         finally:
             if watch:
                 JOBS.close(watch)

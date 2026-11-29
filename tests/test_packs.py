@@ -35,7 +35,7 @@ class IntakeTest(unittest.TestCase):
         return str(caught.exception)
 
     def test_the_agencies_river_zip_is_recognised_by_what_is_in_it(self):
-        # The zip's own name says nothing: a teacher may have renamed it, or the browser numbered it.
+        # The zip's own name says nothing: a user may have renamed it, or the browser numbered it.
         river = pf.shapefile(self.here / "src", "riverpoly", "channels")
         zip_path = pf.zipped(river, self.here / "download (1).zip", inside="riverpoly")
         [found] = self.found(zip_path)
@@ -44,7 +44,7 @@ class IntakeTest(unittest.TestCase):
         self.assertEqual(found.shapefile.fields, ("RIVER_NAME", "RIVER_CODE"))
 
     def test_an_unpacked_folder_is_read_like_the_zip(self):
-        # Safari opens downloaded zips by itself: the teacher may only have the folder.
+        # Safari opens downloaded zips by itself: the user may only have the folder.
         pf.shapefile(self.here / "riverlin" / "riverlin", "riverlin", "tributaries")
         [found] = self.found(self.here / "riverlin")
         self.assertEqual(found.kind, "tributaries")
@@ -532,7 +532,7 @@ class OverlayPackTest(unittest.TestCase):
         recipe = self.recipe("fault", "highway")
         drawn, missing = packs.drawable(recipe, empty)
         self.assertEqual((drawn["overlays"], missing), (["highway"], ["faults"]))
-        self.assertEqual(recipe["overlays"], ["fault", "highway"])             # what the teacher asked for is kept
+        self.assertEqual(recipe["overlays"], ["fault", "highway"])             # what the user asked for is kept
 
     def test_every_overlay_drawn_from_a_pack_is_named_here(self):
         from geomaps import catalog
@@ -543,7 +543,7 @@ class OverlayPackTest(unittest.TestCase):
 
 
 class CarriedTest(unittest.TestCase):
-    """The rivers as the application carries them: in a folder of its own, read-only, beside the teacher's."""
+    """The rivers as the application carries them: in a folder of its own, read-only, beside the user's."""
 
     def setUp(self):
         self.here = folder()
@@ -581,7 +581,7 @@ class CarriedTest(unittest.TestCase):
         self.assertTrue(all("程式已經附上" in p["error"] for p in outcome.problems), outcome.problems)
         self.assertFalse((self.packs / "river-channels").exists())
 
-    def test_rivers_the_teacher_added_before_give_way_to_the_carried(self):
+    def test_rivers_the_user_added_before_give_way_to_the_carried(self):
         packs.add(self.sources, self.packs, lambda what: None, "earlier", True)
         status = packs.pack_status(self.packs, "rivers", self.carried)
         self.assertTrue(status["carried"])
@@ -760,11 +760,11 @@ class StatusTest(unittest.TestCase):
         for status in packs.statuses(self.packs):
             for part in status["parts"]:
                 self.assertTrue(part["dataset"] and part["agency"] and part["download"])
-                # A data set not on data.gov.tw has no number, and says why it is the teacher's to add.
+                # A data set not on data.gov.tw has no number, and says why it is the user's to add.
                 self.assertTrue(part["number"].isdigit() or part["note"], part["id"])
 
     def test_no_address_is_given_for_any_part(self):
-        # The teacher looks the data set up by its name: the program shows no link to follow.
+        # The user looks the data set up by its name: the program shows no link to follow.
         for part in packs.PARTS.values():
             for words in (part.dataset, part.download, part.agency, part.note):
                 self.assertNotRegex(words, r"https?:|www\.|\.gov\.tw", part.id)
@@ -784,7 +784,7 @@ class StatusTest(unittest.TestCase):
         drawn, missing = packs.drawable(recipe, self.packs)
         self.assertEqual(missing, ["rivers"])
         self.assertEqual((drawn["contours"]["show"], drawn["rivers"]["show"]), (True, False))
-        self.assertTrue(recipe["rivers"]["show"])                     # what the teacher asked for is kept
+        self.assertTrue(recipe["rivers"]["show"])                     # what the user asked for is kept
 
     def test_a_world_map_needs_nothing(self):
         self.assertEqual(packs.needs({"base": "world", "contours": {"show": True}, "rivers": {"show": True}}), [])

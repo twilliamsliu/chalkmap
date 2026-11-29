@@ -42,7 +42,7 @@ const fileName = (extension) => `${(s.recipe.title || "地圖").replace(/[\\/:*?
 const saving = (name) => (s.options.hosted ? `請選擇「${name}」要存在哪裡` : `已存成 ${name}`);
 
 // A shell writes over the file this map came from without asking, when it knows the file (it may not: then its panel says the rest).
-const savingRecipe = (name, elsewhere) => (s.options.hosted && !elsewhere && s.documentName === name ? "儲存中…" : saving(name));
+const savingRecipe = (name, elsewhere) => (s.options.hosted && !elsewhere && s.documentName === name ? "儲存中⋯" : saving(name));
 
 // The name to save this map's file under: the one it was opened by, as a .chalkmap file; nothing for a map never saved.
 export function recipeName(documentName) {
@@ -71,7 +71,7 @@ export async function exportAs(format) {
   if (exportBlocked()) return;
   s.exporting = true;
   syncActions();
-  showStatus(`匯出 ${format.toUpperCase()} 中…`, true);
+  showStatus(`匯出 ${format.toUpperCase()} 中⋯`, true);
   try {
     const made = await post("/api/export", { recipe: s.recipe, format, dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, `匯出 ${format.toUpperCase()} 中`, true);
     download(await made.blob(), fileName(format));
@@ -99,7 +99,7 @@ export async function copyPicture() {
   if (exportBlocked()) return;
   s.exporting = true;
   syncActions();
-  showStatus("複製圖片中…", true);
+  showStatus("複製圖片中⋯", true);
   try {
     const picture = await (await post("/api/export", { recipe: s.recipe, format: "png", dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, "複製圖片中", true)).blob();
     if (s.options.hosted) {
@@ -124,7 +124,7 @@ export async function printMap() {
   if (!s.options.hosted || exportBlocked()) return;
   s.exporting = true;
   syncActions();
-  showStatus("準備列印中…", true);
+  showStatus("準備列印中⋯", true);
   try {
     const sheet = await (await post("/api/export", { recipe: s.recipe, format: "pdf", dpi: Number(dom.exportDpi.value) }, EXPORT_PATIENCE_MS, "準備列印中", true)).blob();
     tellHost("print", { pdf: await base64Of(sheet), title: s.recipe.title || "地圖", ask: ++s.asks }, true);
@@ -146,7 +146,7 @@ export async function openRecipe(name, text, offer = null) {
   if (!allowed().open) return;
   s.opening = true;
   syncActions();
-  showStatus(`打開 ${name} 中…`, true);
+  showStatus(`打開 ${name} 中⋯`, true);
   try {
     const loaded = JSON.parse(await text);
     if (typeof loaded !== "object" || loaded === null || Array.isArray(loaded)) throw new Error("不是「地理出圖」的地圖檔");

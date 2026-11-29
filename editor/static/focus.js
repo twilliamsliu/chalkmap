@@ -110,7 +110,7 @@ export function focus(on) {
 
 // The pointer of focus mode, its bar, and the buttons into and out of the mode.
 export function bindFocus() {
-  // In focus mode a ring follows the pointer over the desk: what the teacher points at shows from the back of the room.
+  // In focus mode a ring follows the pointer over the desk: what the presenter points at shows from the back of the room.
   // The county under it lights up too, with its name only on a map that prints the names: a fill-in map keeps its answers.
   dom.desk.addEventListener("pointermove", (event) => {
     if (!s.focused) return;

@@ -2,7 +2,7 @@
 
 The ministry's whole-island file (2026 edition: 32-bit float heights, sea and gaps marked missing) is
 rewritten with heights rounded to whole metres as 16-bit integers, which halves the file and is the
-layout `geomaps.contours` reads. Nothing else changes: same grid, same world file. A teacher's own
+layout `geomaps.contours` reads. Nothing else changes: same grid, same world file. A user's own
 download is converted here when it is added (`geomaps.packs`); `prep/dem.py` runs the same from the
 command line.
 """

@@ -30,8 +30,8 @@ READ_HERE = {".geojson", ".json", ".csv", ".txt", ".tsv", ".kml", ".kmz", ".gpx"
 MOST_BYTES = 20_000_000                       # a file larger than this is no class's own layer
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 DEFAULT_LOOK = {"colour": "#d6336c", "width": 1.2, "size": 6, "labels": ""}
-LON_NAMES = ("經度", "lon", "lng", "long", "longitude", "x", "e", "東距", "twd97x", "x坐標", "x座標")
-LAT_NAMES = ("緯度", "lat", "latitude", "y", "n", "北距", "twd97y", "y坐標", "y座標")
+LON_NAMES = ("經度", "lon", "lng", "long", "longitude", "x", "e", "東距", "twd97x", "x坐標", "x坐標")
+LAT_NAMES = ("緯度", "lat", "latitude", "y", "n", "北距", "twd97y", "y坐標", "y坐標")
 NAME_NAMES = ("名稱", "name", "地點", "title", "標題", "地名")
 
 
@@ -200,7 +200,7 @@ def positions(coordinates, depth: int) -> int:
     for point in level:
         if not (isinstance(point, list) and len(point) >= 2 and is_number(point[0]) and is_number(point[1])
                 and -540 <= point[0] <= 540 and -90 <= point[1] <= 90):
-            raise DataError("自己的圖層：有座標不在經緯度範圍內，或格式不對")
+            raise DataError("自己的圖層：有坐標不在經緯度範圍內，或格式不對")
         count += 1
     return count
 

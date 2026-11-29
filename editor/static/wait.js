@@ -50,7 +50,7 @@ export function waiting(holders, { job, title, modal }) {
   // Asked again until the server has heard of the drawing (a press in the first instant can beat the request there) or it is over.
   const cancel = async () => {
     part("cancel").disabled = true;
-    part("cancel").textContent = "取消中…";
+    part("cancel").textContent = "取消中⋯";
     while (!over && !(await cancelJob(job))) await new Promise((resolve) => setTimeout(resolve, CANCEL_RETRY_MS));
   };
   const onEscape = (event) => { event.preventDefault(); if (!part("cancel").disabled) cancel(); };

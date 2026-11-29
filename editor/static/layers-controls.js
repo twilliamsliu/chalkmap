@@ -12,18 +12,19 @@ const SIZES = [[3, "小"], [6, "標準"], [9, "大"], [13, "特大"]];
 const WIDTHS = [[0.6, "細"], [1.2, "標準"], [2, "粗"], [3.5, "特粗"]];
 export const BASES = { taiwan: "counties", world: "world" };
 
-// Whether a data set the teacher adds (geomaps/packs.py) is there. Options from before there were any say nothing: then it is.
+// Whether a data set beyond the core (geomaps/packs.py) is there. Options from before there were any say nothing: then it is.
 export const packAdded = (options, id) => options.packs?.find((pack) => pack.id === id)?.available ?? true;
 /** Whether this version offers a data set at all: one withheld (the active faults) cannot be added, and is not drawn. */
 export const packOffered = (options, id) => options.packs?.find((pack) => pack.id === id)?.offered ?? true;
 const nameOfPack = (options, id) => options.packs?.find((pack) => pack.id === id)?.name ?? id;
 
-// The layers drawn from a data set the teacher adds, as geomaps/packs.py has them: a recipe's sections, and the overlays.
+// The layers drawn from a data set beyond the core, as geomaps/packs.py has them: a recipe's sections, and the overlays.
+// The faults are withheld in this version, but a map made earlier may still ask for them: its card says so.
 export const LAYER_PACKS = [["contours", "elevation"], ["relief", "elevation"], ["rivers", "rivers"]];
 export const OVERLAY_PACKS = [["fault", "faults"]];
 /** The data set a layer of the list is drawn from, or undefined for one that comes with the program. */
 export const packOf = (id) => [...LAYER_PACKS, ...OVERLAY_PACKS].find(([layer]) => layer === id)?.[1];
-/** What a layer drawn from a data set not yet added says in the library ("要先加裝活動斷層"), or "" for one that can be drawn. */
+/** What a layer drawn from a data set not yet added says in the library ("要先加裝地形"), or "" for one that can be drawn. */
 export function addedFirst(id, options) {
   const pack = packOf(id);
   return pack && !packAdded(options, pack) ? `要先加裝${nameOfPack(options, pack)}` : "";
@@ -61,8 +62,8 @@ function contoursGroup(recipe, options, meta, set, actions) {
 }
 
 function reliefGroup(recipe, options, set, actions) {
-  if (!packAdded(options, "elevation")) return missingGroup("地形陰影", "elevation", options, actions);
-  return group("地形陰影", "", [el("p", { class: "group-note", text: "光從西北照來，印出來有立體感；永遠畫在線與點的下面。" })]);
+  if (!packAdded(options, "elevation")) return missingGroup("地形暈渲", "elevation", options, actions);
+  return group("地形暈渲", "", [el("p", { class: "group-note", text: "光從西北照來，印出來有立體感；永遠畫在線與點的下面。" })]);
 }
 
 function riversGroup(recipe, options, meta, set, actions) {
@@ -98,8 +99,8 @@ function stationsGroup(recipe, options, set) {
   ]);
 }
 
-// One of the layers drawn over the map (roads, parks, faults...): nothing to set but where it lies. One drawn from a
-// data set not here (the faults) says why nothing is drawn.
+// One of the layers drawn over the map (roads, parks...): nothing to set but where it lies. One drawn from a data set
+// not here (the faults, withheld, on a map made earlier) says why nothing is drawn.
 function overlayGroup(overlay, options, actions) {
   const pack = packOf(overlay.key);
   if (pack && !packAdded(options, pack)) return missingGroup(overlay.label, pack, options, actions);
@@ -291,6 +292,6 @@ export function layersPanel(recipe, options, meta, set, actions, world = null) {
   // A layer without its data shows why, unfolded, the first time it is listed.
   for (const [id, node] of groups) if (node.dataset.missing && !seenBefore.has(id)) cards.open.add(id);
   const listed = groups.map(([id, node]) => card(id, node, recipe, set));
-  const note = el("p", { class: "layers-note", text: "上面的圖層蓋在下面的上面。地形陰影和氣候分布圖永遠鋪在最底下。點圖層名稱可以展開或收合它的設定。" });
+  const note = el("p", { class: "layers-note", text: "上面的圖層蓋在下面的上面。地形暈渲和氣候分布圖永遠鋪在最底下。點圖層名稱可以展開或收合它的設定。" });
   return [add, ...listed, note];
 }

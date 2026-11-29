@@ -42,7 +42,7 @@ enum Text {
     static let chooseData = "選擇從機關網站下載的圖資：zip、.tif，或解壓縮後的資料夾。可以一次選好幾個。"
     static let addDataButton = "加裝"
     static func unsaved(_ name: String?) -> String { name.map { "要儲存對「\($0)」所做的更動嗎？" } ?? "要儲存這張還沒命名的圖嗎？" }
-    static func logHint(_ path: String) -> String { "詳細的記錄在：\n\(path)" }
+    static func logHint(_ path: String) -> String { "詳細的紀錄在：\n\(path)" }
 }
 
 enum LaunchError: Error, CustomStringConvertible {

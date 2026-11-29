@@ -3,10 +3,9 @@
 
     python3 prep/faults.py FAULTS.geojson OUT.geojson
 
-FAULTS.geojson is `fault_4326_v2.json` of 經濟部地質調查及礦業管理中心's 臺灣活動斷層 GIS 查詢系統
-(https://faultgis.gsmma.gov.tw/gis/create_geojson/fault_4326_v2.json), in longitude and latitude: the 2021
-active fault map. The conversion is `geomaps.faults`, the same one the program uses when a teacher adds
-the file (圖資管理): the program does not carry the faults, so OUT is for looking at, not for the bundle.
+FAULTS.geojson is `fault_4326_v2.json` of 經濟部地質調查及礦業管理中心's 臺灣活動斷層 GIS 查詢系統, in longitude
+and latitude: the 2021 active fault map. The conversion is `geomaps.faults`. The program neither carries nor
+takes the faults in this version (geomaps.packs.WITHHELD_PACKS), so OUT is for looking at, not for the bundle.
 """
 from __future__ import annotations
 

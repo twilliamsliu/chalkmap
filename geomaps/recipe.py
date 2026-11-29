@@ -231,7 +231,7 @@ def _page(page: dict) -> dict:
 def _area(area: dict, cat: catalog.Catalog) -> dict:
     counties = _names(area["counties"], cat.counties, "縣市") or list(cat.counties)
     regions = _names(area["regions"], catalog.REGIONS, "區域")
-    insets = [r for r in _names(area["insets"], list(catalog.INSETS), "插圖框") if r not in regions]
+    insets = [r for r in _names(area["insets"], list(catalog.INSETS), "附圖") if r not in regions]
     if cat.extent(counties, regions) is None:
         raise RecipeError("選的縣市在勾選的區域裡沒有任何範圍，請多勾一個區域（例如臺灣本島）")
     return {"counties": counties, "regions": regions,
@@ -246,7 +246,7 @@ def _view(view, base: str) -> dict | None:
     if view is None:
         return None
     if not isinstance(view, dict) or not isinstance(view.get("center"), list) or len(view["center"]) != 2:
-        raise RecipeError("檢視範圍：格式不對")
+        raise RecipeError("排版出圖的範圍：格式不對")
     lons, lats = VIEW_LIMITS[base]
     lon, lat = _number(view["center"][0], *lons, "經度"), _number(view["center"][1], *lats, "緯度")
     if base == "world":
@@ -277,9 +277,9 @@ def _canvas(canvas, base: str) -> dict | None:
     if canvas is None:
         return None
     if not isinstance(canvas, dict):
-        raise RecipeError("畫布範圍：格式不對")
+        raise RecipeError("地圖畫面的範圍：格式不對")
     view = _view({"center": canvas.get("center"), "scale": canvas.get("scale")}, base)
-    return {**view, "width": _number(canvas.get("width"), *CANVAS_MM, "畫布寬度"), "height": _number(canvas.get("height"), *CANVAS_MM, "畫布高度")}
+    return {**view, "width": _number(canvas.get("width"), *CANVAS_MM, "地圖畫面的寬度"), "height": _number(canvas.get("height"), *CANVAS_MM, "地圖畫面的高度")}
 
 
 def _world(world: dict, codes: list) -> dict:
@@ -311,7 +311,7 @@ def _room(page: dict, show: dict, title: str, subtitle: str, area: dict) -> None
     if min(frame.w, frame.h) < FRAME_MIN:
         raise RecipeError("紙張太小，放不下地圖和資料來源；請加大紙張，或關掉標題、副標題")
     if area["insets"] and sheet.inset_side(frame, max(len(area["insets"]), 4)) < sheet.INSET_MIN:
-        raise RecipeError("紙張太矮，放不下離島插圖框；請把紙張加高，或拿掉插圖框")
+        raise RecipeError("紙張太矮，放不下離島附圖；請把紙張加高，或拿掉附圖")
 
 
 def _furniture(r: dict) -> dict:

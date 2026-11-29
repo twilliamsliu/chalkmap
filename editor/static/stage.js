@@ -78,7 +78,7 @@ export function showStage() {
 // Makes the recipe picked on the first screen the map. With a map already held, that one is replaced:
 // asked about first if it has unsaved changes.
 export function begin() {
-  // A map of data not added would be drawn without it: the teacher is shown where to get it instead.
+  // A map of data not added would be drawn without it: the user is shown where to get it instead.
   const needed = s.browsing ? (s.customising ? missingOf(s.draft) : lockedChoice()) : [];
   if (needed.length) return openPacks(needed);
   const replace = () => {

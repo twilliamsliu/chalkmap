@@ -127,7 +127,7 @@ export async function draw() {
   if (s.running || s.exporting || s.opening) { s.queued = true; syncActions(); return; }
   s.running = true;
   syncActions();
-  showStatus("出圖中…", true);
+  showStatus("出圖中⋯", true);
   const began = performance.now();
   const sent = s.recipe;
   const map = s.mapNumber;

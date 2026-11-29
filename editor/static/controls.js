@@ -84,7 +84,7 @@ function areaGroup(recipe, options, set) {
     el("div", { class: "field" }, [el("span", { class: "field-label", text: "主圖顯示的區域" }),
       el("div", { class: "checks" }, options.regions.map((region) => check(region, recipe.area.regions.includes(region),
         (on) => set({ "area.regions": on ? [...recipe.area.regions, region] : recipe.area.regions.filter((r) => r !== region), view: null, canvas: null }))))]),
-    editorOf("insets", el("div", { class: "field" }, [el("span", { class: "field-label", text: "另外用插圖框顯示" }),
+    editorOf("insets", el("div", { class: "field" }, [el("span", { class: "field-label", text: "另外用附圖顯示" }),
       el("div", { class: "checks" }, options.insets.map((region) => check(region, recipe.area.insets.includes(region),
         (on) => set({ "area.insets": on ? [...recipe.area.insets, region] : recipe.area.insets.filter((r) => r !== region), view: null, canvas: null }))))])),
   ]);
@@ -187,7 +187,7 @@ function scaleBarGroup(recipe, set) {
     field("單位", select(BAR_UNITS, bar.units, (v) => set({ "scaleBar.units": v }))),
     field("分段", select(BAR_DIVISIONS, bar.divisions, (v) => set({ "scaleBar.divisions": Number(v) }))),
     colourField("顏色", bar.colour, USUAL_COLOUR, (v) => set({ "scaleBar.colour": v })),
-    el("p", { class: "group-note", text: "位置和圖例、插圖框、定位圖撞在一起時，會自動排到旁邊或換到有空位的角落。" }),
+    el("p", { class: "group-note", text: "和圖例、附圖、定位圖重疊時，會自動移到旁邊或換到有空位的角落。" }),
     ...furnitureNotes(recipe, "scaleBar", "比例尺"),
   ]));
 }

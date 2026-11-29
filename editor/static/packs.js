@@ -15,7 +15,7 @@ import { packsDrawn } from "./layers-controls.js";
 const ADD_PATIENCE_MS = 15 * 60 * 1000;     // the elevation model takes about a quarter of a minute; a slow disk, more
 const CONFIRM_MS = 4000;                    // how long "確定移除？" waits for the second press
 const STATE_WORDS = { ok: "已加裝", missing: "還沒加裝", broken: "有問題" };
-const DRAWS = { elevation: "等高線與地形陰影", rivers: "河川", faults: "活動斷層" };     // what is not drawn without each
+const DRAWS = { elevation: "等高線與地形暈渲", rivers: "河川", faults: "活動斷層" };     // what is not drawn without each
 
 const COPIED_MS = 2000;                     // how long a keyword button says it was copied
 const packsNow = () => s.options?.packs ?? [];
@@ -186,7 +186,7 @@ function outcomeLines(answer) {
   ];
 }
 
-// An edition the program does not know passed every check: the teacher decides whether to use it. Using it
+// An edition the program does not know passed every check: the user decides whether to use it. Using it
 // sends everything again, accepted: what is added already comes back as such, and nothing hangs on matching names.
 // "No", the safe answer, is in focus, so that Return does not take an edition nobody looked at.
 function askAboutUnverified(answer, paths) {

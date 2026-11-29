@@ -1,10 +1,10 @@
-"""What a teacher hands the program to add a data set: a zip, a .tif, a .json or a folder, as downloaded.
+"""What a user hands the program to add a data set: a zip, a .tif, a .json or a folder, as downloaded.
 
 Nothing here writes anything. A source is opened, its files listed, and the files that make up one of
 the data sets the program knows (`geomaps.packs`) are picked out by what they are, not by their names:
 a GeoTIFF with its world file, a shapefile whose shape type and fields are those of the rivers, or a
-GeoJSON whose features are the active faults' lines (`geomaps.faults`).
-Problems are told in words a teacher can act on, in Traditional Chinese.
+GeoJSON whose features are the active faults' lines (`geomaps.faults`; recognised, then refused while withheld).
+Problems are told in words a user can act on, in Traditional Chinese.
 
 A zip is read in place and its files are only ever copied to names the program chooses, so a name
 inside it cannot reach outside the folder it is copied to. Lists and sizes are capped, so a damaged or
@@ -43,7 +43,7 @@ IGNORED_NAMES = ("__MACOSX", ".DS_Store")
 
 
 class IntakeError(Exception):
-    """What the teacher gave cannot be used; the message says why, for the teacher."""
+    """What the user gave cannot be used; the message says why, for the user."""
 
 
 @dataclass(frozen=True)

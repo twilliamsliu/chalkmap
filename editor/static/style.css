@@ -343,7 +343,7 @@ select {
 .pack-alert::before { background: var(--accent); }
 .pack-alert span:last-child { background: var(--accent-deep); }
 
-/* The data sets to add (packs.js). Where to download each is text a teacher may want to copy. */
+/* The data sets to add (packs.js). Where to download each is text a user may want to copy. */
 .packs { width: 36rem; }
 .packs-lead b { color: var(--text); font-weight: 600; }
 .packs-list { display: grid; gap: var(--space-3); }
@@ -516,7 +516,7 @@ select {
 /* Focus mode: only the sheet, for checking the finished map or showing it to a class. */
 .work[data-focus="on"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: "desk"; }
 .work[data-focus="on"] :is(.toolbar, .inspector, .statusbar, .hint, .note-alert) { display: none; }
-/* In focus mode a ring follows the pointer, so a class can see where the teacher is pointing. Its colour,
+/* In focus mode a ring follows the pointer, so a room can see where the presenter is pointing. Its colour,
    size and strength are the user's (prefs.js), set on the root as custom properties. */
 :root { --pointer-colour: #e8590c; --pointer-size: 56px; --pointer-strength: 1; }
 .pointer {

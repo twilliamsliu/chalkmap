@@ -16,7 +16,7 @@ from .engine import cmd, gp, run, stage
 
 CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
 STAGE_CLIMATE = "準備氣候圖（這個範圍第一次用，會久一點）"
-STAGE_RELIEF = "準備地形陰影（這個範圍第一次用，會久一點）"
+STAGE_RELIEF = "準備地形暈渲（這個範圍第一次用，會久一點）"
 STAGE_OVERLAYS = "準備交通與其他圖層（這個範圍第一次用，會久一點）"
 STAGE_CONTOURS, STAGE_RIVERS = "準備等高線資料（這個範圍第一次用，會久一點）", "準備河川資料（這個範圍第一次用，會久一點）"
 CONTOUR_MARGIN = 0.01                         # degrees read beyond the area, so lines reach its edge
@@ -28,7 +28,7 @@ def _stamp(source: Path) -> list:
     An installed copy's own sources never change under it, and their times do not survive being packed:
     there the name, the size and the program's version stand for the file, so what was prepared when it was
     built is found again, and nothing prepared by an earlier version (whose data may have differed) is. A
-    data set the teacher added is written on this computer, so its time says when it was replaced.
+    data set the user added is written on this computer, so its time says when it was replaced.
     """
     stat = source.stat()
     shipped = catalog.PATHS.installed and catalog.PACKS_FOLDER not in source.parents

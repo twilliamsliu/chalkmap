@@ -21,10 +21,10 @@ FACTORIES_FILE = PATHS.counties.parent / "factories.json"   # prep/factories.py:
 ELEVATION_FILE = PATHS.elevation
 RIVER_CHANNELS_FILE = PATHS.river_channels
 RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
-PACKS_FOLDER = PATHS.packs                    # the data sets the teacher has added (geomaps.packs)
+PACKS_FOLDER = PATHS.packs                    # the data sets the user has added (geomaps.packs)
 CARRIED_FOLDER = PATHS.carried               # the data sets the application comes with, laid out the same way
 OVERLAYS_FOLDER = PATHS.overlays
-FAULTS_FILE = PATHS.faults                    # the active faults, from the pack the teacher adds; never carried
+FAULTS_FILE = PATHS.faults                    # the active faults' pack: withheld in this version (geomaps.packs), never carried
 CLIMATE_FILE = PATHS.overlays.parent / "climate" / "climate_normals.json"   # prep/climate.py
 STATIONS_FILE = PATHS.overlays.parent / "stations" / "station_normals.json"  # prep/stations.py
 SOURCE_STATIONS = "測站氣候：中央氣象署（各站 1991–2020 年月平均，部分測站較晚設站）"
@@ -78,7 +78,7 @@ INSETS = {
 MAIN_RIVERS = ["淡水河", "基隆河", "新店溪", "大漢溪", "景美溪", "頭前溪", "大安溪", "大甲溪", "烏溪", "濁水溪",
                "北港溪", "八掌溪", "曾文溪", "高屏溪", "蘭陽溪", "花蓮溪", "秀姑巒溪", "卑南溪"]
 
-SOURCE_BOUNDARY = "行政界：內政部國土測繪中心（2025 年 3 月版）"
+SOURCE_BOUNDARY = "行政界線：內政部國土測繪中心（2025 年 3 月版）"
 DENSITY_TITLE, VALUES_TITLE = FIGURES["density"][1], "數值"       # a legend's title when the recipe gives none
 SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
 SOURCE_POPULATION_TOWNS = "人口、面積：內政部戶政司（2024 年底）"
@@ -94,7 +94,7 @@ def factories() -> dict:
 
 
 def source_elevation() -> str:
-    """The elevation model's source line, with the edition of the one the teacher added."""
+    """The elevation model's source line, with the edition of the one the user added."""
     return packs.source_line(PACKS_FOLDER, "elevation", CARRIED_FOLDER)
 
 
@@ -105,13 +105,13 @@ def source_rivers() -> str:
 
 
 def source_faults() -> str:
-    """The active faults' source line, with the edition of the layer file the teacher added."""
+    """The active faults' source line, with the edition of the layer file added. Withheld in this version: never drawn."""
     return packs.source_line(PACKS_FOLDER, "faults", CARRIED_FOLDER)
 
 
 # Layers drawn over a map of Taiwan, each from a file in the overlays folder that the program carries
 # (prep/transport.py and the like make them), picked from it by its KIND; or, for one with a `pack`, from
-# that data set's folder once the teacher has added it (`overlay_file`). `look` is how it is drawn in colour
+# that data set's folder once the user has added it (`overlay_file`). `look` is how it is drawn in colour
 # and in grey: a line's (colour, width in points, dash), an area's (fill, outline), a point's (fill, outline).
 @dataclass(frozen=True)
 class Overlay:
@@ -127,7 +127,7 @@ class Overlay:
     listed: bool = True                       # offered in the editor; one drawn only along with another is not
     legend: str = ""                          # its row in the legend, when that is not its label; a point's only with one
     clip: bool = True                         # cut to the map's area; epicentres at sea are not
-    pack: str = ""                            # the data set the teacher adds that it is drawn from (geomaps.packs)
+    pack: str = ""                            # the data set the user adds that it is drawn from (geomaps.packs)
 
     @property
     def source(self) -> str:
@@ -181,7 +181,7 @@ OVERLAYS = [
     Overlay("hsr", "交通", "高鐵", TRANSPORT_LINES, "line", {"colour": ("#c2255c", 1.7, None), "grey": ("#333333", 1.7, [8, 2])}, SOURCE_TRANSPORT),
     Overlay("railway", "交通", "鐵路（臺鐵、林鐵）", TRANSPORT_LINES, "line", {"colour": ("#222222", 1.5, [4, 3]), "grey": ("#111111", 1.5, [4, 3])}, SOURCE_TRANSPORT),
     Overlay("metro", "交通", "捷運、輕軌", TRANSPORT_LINES, "line", {"colour": ("#5f3dc4", 1.3, None), "grey": ("#444444", 1.3, [2, 2])}, SOURCE_TRANSPORT),
-    Overlay("stations", "交通", "車站（畫出的鐵路、高鐵、捷運的）", TRANSPORT_STATIONS, "point", {"colour": ("#ffffff", "#222222"), "grey": ("#ffffff", "#111111")},
+    Overlay("stations", "交通", "車站（只畫已顯示路線的站）", TRANSPORT_STATIONS, "point", {"colour": ("#ffffff", "#222222"), "grey": ("#ffffff", "#111111")},
             SOURCE_TRANSPORT, names="NAME"),
 ]
 OVERLAY_KEYS = [overlay.key for overlay in OVERLAYS if overlay.listed]

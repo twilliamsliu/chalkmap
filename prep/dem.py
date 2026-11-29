@@ -3,7 +3,7 @@
 
     python3 prep/dem.py SOURCE.tif OUT/dem_20m.tif
 
-The conversion itself is `geomaps.elevation.convert`, which the application also runs on a teacher's
+The conversion itself is `geomaps.elevation.convert`, which the application also runs on a user's
 own download. The source's SHA-256 is printed so the result can be traced back to the download.
 """
 from __future__ import annotations

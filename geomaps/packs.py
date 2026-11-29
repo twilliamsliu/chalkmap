@@ -74,7 +74,7 @@ class Busy(IntakeError):
 class Part:
     id: str                                    # also the name of its folder
     kind: str                                  # what `intake` calls it
-    title: str                                 # what a teacher calls it
+    title: str                                 # what a user calls it
     dataset: str                               # the agency's name for the data set
     number: str                                # its number on data.gov.tw; "" for one that is not there
     agency: str
@@ -169,7 +169,7 @@ def is_carried(pack_id: str, carried: Path | None) -> bool:
 
 
 def shelf_of(folder: Path, part_id: str, carried: Path | None = None) -> Path:
-    """The folder a part is read from: the application's own for a part it carries, else the teacher's."""
+    """The folder a part is read from: the application's own for a part it carries, else the user's."""
     return carried if is_carried(PACK_OF_PART[part_id], carried) else folder
 
 
@@ -280,7 +280,7 @@ def drawable(recipe: dict, folder: Path, carried: Path | None = None) -> tuple:
 
 @dataclass
 class Outcome:
-    """What a run of `add` did, source by source. Shown to the teacher; `changed` says which parts to forget prepared files of."""
+    """What a run of `add` did, source by source. Shown to the user; `changed` says which parts to forget prepared files of."""
     added: list = field(default_factory=list)        # [{"part", "title", "edition", "verified", "source"}]
     already: list = field(default_factory=list)      # [{"part", "title", "edition", "source"}]
     unverified: list = field(default_factory=list)   # [{"part", "title", "edition", "source"}]: asked before using
@@ -381,7 +381,7 @@ def _check_shapefile(found: intake.Found, staging: Path, title: str) -> None:
     prj = (staging / "prj").read_text(encoding="utf-8", errors="replace").upper()
     twd97 = "TWD97" in prj or "TWD_1997" in prj or "TWD 1997" in prj           # not TWD67, about 800 m off
     if not twd97 or "TRANSVERSE_MERCATOR" not in prj or "121" not in prj:
-        raise IntakeError(f"{title}的座標系統不是 TWD97 二度分帶（TM2），程式畫不了。")
+        raise IntakeError(f"{title}的坐標系統不是 TWD97 二度分帶（TM2），程式畫不了。")
     header = found.shapefile
     if header.records <= 0:
         raise IntakeError(f"{title}的檔案裡沒有任何資料。")
@@ -420,7 +420,7 @@ def _check_utf8(dbf: Path, header: intake.Shapefile, title: str) -> None:
 
 
 def _read_faults(staging: Path) -> dict:
-    """The fault overlay's file made from the layer file copied in. Refused, in words a teacher can act on,
+    """The fault overlay's file made from the layer file copied in. Refused, in words a user can act on,
     when it is not the agency's layer or cannot all be read."""
     try:
         layer = json.loads((staging / "source.json").read_text(encoding="utf-8-sig"))      # as intake read it
@@ -431,7 +431,7 @@ def _read_faults(staging: Path) -> dict:
     try:
         return faults.convert(layer)
     except faults.NotFaults as error:
-        raise IntakeError("活動斷層的檔案內容不完整，或座標不是經緯度。請用「臺灣活動斷層 GIS 查詢系統」原本的 "
+        raise IntakeError("活動斷層的檔案內容不完整，或坐標不是經緯度。請用「臺灣活動斷層 GIS 查詢系統」原本的 "
                           "fault_4326_v2.json，不要另存或轉換。") from error
 
 
@@ -586,8 +586,8 @@ def add(sources: list, folder: Path, step: Callable[[str], None], app_version: s
     `step(what is being done)` is called often; whatever it raises (a call to stop) ends the run, and
     nothing half-done is left. Parts finished before then stay added: the error raised carries the outcome
     so far as `partial`, so the caller can say so and forget what those parts replaced. Editions the program
-    does not know are not added unless `accept_unverified`: they come back in `unverified`, for the teacher to be asked.
-    A part of a pack the application carries (`carried`) is not added: the teacher is told it is there already.
+    does not know are not added unless `accept_unverified`: they come back in `unverified`, for the user to be asked.
+    A part of a pack the application carries (`carried`) is not added: the user is told it is there already.
     """
     outcome, taken = Outcome(), set()
     try:

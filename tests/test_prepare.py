@@ -54,7 +54,7 @@ class CachePathTest(unittest.TestCase):
         self.assertEqual(before, prepare._path("k", [self.source], "a"))
 
     def test_installed_an_added_data_set_is_known_by_its_time(self):
-        # A teacher's data set is written on this computer: replacing it must not reuse what was made from the old one.
+        # A user's data set is written on this computer: replacing it must not reuse what was made from the old one.
         import os
         self.installed(Path(self.folder.name) / "prepared")
         added = Path(self.folder.name) / "packs" / "river-channels" / "riverpoly.shp"

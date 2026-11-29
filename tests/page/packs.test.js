@@ -1,5 +1,5 @@
 // page-test: no data packs
-// Adding the data sets a teacher downloads (geomaps/packs.py), on a computer that has none yet: the
+// Adding the data sets a user downloads (geomaps/packs.py), on a computer that has none yet: the
 // templates that need them, the dialog that says where to get them, adding the agencies' own zips as the
 // shell hands them over, a file that is no data, removing, and a map that asks for data not added.
 const RIVERS = [`${PAGE_TEST_DATA.raw}/rivers/riverpoly.zip`, `${PAGE_TEST_DATA.raw}/rivers/rivertrib.zip`];
