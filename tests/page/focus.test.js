@@ -75,7 +75,7 @@ test("the outlines go while the map is moved and come back with the new drawing"
   await until(() => outlines() > 5, "the outlines to come back");
   over(0.5, 0.5);
   equal(lit(), 1, "a county lights at the new view");
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   await drawn();
   await until(() => outlines() > 15, "the outlines after Undo");
 });
@@ -163,7 +163,7 @@ test("a world map has the ring and no counties", async () => {
   const asked = heard.filter((news) => news.kind === "unsaved").length;
   $("start-template").click();
   await until(() => heard.filter((news) => news.kind === "unsaved").length === asked + 1, "the question about the changed map");
-  window.geomapsEditor.proceed();
+  window.chalkmapEditor.proceed();
   await drawn("the world map");
   $("focus-mode").click();
   await sleep(1000);
@@ -180,7 +180,7 @@ test("focus mode's tour: stops are taken from the screen and gone through in foc
   await until(() => group("專注模式導覽").querySelectorAll(".stop-row").length === 1, "the first stop");
   await drawn("the map with its first stop");          // a stop is a change of the recipe, drawn like any other
   const first = (await recipeNow()).stops[0];
-  window.geomapsEditor.zoomBy(3);
+  window.chalkmapEditor.zoomBy(3);
   await drawn("zoomed in");
   addStop().click();
   await until(() => group("專注模式導覽").querySelectorAll(".stop-row").length === 2, "the second stop");

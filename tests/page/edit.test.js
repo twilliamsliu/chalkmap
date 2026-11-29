@@ -6,12 +6,12 @@ test("a setting changed redraws the map and can be undone and redone", async () 
   await drawn();
   await canBe({ undo: true, redo: false });
   equal((await recipeNow()).counties.borders, false, "after the change");
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   await drawn();
   await canBe({ undo: false, redo: true });
   equal((await recipeNow()).counties.borders, true, "after Undo");
   await reported({ edited: false }, "undone back to the first drawing");
-  window.geomapsEditor.run("redo");
+  window.chalkmapEditor.run("redo");
   await drawn();
   equal((await recipeNow()).counties.borders, false, "after Redo");
 });
@@ -40,10 +40,10 @@ test("zooming and Full Extent move the view, and each is one step of Undo", asyn
   $("zoom-fit").click();
   await drawn();
   equal((await recipeNow()).view, null, "Full Extent fits the area again");
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   await drawn();
   equal((await recipeNow()).view.scale, near.view.scale, "Undo goes back to the zoomed view");
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   await drawn();
   equal((await recipeNow()).view, null, "and again to the fitted one");
 });
@@ -78,14 +78,14 @@ test("Undo in a text box is about the typing: the map's last change stays", asyn
   equal((await recipeNow()).title, "北部各縣市", "the title to begin with");
   input.focus();
   await canBe({ undo: true });
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   await sleep(400);
   equal((await recipeNow()).title, "北部各縣市", "Undo in the box does not undo the map");
   document.querySelector('#controls [data-target="title"] input').blur();
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   await drawn();
   equal((await recipeNow()).title, "臺灣各縣市人口密度", "Undo outside the box does");
-  window.geomapsEditor.run("redo");
+  window.chalkmapEditor.run("redo");
   await drawn();
 });
 

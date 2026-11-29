@@ -19,6 +19,7 @@ class DevelopmentTest(unittest.TestCase):
         self.assertEqual(p.elevation, p.packs / "elevation" / "dem_20m.tif")
         self.assertEqual(p.river_channels, p.packs / "river-channels" / "riverpoly.shp")
         self.assertEqual(p.river_tributaries, p.packs / "river-tributaries" / "riverlin.shp")
+        self.assertEqual(p.faults, p.packs / "faults" / "fault_lines.geojson")
 
     def test_the_packs_folder_can_be_put_elsewhere(self):
         # The page tests start some files with no data sets added, and some with them.
@@ -55,6 +56,12 @@ class InstalledTest(unittest.TestCase):
         self.assertEqual(p.packs, own / "packs")
         self.assertIn(p.packs, p.elevation.parents)
         self.assertNotIn(p.cache, p.packs.parents)                 # emptying the cache keeps them
+
+    def test_the_faults_are_the_teachers_never_the_applications(self):
+        # Their licence does not allow the program to carry them, even with a carried folder named.
+        p = paths.resolve({**self.ENV, paths.CARRIED_VARIABLE: "/tmp/c"}, HOME, WORKSPACE, "darwin")
+        self.assertEqual(p.faults, p.packs / "faults" / "fault_lines.geojson")
+        self.assertNotIn(Path(self.ENV[paths.RESOURCES_VARIABLE]), p.faults.parents)
 
     def test_the_rivers_come_with_the_application(self):
         p = paths.resolve(self.ENV, HOME, WORKSPACE, "darwin")

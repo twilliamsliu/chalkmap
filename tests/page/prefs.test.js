@@ -42,7 +42,7 @@ test("the rail brings a tab forward, and pressed again puts the panel away", asy
   check(!document.querySelector('#controls .tab-panel[data-tab="page"]').hidden && tab("page").getAttribute("aria-pressed") === "true", "the page tab");
   tab("page").click();
   equal([$("work").dataset.panel, localStorage.getItem("pref.panelOpen")], ["closed", "false"], "put away, and remembered");
-  window.geomapsEditor.run("togglePanel");
+  window.chalkmapEditor.run("togglePanel");
   equal($("work").dataset.panel, "open", "the menu command brings it back");
   tab("layers").click();
 });
@@ -70,10 +70,10 @@ test("a map goes back to its own custom colours, not to the ones this computer u
   const palette = (name) => [...document.querySelectorAll("#controls .palette")].find((button) => button.firstChild.textContent === name);
   const mine = ["#111111", "#333333", "#555555", "#777777", "#999999"];
   const asked = heard.filter((news) => news.kind === "unsaved").length;
-  window.geomapsEditor.openRecipe("別人的.geomap", JSON.stringify({ counties: { palette: "自訂", custom: mine } }), 1);
+  window.chalkmapEditor.openRecipe("別人的.chalkmap", JSON.stringify({ counties: { palette: "自訂", custom: mine } }), 1);
   await until(() => heard.filter((news) => news.kind === "unsaved").length === asked + 1, "the question about the changed map");
-  window.geomapsEditor.proceed();
-  await until(() => status() === "已打開 別人的.geomap", "the file to open");
+  window.chalkmapEditor.proceed();
+  await until(() => status() === "已打開 別人的.chalkmap", "the file to open");
   palette("綠").click();
   await drawn();
   palette("自訂").click();

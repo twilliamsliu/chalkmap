@@ -10,7 +10,8 @@ import { resetMap, showStage, showStart } from "./stage.js";
 import { placePage } from "./page.js";
 import { deskCanvas, showMode } from "./mode.js";
 
-const RECIPE_EXTENSION = "geomap";   // a recipe file: JSON inside, under an extension of its own rather than .json
+const RECIPE_EXTENSION = "chalkmap";   // a recipe file: JSON inside, under an extension of its own rather than .json
+const OLD_EXTENSION = "geomap";        // what recipe files were saved as until 0.18.0: still opened, saved anew as .chalkmap
 
 const DOWNLOAD_KEPT_MS = 1000;       // how long a browser needs the download's address
 
@@ -37,15 +38,22 @@ export function download(blob, name) {
 const fileName = (extension) => `${(s.recipe.title || "地圖").replace(/[\\/:*?"<>|\s]+/g, "_")}.${extension}`;
 
 // A browser saves a download by itself. An application shell asks where first and reports the outcome
-// through `geomapsEditor.say`, so until then the page only knows the question is on screen.
+// through `chalkmapEditor.say`, so until then the page only knows the question is on screen.
 const saving = (name) => (s.options.hosted ? `請選擇「${name}」要存在哪裡` : `已存成 ${name}`);
 
 // A shell writes over the file this map came from without asking, when it knows the file (it may not: then its panel says the rest).
 const savingRecipe = (name, elsewhere) => (s.options.hosted && !elsewhere && s.documentName === name ? "儲存中…" : saving(name));
 
+// The name to save this map's file under: the one it was opened by, as a .chalkmap file; nothing for a map never saved.
+export function recipeName(documentName) {
+  if (documentName?.endsWith(`.${RECIPE_EXTENSION}`)) return documentName;
+  if (documentName?.endsWith(`.${OLD_EXTENSION}`)) return `${documentName.slice(0, -OLD_EXTENSION.length)}${RECIPE_EXTENSION}`;
+  return "";
+}
+
 // `elsewhere` is Save As: a shell that knows this map's file writes over it unless told to ask where.
 export function saveRecipe(elsewhere = false) {
-  const name = s.documentName?.endsWith(`.${RECIPE_EXTENSION}`) ? s.documentName : fileName(RECIPE_EXTENSION);
+  const name = recipeName(s.documentName) || fileName(RECIPE_EXTENSION);
   tellHost("saving", { elsewhere, ask: ++s.asks }, true);
   download(new Blob([JSON.stringify(s.recipe, null, 2)], { type: "application/json" }), name);
   s.pendingSave = JSON.stringify(s.recipe);

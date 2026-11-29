@@ -2,7 +2,8 @@ import Foundation
 
 /// The words the shell itself shows. The editor page has its own.
 enum Text {
-    static let appName = "地理出圖"
+    static let appName = "地理出圖"                               // what the menus call it, as the Finder and the Dock do (build_mac.py)
+    static let productName = "Chalkmap 地理出圖"                  // the project's name and the program's, where both are shown
     static let tagline = "簡易乾淨的出圖工具"
     static let cannotStart = "地理出圖沒有辦法啟動"
     static let stoppedUnexpectedly = "出圖程式意外結束了"
@@ -50,7 +51,7 @@ enum LaunchError: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .usage: return "usage: GeoMapsShell --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]] [--page-test SCRIPT.js [--check SNAPSHOT.png]] [--shell-test NAME|list]"
+        case .usage: return "usage: Chalkmap --server PATH/TO/editor/server.py [--python PATH] [--check SNAPSHOT.png [--recipe FILE | --stage start]] [--page-test SCRIPT.js [--check SNAPSHOT.png]] [--shell-test NAME|list]"
         case .missing(let path): return "找不到必要的檔案：\(path)"
         }
     }
@@ -59,8 +60,8 @@ enum LaunchError: Error, CustomStringConvertible {
 /// What to run to get the editor's server, and how this copy was started.
 struct Launch {
     static let developmentPython = "/usr/bin/python3"
-    static let resourcesVariable = "GEOMAPS_RESOURCES"          // read by geomaps/paths.py
-    static let stateVariable = "GEOMAPS_STATE"                  // likewise: where what the user has said once and for all is kept
+    static let resourcesVariable = "CHALKMAP_RESOURCES"          // read by geomaps/paths.py
+    static let stateVariable = "CHALKMAP_STATE"                  // likewise: where what the user has said once and for all is kept
 
     let python: URL
     let server: URL
@@ -82,7 +83,7 @@ struct Launch {
     /// it never answers for the user, and a machine where they have not yet agreed checks the same as any other.
     static func checking(_ environment: [String: String], _ snapshot: URL?) -> [String: String] {
         guard snapshot != nil else { return environment }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("geomaps-check-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chalkmap-check-\(UUID().uuidString)")
         return environment.merging([stateVariable: folder.path]) { _, ours in ours }
     }
 
@@ -122,12 +123,25 @@ struct Launch {
 
     private static let isolated = ["-I"]                        // no user site-packages, no PYTHON* variables
 
+    /// The user's own folder under Application Support (geomaps/paths.py APP_FOLDER), and its name until 0.18.0.
+    static let supportFolder = "Chalkmap"
+    static let oldSupportFolder = "GeoTeacherMaps"
+
+    /// Moves the folder of an earlier version to the new name, once, before anything is written there: the data
+    /// added, the terms agreed to and the log stay the user's. Left alone when the new one is there already.
+    static func moveOldSupportFolder(_ files: FileManager = .default, support: URL? = nil) {
+        guard let support = support ?? files.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+        let old = support.appendingPathComponent(oldSupportFolder), new = support.appendingPathComponent(supportFolder)
+        guard files.fileExists(atPath: old.path), !files.fileExists(atPath: new.path) else { return }
+        try? files.moveItem(at: old, to: new)
+    }
+
     /// Python keeps compiled copies of the modules it loads beside them, which here would be inside the
     /// application: it may be read-only there, and a file added breaks the application's seal. Keeps
     /// them with the user's other throwaway files instead (geomaps/paths.py: the cache folder).
     private static func compiledElsewhere() -> [String] {
         guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return ["-B"] }
-        return ["-X", "pycache_prefix=" + support.appendingPathComponent("GeoTeacherMaps/cache/pycache").path]
+        return ["-X", "pycache_prefix=" + support.appendingPathComponent(supportFolder).appendingPathComponent("cache/pycache").path]
     }
 
     /// The application's helper programs (Python, the engine) arrived in the same download and carry the

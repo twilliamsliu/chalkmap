@@ -25,7 +25,7 @@ class ReadTest(unittest.TestCase):
 
 class RecordTest(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp()) / "GeoTeacherMaps"         # not there yet: agreeing makes it
+        self.folder = Path(tempfile.mkdtemp()) / "Chalkmap"         # not there yet: agreeing makes it
 
     def test_nothing_is_agreed_to_at_first(self):
         self.assertEqual(terms.status(self.folder, 1), {"version": 1, "accepted": False, "acceptedAt": None})

@@ -1,7 +1,7 @@
 // The first screen, starting a map, and coming and going between the templates and the map held.
 
 test("the first screen is up, with nothing drawn and nothing to save", async () => {
-  await until(() => window.geomapsEditor && document.querySelector("[data-template]"), "the first screen");
+  await until(() => window.chalkmapEditor && document.querySelector("[data-template]"), "the first screen");
   check(onGallery() && $("work").hidden, "the gallery shows and the workbench does not");
   check($("back-to-map").hidden, "there is no map to go back to");
   await canBe({ save: false, export: false, fresh: false, open: true });
@@ -60,14 +60,14 @@ test("with unsaved changes, it asks first; staying keeps the map, going on repla
   await sleep(200);
   equal(heard.filter((news) => news.kind === "unsaved").length, asked + 1, "a second press does not ask again");
   check(onGallery(), "nothing happens until the question is answered");
-  window.geomapsEditor.stay();
+  window.chalkmapEditor.stay();
   $("back-to-map").click();
   equal((await recipeNow()).counties.borders, false, "the changed map is still the map");
   $("new-recipe").click();
   document.querySelector('[data-template="grey"]').click();
   $("start-template").click();
   await until(() => heard.filter((news) => news.kind === "unsaved").length === asked + 2, "the question again");
-  window.geomapsEditor.proceed();
+  window.chalkmapEditor.proceed();
   await drawn("the grey map");
   equal((await recipeNow()).colour, "grey", "the new map");
   await canBe({ undo: false });

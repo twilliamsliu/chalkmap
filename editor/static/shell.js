@@ -6,7 +6,7 @@ const DISCARD_QUESTION = "這張圖有還沒儲存的更動。要放棄這些更
 
 // Whether `action`, which replaces this map, may go ahead now. With unsaved changes a browser asks
 // whether to throw them away; a shell asks whether to save them first, and answers later through
-// `geomapsEditor.proceed` (then `action` runs) or `geomapsEditor.stay`.
+// `chalkmapEditor.proceed` (then `action` runs) or `chalkmapEditor.stay`.
 export function mayLeave(action) {
   if (!edited()) return true;
   if (!s.options.hosted) return window.confirm(DISCARD_QUESTION);
@@ -21,7 +21,7 @@ export function mayLeave(action) {
 const told = new Map();
 
 export function tellHost(kind, detail, request = false) {
-  const handler = window.webkit?.messageHandlers?.geomaps;
+  const handler = window.webkit?.messageHandlers?.chalkmap;
   const body = JSON.stringify({ kind, ...detail });
   if (!handler || (!request && told.get(kind) === body)) return;
   if (!request) told.set(kind, body);

@@ -72,7 +72,7 @@ test("an export hands over a file of the kind asked for", async () => {
   await until(() => saved.length === before + 1, "the picture");
   const file = saved[saved.length - 1];
   check(file.name.endsWith(".png") && file.type === "image/png" && file.size > 1000, `a PNG: ${JSON.stringify(file)}`);
-  window.geomapsEditor.exported(file.name);
+  window.chalkmapEditor.exported(file.name);
   equal(status(), `已存成 ${file.name}`, "the status once the shell has written it");
   check(!$("status-action").hidden, "with a way to find the file");
 });

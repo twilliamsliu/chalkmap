@@ -3,16 +3,17 @@
 Two layouts. In development the repo sits in a workspace beside `tools/`, `fonts/` and `data/`. An
 installed copy carries everything under one resources folder, which may be read-only (inside a Mac
 app), and writes only to the user's application-data folder. The installed layout is chosen by the
-GEOMAPS_RESOURCES environment variable, which the launcher sets.
+CHALKMAP_RESOURCES environment variable, which the launcher sets.
 
 Nothing here is the user's work: recipes and exported pictures are saved by the browser wherever the
 user chooses, so replacing the application never touches them.
 
 The elevation model does not come with the application: a teacher downloads it from the agency and adds
 it (`geomaps.packs`). It lives in the packs folder, one folder for each data set, under the fixed names
-below whichever way it came; GEOMAPS_PACKS puts that folder elsewhere. The rivers come with the
+below whichever way it came; CHALKMAP_PACKS puts that folder elsewhere. The rivers come with the
 application, laid out the same way in a folder of its own inside it (`carried`). In development they are
-added like the elevation model, unless GEOMAPS_CARRIED names a folder that holds them as the application would.
+added like the elevation model, unless CHALKMAP_CARRIED names a folder that holds them as the application would.
+The active faults are never carried (their licence does not allow it): a teacher adds them, as the elevation model.
 """
 from __future__ import annotations
 
@@ -20,13 +21,14 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-RESOURCES_VARIABLE, CACHE_VARIABLE, STATE_VARIABLE = "GEOMAPS_RESOURCES", "GEOMAPS_CACHE", "GEOMAPS_STATE"
-PACKS_VARIABLE, CARRIED_VARIABLE = "GEOMAPS_PACKS", "GEOMAPS_CARRIED"
+RESOURCES_VARIABLE, CACHE_VARIABLE, STATE_VARIABLE = "CHALKMAP_RESOURCES", "CHALKMAP_CACHE", "CHALKMAP_STATE"
+PACKS_VARIABLE, CARRIED_VARIABLE = "CHALKMAP_PACKS", "CHALKMAP_CARRIED"
 # Where each added data set's files are, inside the packs folder: (folder, file the program reads).
 ELEVATION_AT = ("elevation", "dem_20m.tif")
 CHANNELS_AT = ("river-channels", "riverpoly.shp")
 TRIBUTARIES_AT = ("river-tributaries", "riverlin.shp")
-APP_FOLDER = "GeoTeacherMaps"
+FAULTS_AT = ("faults", "fault_lines.geojson")
+APP_FOLDER = "Chalkmap"
 DEVELOPMENT_ENGINE = "tools/rustgis-cli-0.6.0-macos-aarch64/rustgis-cli"
 
 
@@ -48,6 +50,7 @@ class Paths:
     state: Path | None = None                 # what the user has said once and for all (agreeing to the terms); not safe to delete
     packs: Path | None = None                 # the data sets the user has added; not safe to delete
     carried: Path | None = None               # the data sets the application comes with, laid out as the packs folder is
+    faults: Path | None = None                # the active faults, which the teacher adds: never in the overlays folder
 
 
 def user_data(platform: str, env: dict, home: Path) -> Path:
@@ -60,7 +63,7 @@ def user_data(platform: str, env: dict, home: Path) -> Path:
 
 
 def resolve(env: dict, home: Path, workspace: Path, platform: str = sys.platform) -> Paths:
-    """The paths for this run: installed when GEOMAPS_RESOURCES is set, else the development workspace."""
+    """The paths for this run: installed when CHALKMAP_RESOURCES is set, else the development workspace."""
     resources = env.get(RESOURCES_VARIABLE)
     if resources:
         root = Path(resources)
@@ -74,7 +77,7 @@ def resolve(env: dict, home: Path, workspace: Path, platform: str = sys.platform
         return Paths(engine, root / "fonts", cache, data / "territory" / "county_regions.geojson",
                      data / "territory" / "town_regions.geojson", data / "world" / "countries.geojson", data / "overlays", packs.joinpath(*ELEVATION_AT),
                      carried.joinpath(*CHANNELS_AT), carried.joinpath(*TRIBUTARIES_AT), True, data / "thumbnails",
-                     data / "prepared", state, packs, carried)
+                     data / "prepared", state, packs, carried, packs.joinpath(*FAULTS_AT))
     work = workspace / "data" / "work"
     packs = Path(env.get(PACKS_VARIABLE) or workspace / "data" / "packs")
     carried = Path(env[CARRIED_VARIABLE]) if env.get(CARRIED_VARIABLE) else None
@@ -84,4 +87,5 @@ def resolve(env: dict, home: Path, workspace: Path, platform: str = sys.platform
                  work / "territory" / "county_regions.geojson", work / "territory" / "town_regions.geojson",
                  work / "world" / "countries.geojson", work / "overlays",
                  packs.joinpath(*ELEVATION_AT), rivers.joinpath(*CHANNELS_AT), rivers.joinpath(*TRIBUTARIES_AT), False,
-                 state=Path(env.get(STATE_VARIABLE) or workspace / "data" / "state"), packs=packs, carried=carried)
+                 state=Path(env.get(STATE_VARIABLE) or workspace / "data" / "state"), packs=packs, carried=carried,
+                 faults=packs.joinpath(*FAULTS_AT))

@@ -1,7 +1,7 @@
 import AppKit
 
 /// What the menus can ask of the editor page. The raw value is the command's name on the page
-/// (`geomapsEditor.run` in editor/static/app.js); `needs` is the page's word for what must be allowed.
+/// (`chalkmapEditor.run` in editor/static/app.js); `needs` is the page's word for what must be allowed.
 enum EditorCommand: String, CaseIterable {
     case new, open, save, saveAs, exportPng, exportPdf, copyPicture, print, undo, redo, refresh, zoomIn, zoomOut, zoomFit, settings, togglePanel, focus, tour, packs
 
@@ -66,7 +66,7 @@ enum AppMenu {
 
     private static func applicationMenu() -> NSMenuItem {
         submenu(Text.appName, [
-            item("關於「\(Text.appName)」", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+            item("關於「\(Text.appName)」", #selector(AppDelegate.showAbout(_:))),
             .separator(),
             editor("設定⋯", .settings, ","),
             .separator(),

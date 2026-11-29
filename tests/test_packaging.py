@@ -1,5 +1,11 @@
 """The Mac application's description of itself, which decides how the system treats it."""
+import contextlib
 import importlib.util
+import io
+import json
+import re
+import tarfile
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -24,7 +30,7 @@ class InfoPlistTest(unittest.TestCase):
 
     def test_owns_recipe_files(self):
         declared = self.info["UTExportedTypeDeclarations"][0]
-        self.assertEqual(declared["UTTypeTagSpecification"]["public.filename-extension"], ["geomap"])
+        self.assertEqual(declared["UTTypeTagSpecification"]["public.filename-extension"], ["chalkmap", "geomap"])
         self.assertIn("public.json", declared["UTTypeConformsTo"])
         opened = self.info["CFBundleDocumentTypes"][0]
         self.assertEqual(opened["LSItemContentTypes"], [declared["UTTypeIdentifier"]])
@@ -47,8 +53,22 @@ class AddedDataTest(unittest.TestCase):
     """The elevation model is the teacher's own download: nothing of it goes into the application. The rivers do."""
 
     def test_the_data_copied_in_is_the_programs_own(self):
-        self.assertEqual(sorted(build_mac.DATA.values()), ["climate", *["overlays"] * 7, "stations", *["territory"] * 3, "world"])
+        overlays = {overlay.file for overlay in build_mac.OVERLAYS} - set(build_mac.NOT_CARRIED)
+        self.assertEqual(sorted(build_mac.DATA.values()),
+                         ["climate", *["overlays"] * len(overlays), "stations", *["territory"] * 3, "world"])
         self.assertFalse(any(name.startswith(build_mac.ADDED_DATA_NAMES) for name in map(lambda p: Path(p).name, build_mac.DATA)))
+
+    def test_the_faults_are_not_carried(self):
+        # The fault layer is a teacher's own download now: its file is not licensed to be passed on.
+        self.assertIn("fault_lines.geojson", build_mac.NOT_CARRIED)
+        self.assertNotIn("overlays/fault_lines.geojson", build_mac.DATA)
+        with tempfile.TemporaryDirectory() as folder:
+            resources = Path(folder)
+            (resources / "data/overlays").mkdir(parents=True)
+            (resources / "data/overlays/earthquakes.geojson").write_text("{}")
+            self.assertEqual(build_mac.not_carried(resources), [])
+            (resources / "data/overlays/fault_lines.geojson").write_text("{}")
+            self.assertEqual(build_mac.not_carried(resources), ["data/overlays/fault_lines.geojson"])
 
     def test_no_prepared_layer_of_added_data_is_kept(self):
         self.assertFalse(any(kind.startswith(build_mac.ADDED_DATA_NAMES) for kind in build_mac.PREPARED_KINDS))
@@ -77,7 +97,7 @@ class AddedDataTest(unittest.TestCase):
 
     def test_templates_are_drawn_with_no_data_added(self):
         self.assertIn("NeedsPacks", build_mac.DRAW_TEMPLATES)
-        self.assertIn('"GEOMAPS_PACKS"', Path(build_mac.__file__).read_text(encoding="utf-8"))
+        self.assertIn('"CHALKMAP_PACKS"', Path(build_mac.__file__).read_text(encoding="utf-8"))
 
     def test_a_file_made_from_added_data_is_found(self):
         import tempfile
@@ -111,6 +131,112 @@ class AddedDataTest(unittest.TestCase):
         data = build_mac.info_plist("1.0")["CFBundleDocumentTypes"][1]
         self.assertEqual(data["LSHandlerRank"], "None")
         self.assertEqual(set(data["LSItemContentTypes"]), {"public.zip-archive", "public.tiff", "public.folder"})
+
+
+class NamesTest(unittest.TestCase):
+    """Released as Chalkmap; what a teacher sees stays 地理出圖."""
+
+    def test_the_bundle_and_its_program_are_named_chalkmap(self):
+        info = build_mac.info_plist("1.2.3")
+        self.assertEqual((build_mac.BUNDLE_NAME, info["CFBundleExecutable"]), ("Chalkmap", "Chalkmap"))
+        self.assertEqual(info["CFBundleName"], build_mac.BUNDLE_NAME)        # the Finder localises only a bundle named so
+        self.assertIs(info["LSHasLocalizedDisplayName"], True)
+        self.assertEqual(build_mac.DISPLAY_NAME, "地理出圖")
+        self.assertEqual(build_mac.ARCHIVE_NAME.format(version="1.2.3"), "chalkmap-1.2.3-mac-arm64.zip")
+
+    def test_the_identifiers_are_the_new_ones(self):
+        info = build_mac.info_plist("1.2.3")
+        self.assertEqual(info["CFBundleIdentifier"], "io.github.twilliamsliu.chalkmap")
+        self.assertTrue(info["UTExportedTypeDeclarations"][0]["UTTypeIdentifier"].startswith(info["CFBundleIdentifier"] + "."))
+        self.assertNotIn("geo-teacher-maps", json.dumps(info))
+
+    def test_the_notice_names_the_project(self):
+        self.assertTrue(build_mac.notice("1.2.3", "3.13").startswith("# Chalkmap 地理出圖 1.2.3"))
+
+
+class PinsTest(unittest.TestCase):
+    """The engine and the Python runtime are checked against packaging/pins.json before they go in."""
+
+    def test_the_pins_name_the_releases_and_their_checksums(self):
+        pins = json.loads((REPO / "packaging/pins.json").read_text(encoding="utf-8"))
+        hexadecimal = re.compile(r"^[0-9a-f]{64}$")
+        for value in (pins["engine"]["tarball"]["sha256"], pins["engine"]["binary"]["sha256"], pins["python"]["binary"]["sha256"],
+                      pins["python"]["library"]["sha256"], pins["python"]["bundled_tree"]["sha256"]):
+            self.assertRegex(value, hexadecimal)
+        self.assertIn("/releases/", pins["engine"]["tarball"]["url"])
+        self.assertTrue(pins["python"]["tarball"]["file"].startswith(f"cpython-{pins['python']['version']}+{pins['python']['release_tag']}-"))
+        self.assertEqual(build_mac.ENGINE.name, pins["engine"]["folder"])
+
+    def test_a_folder_s_digest_covers_its_files_and_links_and_leaves_out_compiled_copies(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "lib/__pycache__").mkdir(parents=True)
+            (root / "lib/a.py").write_text("a")
+            (root / "bin").mkdir()
+            (root / "bin/python3.13").write_text("binary")
+            (root / "bin/python3").symlink_to("python3.13")
+            first = build_mac.tree_digest(root)
+            self.assertEqual(first[1], 3)
+            (root / "lib/__pycache__/a.cpython-313.pyc").write_text("compiled")
+            (root / "lib/b.pyc").write_text("compiled")
+            self.assertEqual(build_mac.tree_digest(root), first)
+            (root / "lib/a.py").write_text("changed")
+            self.assertNotEqual(build_mac.tree_digest(root), first)
+            (root / "lib/a.py").write_text("a")
+            (root / "bin/python3").unlink()
+            (root / "bin/python3").symlink_to("elsewhere")
+            self.assertNotEqual(build_mac.tree_digest(root), first)
+
+    def test_a_runtime_that_is_not_the_pinned_one_stops_the_build(self):
+        pins = {"version": "3.13.18", "binary": {"path": "bin/python3.13", "sha256": "0" * 64},
+                "library": {"path": "lib/libpython3.13.dylib", "sha256": "0" * 64}, "bundled_tree": {"sha256": "0" * 64, "entries": 1}}
+        with tempfile.TemporaryDirectory() as folder:
+            runtime = Path(folder)
+            with self.assertRaises(SystemExit) as stopped:
+                build_mac.check_python(runtime, pins)
+            self.assertIn("no bin/python3.13", str(stopped.exception))
+            (runtime / "bin").mkdir()
+            (runtime / "lib").mkdir()
+            (runtime / "bin/python3.13").write_text("not python")
+            (runtime / "lib/libpython3.13.dylib").write_text("not python")
+            with self.assertRaises(SystemExit) as stopped:
+                build_mac.check_python(runtime, pins)
+            self.assertIn("not the pinned one", str(stopped.exception))
+            good = {**pins, "binary": {**pins["binary"], "sha256": build_mac.sha256_of(runtime / "bin/python3.13")},
+                    "library": {**pins["library"], "sha256": build_mac.sha256_of(runtime / "lib/libpython3.13.dylib")}}
+            build_mac.check_python(runtime, good)
+            with self.assertRaises(SystemExit):
+                build_mac.check_bundled_python(runtime, good)
+            digest, count = build_mac.tree_digest(runtime)
+            build_mac.check_bundled_python(runtime, {**good, "bundled_tree": {"sha256": digest, "entries": count}})
+
+    def test_an_engine_that_is_not_the_pinned_one_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            here = Path(folder)
+            engine = here / "rustgis-cli-9-macos-aarch64"
+            engine.mkdir()
+            (engine / "rustgis-cli").write_bytes(b"engine")
+            right = build_mac.sha256_of(engine / "rustgis-cli")
+            pins = {"folder": engine.name, "binary": {"path": "rustgis-cli", "sha256": right}, "tarball": {"sha256": "0" * 64}}
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                build_mac.check_engine(pins, engine, here / "absent.tar.gz")           # no archive kept: the program alone
+            self.assertIn("checked by its own checksum only", said.getvalue())
+            with self.assertRaises(SystemExit):
+                build_mac.check_engine({**pins, "binary": {**pins["binary"], "sha256": "0" * 64}}, engine, here / "absent.tar.gz")
+            tarball = here / "engine.tar.gz"
+            with tarfile.open(tarball, "w:gz") as archive:
+                archive.add(engine / "rustgis-cli", f"{engine.name}/rustgis-cli")
+            with self.assertRaises(SystemExit):                                         # the archive is not the pinned one
+                build_mac.check_engine(pins, engine, tarball)
+            build_mac.check_engine({**pins, "tarball": {"sha256": build_mac.sha256_of(tarball)}}, engine, tarball)
+            (engine / "rustgis-cli").write_bytes(b"other")                              # the program is not the archive's
+            with self.assertRaises(SystemExit):
+                build_mac.check_engine({**pins, "binary": {**pins["binary"], "sha256": build_mac.sha256_of(engine / "rustgis-cli")},
+                                        "tarball": {"sha256": build_mac.sha256_of(tarball)}}, engine, tarball)
+
+    @unittest.skipUnless(build_mac.ENGINE.exists(), "needs the workspace's engine")
+    def test_the_workspace_s_engine_is_the_pinned_one(self):
+        build_mac.check_engine()
 
 
 if __name__ == "__main__":

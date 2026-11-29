@@ -1,11 +1,11 @@
-// 地理出圖 for the Mac: a window of its own around the editor page.
+// Chalkmap 地理出圖 for the Mac: a window of its own around the editor page.
 //
 // It starts the editor's local server (editor/server.py --hosted) with Python, shows the page it
 // serves in a web view, and supplies what a browser would: a menu bar, and panels for opening a
 // file and for choosing where to save. Drawing the maps is all on the server's side.
 //
-//     swiftc -swift-version 5 -O -target arm64-apple-macos13.0 shell/mac/*.swift -o OUT/GeoMapsShell
-//     OUT/GeoMapsShell --server editor/server.py
+//     swiftc -swift-version 5 -O -target arm64-apple-macos13.0 shell/mac/*.swift -o OUT/Chalkmap
+//     OUT/Chalkmap --server editor/server.py
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .success(let launch):
             self.launch = launch
             if launch.installed && Launch.runsFromTemporaryCopy(Bundle.main.bundleURL) { return giveUp(Text.moveFirst, Text.moveFirstDetail) }
+            if launch.installed && ProcessInfo.processInfo.environment[Launch.stateVariable] == nil { Launch.moveOldSupportFolder() }
             if launch.shellTest == "list" { print(ShellTest.names.joined(separator: "\n")); exit(0) }
             let editor = EditorWindow(inspectable: !launch.installed, recent: recent,
                                       testing: launch.pageTest != nil || launch.shellTest != nil, muted: launch.pageTest != nil)
@@ -65,16 +66,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                      lost: { [weak self] in self?.serverLost() })
     }
 
-    private func serverAnswered(_ result: Result<Int, EditorServer.Failure>) {
+    private func serverAnswered(_ result: Result<EditorServer.Ready, EditorServer.Failure>) {
         guard let launch else { return }
         switch result {
         case .failure(let failure):
             giveUp(Text.cannotStart, reason(failure))
-        case .success(let port):
+        case .success(let told):
             guard let editor else { return }
             editor.say(Text.preparingWindow)
             let checking = launch.snapshot != nil && launch.pageTest == nil
-            editor.load(port: port, fragment: checking && launch.recipe == nil && !launch.startCard ? "taiwan" : nil)
+            editor.load(port: told.port, token: told.token, fragment: checking && launch.recipe == nil && !launch.startCard ? "taiwan" : nil)
             editor.handOver(filesToOpen + [launch.recipe].compactMap { $0 })
             filesToOpen = []
             if let script = launch.pageTest { pageTest(editor, script, picture: launch.snapshot) }
@@ -144,6 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return file
     }
 
+    /// The system's About panel, with the project's name beside the program's.
+    @objc func showAbout(_ sender: Any?) {
+        NSApp.orderFrontStandardAboutPanel(options: [.applicationName: Text.productName])
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
     @objc func showHelp(_ sender: Any?) {
         if let file = launch?.help { showText(file, Text.help) }
     }
@@ -186,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func reason(_ failure: EditorServer.Failure) -> String {
         let log = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("GeoTeacherMaps/editor.log").path ?? ""
+            .appendingPathComponent(Launch.supportFolder).appendingPathComponent("editor.log").path ?? ""
         let hint = launch?.installed == true ? "\n\n" + Text.logHint(log) : ""
         switch failure {
         case .notStarted(let why): return "出圖程式無法執行：\(why)" + hint

@@ -89,9 +89,9 @@ test("type made too large for the map frame is said to reach out of it, on the s
   // With the preview left as it is, a change that makes the alert untrue takes it away at once: it never waits for a drawing.
   document.activeElement.blur();           // out of the note's text box, where Undo would be about the typing
   $("auto-update").click();
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   check(alert.hidden, "gone with the Undo, before anything is drawn");
-  window.geomapsEditor.run("redo");
+  window.chalkmapEditor.run("redo");
   check(!alert.hidden, "and back with the Redo: the picture on screen is of that note again");
   $("auto-update").click();
   await drawn();
@@ -113,10 +113,10 @@ test("dragged on the map, a note moves to where it is dropped, in one step of Un
   await drawn();
   const after = (await notesNow())[0];
   check(after.anchor === "map" && after.at[0] > before[0] + 0.05 && after.at[1] > before[1] + 0.05, `east and north of ${before}: ${after.at}`);
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   await drawn();
   equal((await notesNow())[0].at, before, "Undo puts it back");
-  window.geomapsEditor.run("redo");
+  window.chalkmapEditor.run("redo");
   await drawn();
 });
 
@@ -179,7 +179,7 @@ test("dragged right after an Undo, a note lands by the drawing it was dragged on
   $("zoom-in").click();
   await drawn();
   await until(() => handles("body").length === 1 && Math.abs(centre(handles("body")[0])[0] - fitted[0]) + Math.abs(centre(handles("body")[0])[1] - fitted[1]) > 2, "the zoomed handle");
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   drag(handles("body")[0], 30, 0);
   await drawn();
   await until(() => $("scale").textContent !== "—" && handles("body").length === 1 && !working(), "the fitted map with the note moved");
@@ -322,9 +322,9 @@ test("on a world map notes are held on the page", async () => {
 test("saved and opened again, the notes are as they were", async () => {
   const notes = await notesNow();
   const asked = heard.filter((news) => news.kind === "unsaved").length;
-  window.geomapsEditor.openRecipe("標註.geomap", JSON.stringify(await recipeNow()), 3);
+  window.chalkmapEditor.openRecipe("標註.chalkmap", JSON.stringify(await recipeNow()), 3);
   await until(() => heard.filter((news) => news.kind === "unsaved").length === asked + 1, "the question about the changed map");
-  window.geomapsEditor.proceed();
-  await until(() => status() === "已打開 標註.geomap", "the file to open");
+  window.chalkmapEditor.proceed();
+  await until(() => status() === "已打開 標註.chalkmap", "the file to open");
   equal(await notesNow(), notes, "the same notes");
 });

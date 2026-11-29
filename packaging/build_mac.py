@@ -11,15 +11,22 @@ templates' small pictures are drawn by this checkout's own code with the workspa
 
 The application carries no developer's signature, only the local ("ad hoc") one that seals its
 contents. The first time it is opened macOS asks the user to allow it.
+
+The engine and the Python runtime are programs from elsewhere that go out inside the application: each is
+checked against `packaging/pins.json` (the release it came from and its SHA-256) before it is put in, and the
+build stops if one differs. Upgrading either means recording the new release's checksums there first.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import plistlib
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -29,15 +36,27 @@ from geomaps import packs, prepare                 # noqa: E402  what the added 
 from geomaps.catalog import OVERLAYS                 # noqa: E402  the overlay files the application carries
 from geomaps.paths import CHANNELS_AT, TRIBUTARIES_AT       # noqa: E402
 WORKSPACE = REPO.parent
-APP_NAME, BUNDLE_ID = "地理出圖", "tw.geo-teacher-maps.editor"
-EXECUTABLE, ICON = "GeoTeacherMaps", "AppIcon"
+# The application is Chalkmap.app, as the project is named; what the Finder, the Dock and the menus show is its
+# Traditional Chinese name, from its only localisation (LSHasLocalizedDisplayName, zh-Hant.lproj/InfoPlist.strings).
+# The identifier is under the author's own GitHub address (twilliamsliu.github.io), a name that is theirs to use.
+BUNDLE_NAME, DISPLAY_NAME, BUNDLE_ID = "Chalkmap", "地理出圖", "io.github.twilliamsliu.chalkmap"
+PRODUCT_NAME = f"{BUNDLE_NAME} {DISPLAY_NAME}"
+EXECUTABLE, ICON = "Chalkmap", "AppIcon"
+ARCHIVE_NAME = "chalkmap-{version}-mac-arm64.zip"
 MINIMUM_MACOS = "13.0"
 SWIFT_TARGET = f"arm64-apple-macos{MINIMUM_MACOS}"
 LANGUAGE = "zh-Hant"
-RECIPE_EXTENSION, RECIPE_TYPE, RECIPE_KIND = "geomap", f"{BUNDLE_ID}.recipe", "地理出圖地圖檔"
+OLD_RECIPE_EXTENSION = "geomap"        # recipe files saved until 0.18.0: still the application's to open
+RECIPE_EXTENSION, RECIPE_TYPE, RECIPE_KIND = "chalkmap", f"{BUNDLE_ID}.recipe", "地理出圖地圖檔"
 DATA_KIND = "圖資（加裝用）"
 SHELL = REPO / "shell/mac"
-ENGINE = WORKSPACE / "tools/rustgis-cli-0.6.0-macos-aarch64"
+# What the programs from elsewhere must be: their releases and checksums (see check_engine, check_python).
+PINS_FILE = REPO / "packaging/pins.json"
+PINS = json.loads(PINS_FILE.read_text(encoding="utf-8"))
+ENGINE = WORKSPACE / "tools" / PINS["engine"]["folder"]
+ENGINE_TARBALL = WORKSPACE / "tools/dist" / PINS["engine"]["tarball"]["file"]
+# Left out of the checksums of the runtime, as copy() leaves them out of the application.
+UNHASHED = ("__pycache__", ".DS_Store")
 FONTS = WORKSPACE / "fonts/src"
 FONT_FOLDERS = ["noto-sans-tc", "noto-serif-tc", "lxgw-wenkai-tc", "jf-openhuninn", "iansui"]
 WORK = WORKSPACE / "data/work"
@@ -60,13 +79,16 @@ for template in templates.offered(cat, world):
 # Not names_ (they depend on the view), nor anything of the elevation model. The rivers are cut for their templates.
 PREPARED_KINDS = ("area_", "towns_", "overlay_", "climate_", "world_", "graticule_", *(f"{kind}_" for part in (CHANNELS_AT[0], TRIBUTARIES_AT[0])
                                                      for kind in prepare.KINDS_OF_PART[part]))
+# Overlays the application does not carry. The active faults are a teacher's own download, added as a data set
+# (geomaps/packs.py): their file is not licensed to be passed on (DATA-SOURCES.md).
+NOT_CARRIED = ("fault_lines.geojson",)
 # Source under data/work, and where it goes under Resources/data. Matches geomaps.paths. The elevation model
 # is not here: a teacher downloads it and adds it (geomaps/packs.py).
 DATA = {"territory/county_regions.geojson": "territory", "territory/town_regions.geojson": "territory",
         "territory/factories.json": "territory",
         "world/countries.geojson": "world", "climate/climate_normals.json": "climate",
         "stations/station_normals.json": "stations",
-        **{f"overlays/{name}": "overlays" for name in dict.fromkeys(overlay.file for overlay in OVERLAYS)}}
+        **{f"overlays/{name}": "overlays" for name in dict.fromkeys(overlay.file for overlay in OVERLAYS) if name not in NOT_CARRIED}}
 # The agency's own downloads of the rivers, put in as a teacher would add them (geomaps/packs.py), into the
 # application's carried folder (Resources/data/packs, as geomaps.paths has it). Each must be a known edition.
 CARRIED_SOURCES = [WORKSPACE / "data/raw/rivers/riverpoly.zip", WORKSPACE / "data/raw/rivers/rivertrib.zip"]
@@ -80,19 +102,19 @@ PYTHON_UNUSED = ["include", "share", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "b
 # the system kills an unsigned program on Apple silicon, and the application's seal does not sign them.
 HELPERS = ["python/bin/python3", "engine/rustgis-cli"]
 FONT_SUFFIXES, LICENCE_NAMES = {".otf", ".ttf"}, {"LICENSE", "OFL.txt"}
-COPYRIGHT = "Copyright © 2026 Williams Liu (twilliamsliu)。以 Apache License 2.0 釋出。"
+COPYRIGHT = f"{PRODUCT_NAME} Copyright © 2026 Williams Liu (twilliamsliu)。以 Apache License 2.0 釋出。"
 OWN_NOTICES = ["LICENSE", "DATA-SOURCES.md"]  # this project's own licence and its list of data sources
 
-NOTICE = """# 地理出圖 {version}
+NOTICE = """# Chalkmap 地理出圖 {version}
 
-地理出圖（geo-teacher-maps）Copyright 2026 Williams Liu (twilliamsliu)，以 Apache License 2.0 釋出，全文在本資料夾的 `LICENSE`。
+Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache License 2.0 釋出，全文在本資料夾的 `LICENSE`。
 這個應用程式另外包含下列元件與圖資，各有自己的授權；授權全文都在本資料夾裡。
-每份圖資的資料集編號、下載網址、檢查碼與加工方式列在 `DATA-SOURCES.md`。
+每份圖資的資料集編號、取得來源、檢查碼與加工方式列在 `DATA-SOURCES.md`。
 
 ## 程式
 
 - RustGIS 命令列工具 0.6.0（出圖引擎，未修改）：Apache-2.0，https://github.com/opengeos/RustGIS ，授權全文在 `rustgis/`。
-- CPython {python}（執行環境，未修改）：PSF-2.0，https://github.com/astral-sh/python-build-standalone ，授權全文在 `python/LICENSE.cpython.txt`。
+- CPython {python}（執行環境，未修改）：PSF-2.0，https://github.com/astral-sh/python-build-standalone ，授權全文在 `python/LICENSE.cpython.txt`；CPython 本身內含的其他軟體（例如 Mersenne Twister、SipHash）的授權在 `python/LICENSE.cpython-incorporated.txt`。
 - CPython 執行環境內含的函式庫 bzip2、Expat、libedit、libffi、liblzma（XZ Utils）、libuuid、mpdecimal、ncurses、OpenSSL 3、SQLite、zlib、Zstandard：各自的授權，全文在 `python/`。
 - 色票 ColorBrewer 2.0，Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University：Apache-2.0，https://colorbrewer2.org 。
 - 色票 viridis：CC0，https://github.com/BIDS/colormap 。
@@ -108,7 +130,7 @@ NOTICE = """# 地理出圖 {version}
   https://github.com/lxgw/LxgwWenkaiTC 。Klee 是 Fontworks 的商標。
 - jf open 粉圓 2.1：Copyright (c) 2010 MOTOYA CO.,LTD.；Copyright (c) 2011-2016 The Varela Round Project Authors；
   Copyright (c) 2020-2024 justfont Co., LTD.。https://github.com/justfont/open-huninn-font 。
-  漢字部分衍生自以 Apache License 2.0 釋出的 Kosugi Maru。保留字型名稱：'open huninn'、'huninn'、'Varela'、'Varela Round'，修改過的字型不得使用這些名稱。
+  漢字部分衍生自以 Apache License 2.0 釋出的 Kosugi Maru（說明在 `fonts/jf-openhuninn/`，Apache License 2.0 全文在本資料夾的 `LICENSE`）。保留字型名稱：'open huninn'、'huninn'、'Varela'、'Varela Round'，修改過的字型不得使用這些名稱。
 - 芫荽（Iansui）1.012：Copyright 2025 The Iansui Project Authors，衍生自 Klee One（Copyright 2020 The Klee Project Authors）。
   https://github.com/ButTaiwan/iansui 。Klee 是 Fontworks 的商標。
 
@@ -127,13 +149,12 @@ NOTICE = """# 地理出圖 {version}
 - 內政部國土測繪中心 [2026] [臺灣鐵路，1150409 版；臺鐵車站，1151110 版]
 - 內政部國土測繪中心 [2024] [高速鐵路，1130417 版]；[2021] [高鐵車站，1101208 版]
 - 內政部國土測繪中心 [2026] [捷運、捷運車站，1151110 版；輕軌捷運，1150409 版；輕軌捷運車站]
-- 內政部國家公園署 [2026] [國家公園地理資訊圖層彙整（各園區最新計畫圖，合併成園區外框）；重要濕地範圍圖，1150109 版]
-- 農業部林業及自然保育署 [2026] [自然保留區 1152、自然保護區 1151、陸域野生動物保護區 1141、陸域野生動物重要棲息環境 1151]
+- 內政部國家公園署 [2026] [國家公園地理資訊圖層彙整（各園區最新計畫圖，合併成園區外框）；國家重要濕地（重要濕地範圍圖），1150109 版]
+- 農業部林業及自然保育署 [2026] [自然保留區，1152 版；自然保護區，1151 版；野生動物保護區，1141 版；野生動物重要棲息環境，1151 版]
 - 農業部農村發展及水土保持署 [2026] [115年度1753條土石流潛勢溪流圖及影響範圍圖、115年度94處大規模崩塌潛勢區]
-- 經濟部地質調查及礦業管理中心 [2021] [活動斷層分布圖（臺灣活動斷層 GIS 查詢系統之圖層）]（2025 年修訂未改斷層位置；依該中心臺灣活動斷層網站之政府網站資料開放宣告與資料集 5976 之政府資料開放授權條款利用）
 - 經濟部產業發展署 [2026] [登記工廠名錄，115 年 10 月]（只帶各縣市、鄉鎮市區、各產業的工廠家數；名錄本身與其中的負責人姓名不隨程式散布）
 - 交通部中央氣象署 [2026] [地震目錄（E-A0073-002），1990–2025 年]（只取規模 5 以上）
-- 中央氣象署 [2024] [月平均-地面測站資料（C-B0027-001）、測站基本資料（C-B0074-001）]（有人氣象站 1991–2020 年月平均）
+- 交通部中央氣象署 [2026] [月平均-地面測站資料（C-B0027-001）；氣象測站基本資料（C-B0074-001），2026 年 11 月下載]（有人氣象站 1991–2020 年月平均）
 - 國家科學及技術委員會 [2026] [網格化觀測溫度月資料、網格化觀測雨量月資料]（由國家災害防救科技中心開放資料服務下載；算成 1991–2020 年平均）
 - 外交部 [2026] [外交部全球資訊網地區與國家中英文名稱對照表，2026 年 11 月下載]
 - 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 {numbers[river-channels]}，見下方「河川圖資的授權」）
@@ -148,10 +169,11 @@ NOTICE = """# 地理出圖 {version}
 
 ### 使用者自己加裝的資料（不隨程式散布）
 
-地形（數值地形模型）的圖資**不包含在這個應用程式裡**。使用者自行從機關網站下載後，在「圖資管理」加裝；
-本程式只在使用者的電腦上讀取、檢查與轉換，不會散布這份資料，也不會連上網路下載。
+地形（數值地形模型）與活動斷層的圖資**不包含在這個應用程式裡**。使用者自行向機關取得後，在「圖資管理」加裝；
+本程式只在使用者的電腦上讀取、檢查與轉換，不會散布這些資料，也不會連上網路下載。
 
 - 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]（資料集 {numbers[elevation]}）
+- 經濟部地質調查及礦業管理中心 [2021] [臺灣活動斷層 GIS 查詢系統之活動斷層圖層（fault_4326_v2.json），2021 年版]（授權沒有明確涵蓋這份線資料的再散布，本程式不附上）
 
 上面是本程式認得的版本。加裝其他版本時，地圖下方的資料來源會印出實際加裝的版本。
 
@@ -211,11 +233,87 @@ def copy(source: Path, target: Path) -> None:
         shutil.copy2(source, target)
 
 
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def tree_digest(root: Path) -> tuple:
+    """(SHA-256, number of entries) of a folder: every file's path and checksum, every symbolic link's path and
+    target, in order of path. What copy() leaves out (UNHASHED, *.pyc) is left out here too."""
+    lines = []
+    for path in sorted(root.rglob("*"), key=lambda p: p.relative_to(root).as_posix()):
+        name = path.relative_to(root).as_posix()
+        if any(part in UNHASHED for part in path.relative_to(root).parts) or path.suffix == ".pyc":
+            continue
+        if path.is_symlink():
+            lines.append(f"L {name} {os.readlink(path)}")
+        elif path.is_file():
+            lines.append(f"F {name} {sha256_of(path)}")
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest(), len(lines)
+
+
+def mismatch(what: str, path: Path, wanted: str, found: str) -> None:
+    sys.exit(f"{what} is not the pinned one: {path}\n  pinned   {wanted}\n  found    {found}\n"
+             f"Put the release named in {PINS_FILE.name} in its place, or, upgrading on purpose, record the new one there.")
+
+
+def check_engine(pins: dict = PINS["engine"], folder: Path = ENGINE, tarball: Path = ENGINE_TARBALL) -> None:
+    """Stops the build unless the engine is the release pinned: its program, and the release's archive if it is
+    kept (tools/dist), whose copy of the program must be the same."""
+    binary = folder / pins["binary"]["path"]
+    if not binary.is_file():
+        sys.exit(f"missing: {binary}")
+    found = sha256_of(binary)
+    if found != pins["binary"]["sha256"]:
+        mismatch("the engine", binary, pins["binary"]["sha256"], found)
+    if not tarball.exists():
+        sys.stdout.write(f"note: {tarball} is not here; the engine was checked by its own checksum only\n")
+        return
+    found = sha256_of(tarball)
+    if found != pins["tarball"]["sha256"]:
+        mismatch("the engine's release archive", tarball, pins["tarball"]["sha256"], found)
+    member = f"{pins['folder']}/{pins['binary']['path']}"
+    with tarfile.open(tarball) as archive:
+        source = archive.extractfile(member)
+        if source is None:
+            sys.exit(f"{tarball} has no {member}")
+        digest = hashlib.sha256()
+        for block in iter(lambda: source.read(1 << 20), b""):
+            digest.update(block)
+    if digest.hexdigest() != pins["binary"]["sha256"]:
+        mismatch(f"the engine in {tarball.name}", binary, pins["binary"]["sha256"], digest.hexdigest())
+
+
+def check_python(runtime: Path, pins: dict = PINS["python"]) -> None:
+    """Stops the build unless the runtime given is the release pinned: its interpreter and its library."""
+    for key in ("binary", "library"):
+        file = runtime / pins[key]["path"]
+        if not file.is_file():
+            sys.exit(f"--python: no {pins[key]['path']} in {runtime} (the pinned runtime is CPython {pins['version']})")
+        found = sha256_of(file)
+        if found != pins[key]["sha256"]:
+            mismatch("the Python runtime", file, pins[key]["sha256"], found)
+
+
+def check_bundled_python(target: Path, pins: dict = PINS["python"]) -> None:
+    """Stops the build unless the runtime as put in the application (with PYTHON_UNUSED taken out) is, file for
+    file, the one pinned: a changed module of the standard library is caught as well as a changed interpreter."""
+    found, count = tree_digest(target)
+    wanted = pins["bundled_tree"]
+    if (found, count) != (wanted["sha256"], wanted["entries"]):
+        mismatch("the Python runtime's files", target, f"{wanted['sha256']} ({wanted['entries']} entries)", f"{found} ({count} entries)")
+
+
 def add_python(runtime: Path, target: Path) -> str:
     """Copies the runtime without the parts the editor never uses. Returns its version."""
     binary = runtime / "bin/python3"
     if not binary.exists():
         sys.exit(f"--python: no bin/python3 in {runtime}")
+    check_python(runtime)
     copy(runtime, target)
     for pattern in PYTHON_UNUSED:
         for path in sorted(target.glob(pattern)):
@@ -223,6 +321,7 @@ def add_python(runtime: Path, target: Path) -> str:
                 shutil.rmtree(path)
             else:
                 path.unlink()
+    check_bundled_python(target)
     return next((p.name.removeprefix("python") for p in (target / "lib").glob("python3.*")), "3")
 
 
@@ -233,6 +332,9 @@ def add_fonts(resources: Path) -> None:
                 copy(file, resources / "fonts/Library/Fonts" / file.name)      # the engine scans $HOME/Library/Fonts
             elif file.name in LICENCE_NAMES:
                 copy(file, resources / "licenses/fonts" / folder / file.name)
+        notes = REPO / "packaging/licenses/fonts" / folder
+        for file in sorted(notes.iterdir()) if notes.is_dir() else []:
+            copy(file, resources / "licenses/fonts" / folder / file.name)     # what the program says of the font's own licence
 
 
 def add_carried(resources: Path) -> None:
@@ -258,12 +360,12 @@ def add_drawn(resources: Path, version: str) -> None:
     Templates that draw the elevation model are passed over (see DRAW_TEMPLATES). Both are named as the
     installed program will name them (geomaps.templates, geomaps.prepare): it runs here as if installed.
     """
-    with tempfile.TemporaryDirectory(prefix="geomaps-build-") as cache:
+    with tempfile.TemporaryDirectory(prefix="chalkmap-build-") as cache:
         # A packs folder of its own, empty: the builder's own added data must not end up in the application.
         # The rivers are read from the application's carried folder, put in before (add_carried).
         subprocess.run([sys.executable, "-c", DRAW_TEMPLATES, str(REPO), str(resources / "data/thumbnails"), version], check=True,
-                       env={**os.environ, "GEOMAPS_RESOURCES": str(resources), "GEOMAPS_CACHE": cache,
-                            "GEOMAPS_PACKS": str(Path(cache) / "no-packs")})
+                       env={**os.environ, "CHALKMAP_RESOURCES": str(resources), "CHALKMAP_CACHE": cache,
+                            "CHALKMAP_PACKS": str(Path(cache) / "no-packs")})
         for file in sorted(Path(cache).glob("*.geojson")):
             if file.name.startswith(PREPARED_KINDS):
                 copy(file, resources / "data/prepared" / file.name)
@@ -286,10 +388,18 @@ def shipped_added_data(resources: Path) -> list:
     return sorted(str(f.relative_to(resources)) for f in (resources / "data").rglob("*") if f.name.startswith(ADDED_DATA_NAMES))
 
 
+def not_carried(resources: Path) -> list:
+    """Files under the application's data that it must not carry (NOT_CARRIED): there must be none."""
+    return sorted(str(f.relative_to(resources)) for f in (resources / "data").rglob("*") if f.name in NOT_CARRIED)
+
+
 def info_plist(version: str) -> dict:
     """What the system reads about the application: how to start it, which files are its own, its language."""
     return {
-        "CFBundleName": APP_NAME, "CFBundleDisplayName": APP_NAME, "CFBundleIdentifier": BUNDLE_ID,
+        # The names the system shows come from zh-Hant.lproj (build): these are the ones it falls back on,
+        # and the Finder shows the localised one only while the folder is named as these say (Chalkmap.app).
+        "CFBundleName": BUNDLE_NAME, "CFBundleDisplayName": BUNDLE_NAME, "LSHasLocalizedDisplayName": True,
+        "CFBundleIdentifier": BUNDLE_ID,
         "CFBundleExecutable": EXECUTABLE, "CFBundleIconFile": ICON, "CFBundlePackageType": "APPL",
         "CFBundleVersion": version, "CFBundleShortVersionString": version, "CFBundleInfoDictionaryVersion": "6.0",
         "LSMinimumSystemVersion": MINIMUM_MACOS, "LSArchitecturePriority": ["arm64"],
@@ -302,7 +412,7 @@ def info_plist(version: str) -> dict:
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
         "UTExportedTypeDeclarations": [{
             "UTTypeIdentifier": RECIPE_TYPE, "UTTypeDescription": RECIPE_KIND, "UTTypeConformsTo": ["public.json"],
-            "UTTypeTagSpecification": {"public.filename-extension": [RECIPE_EXTENSION]}}],
+            "UTTypeTagSpecification": {"public.filename-extension": [RECIPE_EXTENSION, OLD_RECIPE_EXTENSION]}}],
         "CFBundleDocumentTypes": [{
             "CFBundleTypeName": RECIPE_KIND, "CFBundleTypeRole": "Editor", "LSHandlerRank": "Owner",
             "LSItemContentTypes": [RECIPE_TYPE]}, {
@@ -349,7 +459,8 @@ def verify(app: Path) -> None:
 
 def build(runtime: Path, out: Path) -> Path:
     version = (REPO / "VERSION").read_text(encoding="utf-8").strip()
-    app = out / f"{APP_NAME}.app"
+    check_engine()                       # before anything is built: a wrong engine stops the build at once
+    app = out / f"{BUNDLE_NAME}.app"
     if app.exists():
         shutil.rmtree(app)
     contents = app / "Contents"
@@ -358,6 +469,8 @@ def build(runtime: Path, out: Path) -> Path:
         copy(REPO / part, resources / "app" / part)
     python_version = add_python(runtime, resources / "python")
     copy(ENGINE / "rustgis-cli", resources / "engine/rustgis-cli")
+    if sha256_of(resources / "engine/rustgis-cli") != PINS["engine"]["binary"]["sha256"]:      # changed since it was checked
+        mismatch("the engine", resources / "engine/rustgis-cli", PINS["engine"]["binary"]["sha256"], sha256_of(resources / "engine/rustgis-cli"))
     copy(ENGINE / "LICENSE", resources / "licenses/rustgis/LICENSE")
     copy(ENGINE / "THIRD-PARTY-LICENSES.txt", resources / "licenses/rustgis/THIRD-PARTY-LICENSES.txt")
     copy(REPO / "packaging/licenses/python", resources / "licenses/python")      # libraries compiled into the runtime
@@ -371,13 +484,15 @@ def build(runtime: Path, out: Path) -> Path:
     add_drawn(resources, version)
     if shipped_added_data(resources):
         sys.exit(f"the application would carry data the teacher adds: {shipped_added_data(resources)}")
+    if not_carried(resources):
+        sys.exit(f"the application would carry data it must not: {not_carried(resources)}")
     (resources / "licenses/NOTICE.md").write_text(notice(version, python_version), encoding="utf-8")
 
     compile_shell(contents / "MacOS" / EXECUTABLE)
     copy(REPO / "packaging" / f"{ICON}.icns", resources / f"{ICON}.icns")
     (resources / f"{LANGUAGE}.lproj").mkdir()
     (resources / f"{LANGUAGE}.lproj/InfoPlist.strings").write_text(
-        f'CFBundleName = "{APP_NAME}";\nCFBundleDisplayName = "{APP_NAME}";\n', encoding="utf-16")
+        f'CFBundleName = "{DISPLAY_NAME}";\nCFBundleDisplayName = "{DISPLAY_NAME}";\n', encoding="utf-16")
     (contents / "PkgInfo").write_text("APPL????", encoding="ascii")
     with open(contents / "Info.plist", "wb") as f:
         plistlib.dump(info_plist(version), f)
@@ -389,7 +504,7 @@ def build(runtime: Path, out: Path) -> Path:
 def archive(app: Path) -> Path:
     """A zip that keeps permissions and symbolic links, as Finder's Compress does."""
     version = (REPO / "VERSION").read_text(encoding="utf-8").strip()
-    target = app.parent / f"geo-teacher-maps-{version}-mac-arm64.zip"
+    target = app.parent / ARCHIVE_NAME.format(version=version)
     target.unlink(missing_ok=True)
     subprocess.run(["ditto", "-c", "-k", "--keepParent", str(app), str(target)], check=True)
     return target

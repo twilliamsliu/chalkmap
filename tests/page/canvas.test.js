@@ -1,7 +1,7 @@
 // The canvas: a map is first worked on with no paper, the map alone filling the desk; "排版出圖" goes over to
 // the sheet, which shows what the canvas showed until it is given a view of its own.
 
-const onScreen = () => window.geomapsEditor && $("layout-mode").getAttribute("aria-pressed") === "false";
+const onScreen = () => window.chalkmapEditor && $("layout-mode").getAttribute("aria-pressed") === "false";
 
 test("a map starts on the canvas: the map alone, its legend beside it, no paper", async () => {
   await start("density", false);
@@ -13,7 +13,7 @@ test("a map starts on the canvas: the map alone, its legend beside it, no paper"
 });
 
 test("moving the canvas changes the canvas's view, and the sheet then shows the same ground", async () => {
-  window.geomapsEditor.zoomBy(1.5);
+  window.chalkmapEditor.zoomBy(1.5);
   await drawn();
   let recipe = await recipeNow();
   check(recipe.canvas && recipe.view === null, "the canvas's own view, the sheet's untouched");
@@ -35,7 +35,7 @@ test("the panel put away gives the canvas more room: drawn again to fill it, and
   check(before && before.width > 0, "a canvas of a size");
   await until(() => !working(), "the page to be free");
   awaited = finished();                       // the canvas came back in the test before without being waited for by count
-  window.geomapsEditor.run("togglePanel");
+  window.chalkmapEditor.run("togglePanel");
   try {
     await drawn("the canvas drawn again for the wider desk");
     const after = (await recipeNow()).canvas;
@@ -43,7 +43,7 @@ test("the panel put away gives the canvas more room: drawn again to fill it, and
     equal(after.center, before.center, "on the same ground");
     await canBe({ undo: true });
   } finally {
-    window.geomapsEditor.run("togglePanel");
+    window.chalkmapEditor.run("togglePanel");
     await drawn("the canvas again with the panel back");
   }
 });
@@ -130,16 +130,16 @@ test("a map opened from a file is first seen on the canvas, and moved there", as
   $("layout-mode").click();
   await until(() => !working() && document.querySelector("#spots .spot"), "the sheet, before the file is opened");
   const asked = heard.filter((news) => news.kind === "unsaved").length;
-  window.geomapsEditor.openRecipe("畫布.geomap", JSON.stringify({ title: "畫布測試" }), 4);
+  window.chalkmapEditor.openRecipe("畫布.chalkmap", JSON.stringify({ title: "畫布測試" }), 4);
   const question = () => heard.filter((news) => news.kind === "unsaved").length > asked;
-  await until(() => question() || status() === "已打開 畫布.geomap", "the file to open, or the question about changes first");
-  if (question()) window.geomapsEditor.proceed();
-  await until(() => status() === "已打開 畫布.geomap", "the file to open");
+  await until(() => question() || status() === "已打開 畫布.chalkmap", "the file to open, or the question about changes first");
+  if (question()) window.chalkmapEditor.proceed();
+  await until(() => status() === "已打開 畫布.chalkmap", "the file to open");
   equal([$("layout-mode").textContent, Boolean(document.querySelector("#spots .spot"))], ["排版出圖", false], "on the canvas, with no paper");
   await canBe({ view: true });
   await until(() => !working(), "the page to be free");
   awaited = finished();
-  window.geomapsEditor.zoomBy(1.5);
+  window.chalkmapEditor.zoomBy(1.5);
   await drawn("the zoomed canvas");
   const recipe = await recipeNow();
   check(recipe.canvas && recipe.view === null, `the canvas's view moved, not the sheet's: ${JSON.stringify([recipe.canvas, recipe.view])}`);

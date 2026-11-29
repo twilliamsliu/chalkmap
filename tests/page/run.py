@@ -32,7 +32,7 @@ FILE_PATIENCE_SECONDS = 480
 
 def shell(folder: Path) -> Path:
     """The development shell, compiled from this checkout."""
-    program = folder / "GeoMapsShell-test"
+    program = folder / "Chalkmap-test"
     subprocess.run(["swiftc", "-swift-version", "5", "-O", "-target", "arm64-apple-macos13.0",
                     *(str(source) for source in SHELL_SOURCES), "-o", str(program)], check=True)
     return program
@@ -107,7 +107,7 @@ def main() -> int:
         print("no such test file")
         return 2
     failed = total = 0
-    with tempfile.TemporaryDirectory(prefix="geomaps-page-test-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="chalkmap-page-test-") as temporary:
         folder = Path(temporary)
         program = shell(folder)
         for file in files:

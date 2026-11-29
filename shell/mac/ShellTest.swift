@@ -112,7 +112,7 @@ final class ShellTest {
     }
 
     private func lostSavedToFile() async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shell-test-\(UUID().uuidString).geomap")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shell-test-\(UUID().uuidString).chalkmap")
         defer { try? FileManager.default.removeItem(at: file) }
         try #"{"title": "殼層測試"}"#.write(to: file, atomically: true, encoding: .utf8)
         try await skipWelcome()
@@ -161,7 +161,7 @@ final class ShellTest {
 
     /// The first screen is up, with nothing in front of it: the terms are agreed to in the test's own folder (tests/page/run.py).
     private func skipWelcome() async throws {
-        try await untilPage("the first screen", "return Boolean(window.geomapsEditor && document.querySelector('[data-template=\"density\"]'))")
+        try await untilPage("the first screen", "return Boolean(window.chalkmapEditor && document.querySelector('[data-template=\"density\"]'))")
         _ = await page("const later = document.getElementById('tour-later'); if (later && later.offsetParent) later.click(); return true")
     }
 
@@ -173,7 +173,7 @@ final class ShellTest {
 
     /// The map moved, as a pinch would: the page counts it a change once it is drawn.
     private func change() async throws {
-        _ = await page("window.geomapsEditor.zoomBy(1.5); return true")
+        _ = await page("window.chalkmapEditor.zoomBy(1.5); return true")
         try await untilDrawn("the drawing of the change")
         try await until("the change to be known") { self.editor.state.edited }
     }

@@ -80,7 +80,7 @@ test("Undo in the import takes back the typing", async () => {
   document.execCommand("insertText", false, "打錯的標題");
   equal(box.value, "打錯的標題", "typed");
   await canBe({ undo: true });
-  window.geomapsEditor.run("undo");
+  window.chalkmapEditor.run("undo");
   equal(box.value, "國小校數", "the typing is undone");
   check($("importer").open, "the import is still up");
 });

@@ -66,8 +66,8 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     static let size = NSSize(width: 1360, height: 860)
     static let minimumSize = NSSize(width: 1100, height: 680)
     static let frameName = "editor"
-    static let recipeExtension = "geomap"
-    static let recipeExtensions = [recipeExtension, "json"]
+    static let recipeExtension = "chalkmap"
+    static let recipeExtensions = [recipeExtension, "geomap", "json"]       // .geomap: recipe files saved until 0.18.0
     static let layerExtensions = ["kml", "kmz", "gpx", "geojson", "json", "csv", "txt", "tsv", "zip"]   // a layer of the user's own (geomaps/userdata.py)
     static let dataExtensions = ["zip", "tif", "tiff"]          // and folders: what the agencies' downloads come as (geomaps/intake.py)
     static let largestRecipeBytes = 200_000                     // the server takes a request of at most 256 KB
@@ -75,7 +75,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     static let saveStartSeconds = 3.0                           // how long a save asked for on closing has to reach its panel
     static let readyAnywaySeconds = 4.0                         // take the splash away even if the page has not spoken
     static let reloadsAllowed = 3                               // times the page is started again after its process died
-    static let messageName = "geomaps"
+    static let messageName = "chalkmap"
     static let themeKey = "theme"                               // the page's theme preference, kept for the next launch's splash
 
     private struct Saving {
@@ -151,7 +151,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         splash.frame = holder.bounds
         holder.addSubview(web)
         holder.addSubview(splash)
-        window.title = Text.appName
+        window.title = Text.productName
         window.backgroundColor = Splash.background
         wear(UserDefaults.standard.string(forKey: Self.themeKey))      // as the page was last left; it says again once loaded
         window.contentView = holder
@@ -178,9 +178,11 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         splash?.say(step)
     }
 
-    /// Loads the editor from its server. `fragment` skips the first screen (for checking a build).
-    func load(port: Int, fragment: String? = nil) {
+    /// Loads the editor from its server. `token` is the server's for this run: the page reads it from its address
+    /// and sends it with every request (editor/static/api.js). `fragment` skips the first screen (for checking a build).
+    func load(port: Int, token: String, fragment: String? = nil) {
         var address = URLComponents(string: "http://127.0.0.1:\(port)/")!
+        address.queryItems = [URLQueryItem(name: "token", value: token)]        // editor/host.py TOKEN_PARAMETER
         address.fragment = fragment
         home = address.url
         if let home { web.load(URLRequest(url: home)) }
@@ -207,10 +209,10 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
 
     // MARK: Talking with the page
 
-    /// Calls one of the functions the page offers a shell (`window.geomapsEditor` in editor/static/app.js).
+    /// Calls one of the functions the page offers a shell (`window.chalkmapEditor` in editor/static/app.js).
     private func ask(_ function: String, _ arguments: Any...) {
         if muted { return }
-        web.callAsyncJavaScript("if (window.geomapsEditor) window.geomapsEditor[name](...values)", arguments: ["name": function, "values": arguments],
+        web.callAsyncJavaScript("if (window.chalkmapEditor) window.chalkmapEditor[name](...values)", arguments: ["name": function, "values": arguments],
                                 in: nil, in: .page, completionHandler: nil)
     }
 
@@ -218,10 +220,10 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         ask("run", command.rawValue)
     }
 
-    /// Calls `ready` once the editor page has started (it offers `geomapsEditor` from then on), looking again
+    /// Calls `ready` once the editor page has started (it offers `chalkmapEditor` from then on), looking again
     /// until it has. A page that never starts is the caller's to give up on.
     func whenPageIsUp(_ ready: @escaping () -> Void) {
-        web.evaluateJavaScript("Boolean(window.geomapsEditor)") { [weak self] value, _ in
+        web.evaluateJavaScript("Boolean(window.chalkmapEditor)") { [weak self] value, _ in
             if value as? Bool == true { return ready() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.whenPageIsUp(ready) }
         }
@@ -336,7 +338,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         if state.documentName == nil { documentFile = nil }     // a new map: it has no file yet
         let named = documentFile.flatMap { $0.lastPathComponent == state.documentName ? $0 : nil }
         window.representedURL = named
-        window.title = state.documentName ?? (state.started ? Text.untitled : Text.appName)
+        window.title = state.documentName ?? (state.started ? Text.untitled : Text.productName)
         window.isDocumentEdited = state.edited
     }
 
@@ -526,7 +528,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         panel.nameFieldStringValue = suggestedFilename
         if let type = UTType(filenameExtension: (suggestedFilename as NSString).pathExtension) {
             panel.allowedContentTypes = [type]
-            // A type the system has no declaration for (.geomap, until the packaged application declares it)
+            // A type the system has no declaration for (.chalkmap, until the packaged application declares it)
             // is not recognised in the name, and the panel would add the extension a second time.
             if type.isDynamic { panel.nameFieldStringValue = (suggestedFilename as NSString).deletingPathExtension }
         }
@@ -540,7 +542,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         /// Where the download is written until it is complete, or nil (and the page told) if that cannot be arranged.
         let begin: (URL) -> URL? = { [weak self] destination in
             guard let self else { return nil }
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("geomaps-\(UUID().uuidString)")
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chalkmap-\(UUID().uuidString)")
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             } catch {
@@ -662,7 +664,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
             answered = true
             if edited { self.askAboutChanges(before: .close) } else { self.close() }
         }
-        web.callAsyncJavaScript("return window.geomapsEditor ? window.geomapsEditor.leaving() : false", arguments: [:], in: nil, in: .page) { [weak self] result in
+        web.callAsyncJavaScript("return window.chalkmapEditor ? window.chalkmapEditor.leaving() : false", arguments: [:], in: nil, in: .page) { [weak self] result in
             decide((try? result.get()) as? Bool ?? self?.state.edited ?? false)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.leavingAnswerSeconds) { [weak self] in decide(self?.state.edited ?? false) }

@@ -9,14 +9,14 @@ const pack = (id) => $("packs").querySelector(`[data-pack="${id}"]`);
 const result = () => $("packs-result").textContent;
 
 test("the rivers template is open from the first launch; those needing the elevation model are not", async () => {
-  await until(() => window.geomapsEditor && card("density"), "the first screen");
+  await until(() => window.chalkmapEditor && card("density"), "the first screen");
   equal(card("rivers").dataset.locked, "false", "rivers");
   for (const id of ["contours", "region"]) equal(card(id).dataset.locked, "true", `${id} locked`);
   check(card("region").textContent.includes("需要加裝地形圖資"), `region asks only for the elevation model: ${card("region").textContent}`);
 });
 
 test("the data dialog says the rivers come with the program, and offers no removing them", async () => {
-  window.geomapsEditor.run("packs");
+  window.chalkmapEditor.run("packs");
   await until(() => $("packs").open && pack("rivers"), "the data dialog");
   equal(pack("rivers").dataset.state, "carried", "the rivers' state");
   check(pack("rivers").textContent.includes("程式內附"), `says so: ${pack("rivers").textContent}`);
@@ -28,7 +28,7 @@ test("the data dialog says the rivers come with the program, and offers no remov
 });
 
 test("the rivers' zips dropped on the window are not added again, and the teacher is told why", async () => {
-  window.geomapsEditor.addData(RIVERS);
+  window.chalkmapEditor.addData(RIVERS);
   await until(() => result().includes("程式已經附上"), "the answer", ADDING_PATIENCE_MS);
   equal(pack("rivers").dataset.state, "carried", "the rivers' state");
   $("packs-done").click();

@@ -2,14 +2,14 @@
 // The terms on a first launch: they cannot be put aside, and what comes meanwhile waits for them.
 
 test("closed by other means than its buttons, the terms come straight back", async () => {
-  await until(() => window.geomapsEditor && $("welcome").open, "the terms");
+  await until(() => window.chalkmapEditor && $("welcome").open, "the terms");
   $("welcome").close();                      // as a browser may on a second Escape
   await until(() => $("welcome").open, "the terms to come back");
   check(!$("welcome-terms").hidden, "at the terms");
 });
 
 test("a file opened from the Finder before they are agreed to waits, and opens once they are", async () => {
-  window.geomapsEditor.openRecipe("等條款的圖.geomap", JSON.stringify({ title: "等條款的圖" }), 4);
+  window.chalkmapEditor.openRecipe("等條款的圖.chalkmap", JSON.stringify({ title: "等條款的圖" }), 4);
   await sleep(1500);
   check(onGallery() && !$("wait").open, "nothing is opened under the terms");
   $("terms-accept").click();
@@ -17,12 +17,12 @@ test("a file opened from the Finder before they are agreed to waits, and opens o
   await sleep(800);
   check(onGallery(), "nor while the dialog is still up");
   $("tour-later").click();
-  await until(() => status() === "已打開 等條款的圖.geomap", "the file to open once the dialog is put away");
+  await until(() => status() === "已打開 等條款的圖.chalkmap", "the file to open once the dialog is put away");
   await canBe({ save: true });
 });
 
 test("in the tour, Tab goes round the card and stays in it", async () => {
-  window.geomapsEditor.run("tour");
+  window.chalkmapEditor.run("tour");
   await until(() => !$("tour").hidden && $("tour").dataset.step === "sheet", "the tour");
   const order = [];
   for (let at = 0; at < 4; at += 1) {

@@ -3,7 +3,7 @@
 // selection). The theme and the side of the settings panel are the user's, kept by prefs.js.
 (function () {
   var root = document.documentElement;
-  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.geomaps) root.dataset.hosted = "true";
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.chalkmap) root.dataset.hosted = "true";
   var theme = "system";
   try { theme = localStorage.getItem("pref.theme") || theme; } catch (error) { /* storage is off */ }
   var dark = theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
