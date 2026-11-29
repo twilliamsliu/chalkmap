@@ -8,6 +8,7 @@ import re
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
+from xml.parsers import expat
 
 TAG = re.compile(r"^\{[^}]*\}")
 MOST_BYTES = 20_000_000
@@ -83,10 +84,48 @@ def properties(placemark) -> dict:
     return out
 
 
+REFUSED = "這個檔案裡有文件型別宣告（DOCTYPE），為了安全不讀"
+
+
+class _Declared(Exception):
+    """A document type, or an entity, met while reading the prolog."""
+
+
+class _Begun(Exception):
+    """The first element has begun: no document type can follow it."""
+
+
 def refuse_declarations(data: bytes) -> None:
-    """A KML or GPX has no need of a document type: one can declare entities that expand to gigabytes when read."""
+    """A KML or GPX has no need of a document type: one can declare entities that expand to gigabytes when read.
+
+    Looked for by the same reader ElementTree uses (expat), so in whatever encoding the file is written (UTF-16
+    with or without a byte order mark, an encoding named in the XML declaration): a search of the bytes for
+    `<!DOCTYPE` would miss one spelt in two bytes a letter. Reading stops at the first element, where a
+    document type can no longer be; a file that does not read is left for the parse to say so.
+    """
     if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-        raise KmlError("這個檔案裡有文件型別宣告（DOCTYPE），為了安全不讀")
+        raise KmlError(REFUSED)
+
+    def declared(*_) -> None:
+        raise _Declared()
+
+    def begun(*_) -> None:
+        raise _Begun()
+    reader = expat.ParserCreate(None, "}")             # as ElementTree makes it, so it reads the file as the parse will
+    reader.StartDoctypeDeclHandler = declared
+    reader.EntityDeclHandler = declared
+    reader.UnparsedEntityDeclHandler = declared
+    reader.NotationDeclHandler = declared
+    reader.ElementDeclHandler = declared
+    reader.AttlistDeclHandler = declared
+    reader.ExternalEntityRefHandler = declared
+    reader.StartElementHandler = begun
+    try:
+        reader.Parse(data, True)
+    except _Declared:
+        raise KmlError(REFUSED) from None
+    except (_Begun, expat.ExpatError):
+        return
 
 
 def parse(data: bytes) -> dict:

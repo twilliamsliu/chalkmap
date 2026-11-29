@@ -1,7 +1,7 @@
 // A drawing that may take a while: says which step it is at and how long it has been, and offers to
 // call it off. Over the sheet for a preview, which leaves the settings free; in front of everything
 // for an export, a print or a file being opened, where nothing else should be touched meanwhile.
-import { postJson } from "./api.js";
+import { getFromServer, postJson } from "./api.js";
 
 export const RENDER_PATIENCE_MS = 120000;   // how long a drawing may take before the page gives up on it
 
@@ -28,7 +28,7 @@ export async function cancelJob(job) {
 
 async function stageOf(job) {
   try {
-    const response = await fetch(`/api/progress?job=${encodeURIComponent(job)}`, { signal: AbortSignal.timeout(TICK_MS * 4) });
+    const response = await getFromServer(`/api/progress?job=${encodeURIComponent(job)}`, AbortSignal.timeout(TICK_MS * 4));
     return response.ok ? (await response.json()).stage || "" : "";
   } catch { return ""; }
 }

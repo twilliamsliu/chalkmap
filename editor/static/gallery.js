@@ -1,5 +1,6 @@
 // The first screen: a wall of ready-made maps. Picking one and pressing Start draws it; everything
 // about it can then be changed in the inspector. The last card leads to the same choices one by one.
+import { apiAddress } from "./api.js";
 import { pageName, pageChoice } from "./papers.js";
 import { el } from "./elements.js";
 
@@ -28,14 +29,16 @@ function mountains() {
 }
 
 function picture(template) {
-  const image = el("img", { src: `/api/thumbnail/${encodeURIComponent(template.id)}`, alt: "", loading: "lazy", draggable: "false" });
+  // An <img> sends no header of its own: the token goes in the picture's address (api.js).
+  const path = `/api/thumbnail/${encodeURIComponent(template.id)}`;
+  const image = el("img", { src: apiAddress(path), alt: "", loading: "lazy", draggable: "false" });
   // The first launch draws each picture as it is asked for: until then the card shows a blank sheet.
   image.addEventListener("load", () => { image.dataset.loaded = "true"; });
   // A picture that could not be drawn now (the engine was busy) is asked for once more, then given up.
   image.addEventListener("error", () => {
     if (image.dataset.again) { image.hidden = true; return; }
     image.dataset.again = "true";
-    setTimeout(() => { image.src = `${image.src.split("?")[0]}?again`; }, RETRY_MS);
+    setTimeout(() => { image.src = apiAddress(path, { again: "1" }); }, RETRY_MS);
   });
   const wide = template.recipe.page.width > template.recipe.page.height;
   return el("span", { class: "template-picture", "data-wide": wide }, [image]);
@@ -91,5 +94,5 @@ export function buildRecent(holder, list, files, open) {
   list.replaceChildren(...files.map(({ name, picture }, index) =>
     el("button", { type: "button", class: "side-item recent-item", title: name, onclick: () => open(index) },
       [picture ? el("img", { class: "recent-picture", src: picture, alt: "", draggable: "false" }) : el("span", { class: "recent-picture recent-blank", "aria-hidden": "true" }),
-        el("span", { class: "recent-name", text: name.replace(/\.geomap$/, "") })])));
+        el("span", { class: "recent-name", text: name.replace(/\.(chalkmap|geomap)$/, "") })])));
 }

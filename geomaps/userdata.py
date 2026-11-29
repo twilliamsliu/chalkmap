@@ -95,7 +95,7 @@ def through_engine(path: Path) -> dict:
         raise DataError("這個壓縮檔打不開") from error
     if len(shapefiles) != 1:
         raise DataError("壓縮檔裡要剛好有一個 SHP（連同 .shx、.dbf，最好也有 .prj）")
-    with tempfile.TemporaryDirectory(prefix="geomaps-import-") as folder:
+    with tempfile.TemporaryDirectory(prefix="chalkmap-import-") as folder:
         out = Path(folder) / "layer.geojson"
         try:
             engine.run([path], engine.cmd("share.exportLayer", {"layer": shapefiles[0], "path": str(out)}))

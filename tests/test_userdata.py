@@ -36,6 +36,30 @@ class ReadTest(unittest.TestCase):
         with self.assertRaises(userdata.DataError):
             self.read("bomb.gpx", bomb)
 
+    def test_a_document_type_is_refused_in_whatever_encoding_it_is_written(self):
+        # `<!DOCTYPE` written in UTF-16 is not those bytes: the refusal must not depend on how the file is encoded.
+        kml_bomb = ('<?xml version="1.0" encoding="{}"?><!DOCTYPE k [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;">]>'
+                    '<kml><Placemark><name>&b;</name><Point><coordinates>121.5,25.0</coordinates></Point></Placemark></kml>')
+        gpx_bomb = ('<?xml version="1.0" encoding="{}"?><!DOCTYPE g [<!ENTITY a "aaaaaaaaaa">]>'
+                    '<gpx><wpt lat="25.0" lon="121.5"><name>&a;</name></wpt></gpx>')
+        entity_only = '<?xml version="1.0" encoding="{}"?><!DOCTYPE k SYSTEM "http://example.invalid/k.dtd"><kml></kml>'
+        written = [("UTF-16", "utf-16"), ("UTF-16", "utf-16-le"), ("UTF-16", "utf-16-be"), ("UTF-8", "utf-8"),
+                   ("UTF-8", "utf-8-sig"), ("ISO-8859-1", "latin-1")]
+        for declared, codec in written:
+            for name, text in (("bomb.kml", kml_bomb), ("bomb.gpx", gpx_bomb), ("system.kml", entity_only)):
+                data = text.format(declared).encode(codec)
+                with self.subTest(name=name, codec=codec), self.assertRaises(userdata.DataError) as caught:
+                    self.read(name, data)
+                self.assertIn("DOCTYPE", str(caught.exception))
+
+    def test_a_kml_in_utf_16_without_a_document_type_is_read(self):
+        kml = ('<?xml version="1.0" encoding="UTF-16"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+               '<Placemark><name>學校</name><Point><coordinates>121.5,25.0</coordinates></Point></Placemark></Document></kml>')
+        layers = self.read("utf16.kml", kml.encode("utf-16"))
+        self.assertEqual([(l["name"], l["shape"]) for l in layers], [("utf16", "point")])
+        gpx = '<?xml version="1.0" encoding="UTF-16"?><gpx><wpt lat="25.0" lon="121.5"><name>站</name></wpt></gpx>'
+        self.assertEqual([l["shape"] for l in self.read("utf16.gpx", gpx.encode("utf-16"))], ["point"])
+
     def test_a_kmz_whose_kml_unpacks_too_large_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "big.kmz"

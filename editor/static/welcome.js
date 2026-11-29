@@ -1,7 +1,7 @@
 // The terms of use, agreed to once on this computer (editor/terms.py keeps the record), and then the offer
 // of a tour. Until they are agreed to nothing else on the page can be used: actions.js allows nothing while
 // the dialog is up, and a shell's menus follow that.
-import { postJson } from "./api.js";
+import { getFromServer, postJson } from "./api.js";
 import { $, dom, s } from "./state.js";
 import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
@@ -66,7 +66,7 @@ function problem(text) {
 // Reads the terms and whether they are agreed to here. Null when the server cannot say.
 async function fetchTerms() {
   try {
-    const response = await fetch("/api/terms");
+    const response = await getFromServer("/api/terms");
     if (!response.ok) throw new Error(`伺服器回應 ${response.status}`);
     return await response.json();
   } catch (error) {

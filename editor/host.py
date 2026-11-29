@@ -1,12 +1,17 @@
 """Being run by an application shell (shell/): which port, telling the shell it, and ending with it.
 
-The shell starts `editor/server.py --hosted`, reads the READY line for the port, and owns the window.
-The server ends when the shell's end of its standard input closes, or when told to with SIGTERM.
+The shell starts `editor/server.py --hosted`, reads the READY line for the port and the token, and owns
+the window. The server ends when the shell's end of its standard input closes, or when told to with SIGTERM.
+
+The token is made anew at every start and goes to the shell over the pipe only: never on a command line or in
+the environment, where other programs could read it. Every /api/ request must carry it (editor/server.py), so a
+program on the same Mac that is not the shell's page cannot drive the server, whatever Host or Origin it sends.
 """
 from __future__ import annotations
 
 import logging
 import os
+import secrets
 import signal
 import sys
 import threading
@@ -17,14 +22,29 @@ from geomaps import engine
 
 HOST = "127.0.0.1"
 HOSTED_PORT = 8775                             # a hosted server's first choice: see hosted_server
-READY = "geomaps-editor ready"                 # followed by the port, on standard output, once a hosted server listens
+READY = "chalkmap-editor ready"                 # followed by the port and the token, on standard output, once a hosted server listens
+TOKEN_HEADER = "X-Chalkmap-Token"               # the header every /api/ request carries the token in
+TOKEN_PARAMETER = "token"                      # the page's address carries it so (?token=...), for the page to read
 log = logging.getLogger("editor")
 
 
-def announce(port: int, stream) -> None:
-    """Tells the shell that started this server which port to open."""
-    stream.write(f"{READY} {port}\n")
+def new_token() -> str:
+    """A secret for one run of the server: 256 random bits, in characters safe in a URL and a header."""
+    return secrets.token_urlsafe(32)
+
+
+def announce(port: int, token: str, stream) -> None:
+    """Tells the shell that started this server which port to open, and the token its page must send."""
+    stream.write(f"{READY} {port} {token}\n")
     stream.flush()
+
+
+def heard(line: str) -> tuple:
+    """(port, token) from a ready line, as a host reads it (shell/mac/EditorServer.swift does the same)."""
+    if not line.startswith(READY + " "):
+        raise ValueError(f"not a ready line: {line!r}")
+    port, token = line[len(READY) + 1:].strip().split(" ")
+    return int(port), token
 
 
 def stop_when_host_leaves(server, stream) -> None:
@@ -54,6 +74,7 @@ def serve(port: int | None, handler, ready: Callable[[], None], version: str) ->
     what the first request needs; the shell is told the port once it is done."""
     server = hosted_server(port, handler)
     server.hosted = True
+    server.token = new_token()
     ready()
     log.info("editor %s hosted at http://%s:%d/", version, HOST, server.server_address[1])
     threading.Thread(target=stop_when_host_leaves, args=[server, sys.stdin.buffer], daemon=True).start()
@@ -66,7 +87,7 @@ def serve(port: int | None, handler, ready: Callable[[], None], version: str) ->
         told.set()
         threading.Thread(target=server.shutdown, daemon=True).start()
     signal.signal(signal.SIGTERM, told_to_stop)
-    announce(server.server_address[1], sys.stdout)
+    announce(server.server_address[1], server.token, sys.stdout)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

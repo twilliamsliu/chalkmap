@@ -26,16 +26,25 @@ class FakeServer:
 
 
 class AnnounceTest(unittest.TestCase):
-    def test_writes_one_line_with_the_port(self) -> None:
+    def test_writes_one_line_with_the_port_and_the_token(self) -> None:
         stream = io.StringIO()
-        host.announce(49152, stream)
-        self.assertEqual(stream.getvalue(), "geomaps-editor ready 49152\n")
+        host.announce(49152, "abc_DEF-123", stream)
+        self.assertEqual(stream.getvalue(), "chalkmap-editor ready 49152 abc_DEF-123\n")
 
     def test_the_line_parses_back(self) -> None:
         stream = io.StringIO()
-        host.announce(8765, stream)
-        prefix, port = stream.getvalue().strip().rsplit(" ", 1)
-        self.assertEqual((prefix, int(port)), (host.READY, 8765))
+        token = host.new_token()
+        host.announce(8765, token, stream)
+        self.assertEqual(host.heard(stream.getvalue()), (8765, token))
+        with self.assertRaises(ValueError):
+            host.heard("something else 8765 x")
+
+    def test_each_token_is_new_long_and_fit_for_a_header_and_an_address(self) -> None:
+        tokens = {host.new_token() for _ in range(50)}
+        self.assertEqual(len(tokens), 50)
+        for token in tokens:
+            self.assertGreaterEqual(len(token), 43)                        # 256 bits
+            self.assertRegex(token, r"^[A-Za-z0-9_-]+$")
 
 
 class HostLeavesTest(unittest.TestCase):
@@ -84,7 +93,7 @@ class HostedProcessTest(unittest.TestCase):
         self.addCleanup(self._end)
         line = self.process.stdout.readline().decode().strip()
         self.assertTrue(line.startswith(host.READY), line)
-        self.port = int(line.rsplit(" ", 1)[1])
+        self.port, self.token = host.heard(line)
 
     def _end(self) -> None:
         if self.process.poll() is None:
@@ -94,7 +103,8 @@ class HostedProcessTest(unittest.TestCase):
             stream.close()
 
     def _get(self, path: str) -> dict:
-        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}", timeout=10) as response:
+        asked = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", headers={host.TOKEN_HEADER: self.token})
+        with urllib.request.urlopen(asked, timeout=10) as response:
             return json.loads(response.read())
 
     def test_answers_on_the_port_it_announced(self) -> None:

@@ -16,7 +16,7 @@ async function next(from, patience) {
 }
 
 test("on a first launch the terms come up, and nothing can be done until they are answered", async () => {
-  await until(() => window.geomapsEditor && $("welcome").open, "the terms");
+  await until(() => window.chalkmapEditor && $("welcome").open, "the terms");
   check($("terms-text").textContent.includes("使用條款") && $("terms-text").querySelectorAll("h4, li").length > 10, "the terms are set out");
   check(!$("terms-text").textContent.includes("terms-version"), "without the line that numbers them");
   await until(nothingAllowed, "no menu or key to be allowed");
@@ -34,7 +34,7 @@ test("declining asks a program to close", async () => {
 test("agreeing is recorded, and a tour is offered", async () => {
   $("terms-accept").click();
   await until(() => !$("welcome-tour").hidden, "the offer of a tour");
-  const answer = await (await fetch("/api/terms")).json();
+  const answer = await (await realFetch("/api/terms")).json();
   check(answer.accepted && answer.acceptedAt, `the server has the agreement on record: ${JSON.stringify(answer)}`);
   check($("tour-again-hint").textContent.includes("輔助說明"), "and says where the tour is found again");
 });
@@ -72,7 +72,7 @@ function s_started() { return latest.document?.started === true; }
 
 test("from the map, Back goes no further than the map, and Escape ends the tour with nothing changed", async () => {
   const before = await recipeNow();
-  window.geomapsEditor.run("tour");
+  window.chalkmapEditor.run("tour");
   await until(() => tourUp() && step() === "sheet", "the tour to start at the map");
   check($("tour-back").disabled, "no going back to the first screen, which the map has left");
   await next("sheet");
@@ -85,13 +85,13 @@ test("from the map, Back goes no further than the map, and Escape ends the tour 
 });
 
 test("a step with nothing to point at is passed over, and noted", async () => {
-  window.geomapsEditor.run("tour");
+  window.chalkmapEditor.run("tour");
   await until(() => tourUp() && step() === "sheet", "the tour");
   press("Escape", window);
   await until(() => !tourUp(), "it to end");
   labelled("標題", $("display-list")).click();          // the title is not drawn: its step has nothing to show
   await drawn();
-  window.geomapsEditor.run("tour");
+  window.chalkmapEditor.run("tour");
   await until(() => step() === "sheet", "the tour again");
   check(await next("sheet") === "layers" && await next("layers") === "mode", "the canvas's steps");
   check(await next("mode") === "panel", "the title's step is passed over");

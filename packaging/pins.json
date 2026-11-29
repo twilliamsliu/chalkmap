@@ -1,0 +1,47 @@
+{
+  "about": "The programs from elsewhere that go out inside the application, and what each must be. packaging/build_mac.py checks them before bundling and stops if one differs. Checksums are SHA-256, computed with `shasum -a 256`.",
+  "engine": {
+    "name": "rustgis-cli",
+    "version": "0.6.0",
+    "project": "https://github.com/opengeos/RustGIS",
+    "release": "https://github.com/opengeos/RustGIS/releases/tag/v0.6.0",
+    "folder": "rustgis-cli-0.6.0-macos-aarch64",
+    "tarball": {
+      "file": "rustgis-cli-0.6.0-macos-aarch64.tar.gz",
+      "url": "https://github.com/opengeos/RustGIS/releases/download/v0.6.0/rustgis-cli-0.6.0-macos-aarch64.tar.gz",
+      "sha256": "626b9a2d62ec46d82461297a18a87e520e5d309d48bf30685f94ee345461aebf",
+      "checked": "the same value is in the release's own SHA256SUMS-v0.6.0"
+    },
+    "binary": {
+      "path": "rustgis-cli",
+      "sha256": "f9aedd7bbcc4b5b28036e8df8cf87bec3d7f6c8541a3410b8d40e89692b5b9f5"
+    }
+  },
+  "python": {
+    "name": "CPython (python-build-standalone, install_only_stripped)",
+    "version": "3.13.18",
+    "project": "https://github.com/astral-sh/python-build-standalone",
+    "release_tag": "20261110",
+    "release": "https://github.com/astral-sh/python-build-standalone/releases/tag/20261110",
+    "tarball": {
+      "file": "cpython-3.13.18+20261110-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18%2B20261110-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "sha256": "7a2384641584ab9984221fcb0fc9265df465922af71be71410529e2a9c3f0540",
+      "checked": "the same value is in the release's own SHA256SUMS; unpacked (2026-11-29), its bin/python3.13 and lib/libpython3.13.dylib are the ones pinned below, and with PYTHON_UNUSED taken out its tree is bundled_tree"
+    },
+    "binary": {
+      "path": "bin/python3.13",
+      "sha256": "40cc9e3e819af266d931e7313a66e132a9a2c0efb401b545fe2560487874fb88"
+    },
+    "library": {
+      "path": "lib/libpython3.13.dylib",
+      "sha256": "430aef2b1dea6729b2f171e2b07e390eb2399f23fdf38053854478a6e9a814b2"
+    },
+    "bundled_tree": {
+      "about": "build_mac.tree_digest of Resources/python as the build leaves it (PYTHON_UNUSED taken out): changes when that list does.",
+      "sha256": "7c77ec96efa42eaf0f817c6231fed9bb65a850d12e7e6058324ff7c137ab81ef",
+      "entries": 554,
+      "checked": "the same value for Resources/python of the 0.18.0 build in dist/"
+    }
+  }
+}

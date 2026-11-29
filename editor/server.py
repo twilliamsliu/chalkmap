@@ -6,6 +6,11 @@
 
 Standard library only. It listens on 127.0.0.1 and nowhere else: it starts a local program on
 request and reads files under the workspace, so it must not be reachable from the network.
+
+Nor may another program on the same Mac drive it, or a page from elsewhere: each run makes a token
+(editor/host.py) that only its own page is given, in the address it is opened at, and every /api/
+request must carry it in the X-Chalkmap-Token header. A request that changes anything (POST) must also
+say which page sent it (Origin), and be this server's own page.
 """
 from __future__ import annotations
 
@@ -13,9 +18,11 @@ import argparse
 import base64
 import binascii
 import hashlib
+import hmac
 import json
 import logging
 import logging.handlers
+import re
 import sys
 import tempfile
 import threading
@@ -33,12 +40,12 @@ from geomaps import catalog, classify, contours, outlines, packs, prepare, recip
 from geomaps import engine                                     # noqa: E402
 from geomaps.engine import Cancelled, EngineError              # noqa: E402
 from editor import host, terms                                 # noqa: E402
-from editor.host import HOST, HOSTED_PORT, READY               # noqa: E402
+from editor.host import HOST, HOSTED_PORT, READY, TOKEN_HEADER, TOKEN_PARAMETER    # noqa: E402
 from editor.jobs import ENGINE, JOBS, take_turn               # noqa: E402
 
 DEFAULT_PORT = 8765
 PORTS_TRIED = 20                               # ports after the default tried when it is taken by something else
-APP_NAME = "geo-teacher-maps"
+APP_NAME = "chalkmap"
 LOG_BYTES = 1_000_000
 VERSION = catalog.VERSION
 # Which copy this is: a second launch of the same copy shows the running editor, but a different copy
@@ -53,6 +60,11 @@ MAX_BODY = 40 * 1024 * 1024                    # a recipe is a few kilobytes, bu
 OUTLINES = threading.Lock()                    # one request at a time prepares an area's outlines
 ADDING = threading.Lock()                      # one data set added at a time (geomaps.packs)
 HOSTED_ONLY = ("/api/packs/add", "/api/packs/remove")     # a browser has no shell to hand over files
+# Asked without the token: by a second launch of the editor, to know whether this very copy runs here (already_running).
+# It says only which program and copy this is.
+OPEN_API = ("/api/version",)
+NO_TOKEN = "這個頁面沒有出圖伺服器的通行碼：請從「Chalkmap 地理出圖」app 打開，或用伺服器啟動時印出的網址"
+TOKEN_IN_LOG = re.compile(rf"({TOKEN_PARAMETER}=)[^&\s]*")
 MAX_SOURCES = 20                               # files and folders handed over at once to add data from
 log = logging.getLogger("editor")
 
@@ -134,11 +146,12 @@ def options(cat: catalog.Catalog, hosted: bool = False) -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "GeoMapsEditor/0"
+    server_version = "Chalkmap/0"
     timeout = 30                               # seconds a connection may stall before it is dropped
 
     def log_message(self, fmt: str, *args) -> None:
-        log.info("%s %s", self.address_string(), fmt % args)
+        # The page's address and the pictures' carry the token: it stays out of the log.
+        log.info("%s %s", self.address_string(), TOKEN_IN_LOG.sub(r"\1…", fmt % args))
 
     def _send(self, status: int, body: bytes, content_type: str, headers: dict | None = None) -> None:
         self.send_response(status)
@@ -146,6 +159,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")       # the page's address carries the token
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         for name, value in (headers or {}).items():
             self.send_header(name, value)
@@ -162,6 +176,17 @@ class Handler(BaseHTTPRequestHandler):
         allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         return host in allowed_hosts and (origin is None or origin in {f"http://{h}" for h in allowed_hosts})
 
+    def _has_token(self, path: str, query: str) -> bool:
+        """Whether the request carries this run's token. A picture (<img>) cannot send a header: a template's
+        small picture may carry it in the address instead. Compared in constant time."""
+        expected = getattr(self.server, "token", None)
+        if not expected:                       # a server made without one answers no /api/ request
+            return False
+        given = self.headers.get(TOKEN_HEADER)
+        if given is None and self.command == "GET" and path.startswith(THUMBNAILS):
+            given = urllib.parse.parse_qs(query).get(TOKEN_PARAMETER, [None])[0]
+        return isinstance(given, str) and hmac.compare_digest(given.encode(), expected.encode())
+
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 < length <= MAX_BODY:
@@ -177,7 +202,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if not self._local_request():
             return self._json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
-        path = self.path.split("?", 1)[0]
+        path, _, query = self.path.partition("?")
+        if path.startswith("/api/") and path not in OPEN_API and not self._has_token(path, query):
+            return self._json(HTTPStatus.FORBIDDEN, {"error": NO_TOKEN})
         if path == "/api/version":
             return self._json(HTTPStatus.OK, {"app": APP_NAME, "version": VERSION, "instance": INSTANCE})
         if path == "/api/progress":
@@ -218,12 +245,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.BAD_GATEWAY, {"error": "thumbnail failed"})
 
     def do_POST(self) -> None:
-        if not self._local_request():
+        # The page's own requests that change something always say where they come from: one that does not is no page's.
+        if not self._local_request() or self.headers.get("Origin") is None:
             return self._json(HTTPStatus.FORBIDDEN, {"error": "forbidden"})
-        path = self.path.split("?", 1)[0]
+        path, _, query = self.path.partition("?")
+        if not self._has_token(path, query):
+            return self._json(HTTPStatus.FORBIDDEN, {"error": NO_TOKEN})
         if path in HOSTED_ONLY and not getattr(self.server, "hosted", False):
             # Only an application shell hands over files; the page in a browser says so and offers no way to add (canAddData).
-            return self._json(HTTPStatus.FORBIDDEN, {"error": "在瀏覽器裡沒辦法加裝或移除圖資，請用「地理出圖」app"})
+            return self._json(HTTPStatus.FORBIDDEN, {"error": "在瀏覽器裡沒辦法加裝或移除圖資，請用「Chalkmap 地理出圖」app"})
         answer = {"/api/cancel": self._cancel, "/api/outlines": self._outlines, "/api/terms": self._agree,
                   "/api/packs/add": self._add_data, "/api/packs/remove": self._remove_data,
                   "/api/render": self._picture, "/api/export": self._picture, "/api/layer-file": self._layer_file}.get(path)
@@ -240,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
             if not data or len(data) > userdata.MOST_BYTES:
                 return self._json(HTTPStatus.UNPROCESSABLE_ENTITY, {"error": "檔案是空的，或超過 20 MB"})
             suffix = Path(name).suffix.lower()
-            with tempfile.TemporaryDirectory(prefix="geomaps-layer-") as folder:
+            with tempfile.TemporaryDirectory(prefix="chalkmap-layer-") as folder:
                 file = Path(folder) / f"upload{suffix}"
                 file.write_bytes(data)
                 layers = userdata.read(file, name)
@@ -298,7 +328,7 @@ class Handler(BaseHTTPRequestHandler):
         take_turn(watch)
         token = engine.WATCH.set(watch)
         try:
-            with tempfile.TemporaryDirectory(prefix="geomaps-") as folder:
+            with tempfile.TemporaryDirectory(prefix="chalkmap-") as folder:
                 out = Path(folder) / f"map.{kind}"
                 return render.render(given, out, dpi, canvas=canvas), out.read_bytes()
         finally:
@@ -484,14 +514,17 @@ def main() -> None:
     if args.hosted:
         return host.serve(args.port, Handler, ready, VERSION)
     server, port = bind(args.port or DEFAULT_PORT)
-    address = f"http://{HOST}:{port}/"
+    if server is None:
+        # A second launch: the editor already running has a token this one does not know, so its page cannot be opened from here.
+        log.info("already running at http://%s:%d/ : open the address it printed when it started", HOST, port)
+        return
+    server.token = host.new_token()
+    address = f"http://{HOST}:{port}/?{TOKEN_PARAMETER}={server.token}"
     if args.open:
         threading.Timer(0.3, open_editor, [address]).start()
-    if server is None:                         # a second launch: show the editor that is already running
-        log.info("already running at %s", address)
-        return
     ready()
-    log.info("editor %s at %s", VERSION, address)
+    # Printed to the terminal of whoever started it, the only one to be given the page: the token is in it.
+    sys.stderr.write(f"editor {VERSION} at {address}\n")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

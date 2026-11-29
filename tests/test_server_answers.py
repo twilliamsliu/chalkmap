@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from editor import jobs, server
+from editor import host, jobs, server
 from geomaps import catalog, contours, engine, recipe, render
 
 PATIENCE = 10
@@ -28,6 +28,7 @@ class AnswersTest(unittest.TestCase):
         log.setLevel(logging.CRITICAL)
         self.server = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         self.server.hosted = True
+        self.server.token = host.new_token()
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -37,7 +38,8 @@ class AnswersTest(unittest.TestCase):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
         self.addCleanup(connection.close)
         body = raw if raw is not None else (json.dumps(payload).encode() if payload is not None else None)
-        connection.request(method, path, body=body, headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"})
+        connection.request(method, path, body=body, headers={"Host": f"127.0.0.1:{self.port}", "Origin": f"http://127.0.0.1:{self.port}",
+                                                                       "Content-Type": "application/json", host.TOKEN_HEADER: self.server.token})
         response = connection.getresponse()
         data = response.read()
         try:

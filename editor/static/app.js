@@ -1,5 +1,6 @@
 // The editor: holds the recipe, asks the server to draw it, and lets the user change it. This module
 // starts the page and ties its controls, and an application shell's commands, to what the others do.
+import { getFromServer } from "./api.js";
 import { baseChanges } from "./controls.js";
 import { visitOf } from "./prefs.js";
 import { stepBack, stepForward } from "./history.js";
@@ -117,7 +118,7 @@ function hostCommands() {
 function bindHost() {
   if (s.options.hosted) document.documentElement.dataset.hosted = "true";    // style.css: behave like a program, not a web page
   const commands = hostCommands();
-  window.geomapsEditor = Object.freeze({
+  window.chalkmapEditor = Object.freeze({
     zoomBy: (factor) => { if (allowed().view && Number.isFinite(factor) && factor > 0) nudge({ zoom: factor }); },
     say: (text) => showStatus(String(text)),
     run: (command) => {
@@ -165,7 +166,7 @@ function bindHost() {
 
 async function start() {
   try {
-    const response = await fetch("/api/options");
+    const response = await getFromServer("/api/options");
     if (!response.ok) throw new Error(`伺服器回應 ${response.status}`);
     s.options = await response.json();
   } catch (error) {

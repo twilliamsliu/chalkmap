@@ -70,7 +70,7 @@ const pressed = (holder) => [...holder.children].find((b) => b.getAttribute("ari
 
 // Starts a map from a template and waits for its first drawing.
 async function start(template, sheet = true) {
-  await until(() => window.geomapsEditor && document.querySelector(`[data-template="${template}"]`), "the first screen");
+  await until(() => window.chalkmapEditor && document.querySelector(`[data-template="${template}"]`), "the first screen");
   document.querySelector(`[data-template="${template}"]`).click();
   $("start-template").click();
   await drawn(`the first drawing of ${template}`);
@@ -95,14 +95,18 @@ HTMLAnchorElement.prototype.click = function click() {
 // The recipe as the page would save it now.
 async function recipeNow() {
   const before = saved.length;
-  window.geomapsEditor.run("saveAs");
+  window.chalkmapEditor.run("saveAs");
   const entry = await until(() => saved.length > before && saved[saved.length - 1].text !== null && saved[saved.length - 1], "the recipe to be handed over");
   return JSON.parse(entry.text);
 }
 
 // Stands in for the server on some requests. `rules` is [{path, respond(request) -> Response | Promise<Response> | null}]:
 // the first rule for the path that gives an answer is used; with null the real server is asked.
-const realFetch = window.fetch.bind(window);
+const pageFetch = window.fetch.bind(window);
+// What a test asks the server itself carries the run's token, as the page's own requests do (editor/static/api.js).
+// The page's requests are passed on as they are: one that forgets the token must fail here as it would in use.
+const SERVER_TOKEN = new URLSearchParams(location.search).get("token") ?? "";
+const realFetch = (input, init = {}) => pageFetch(input, { ...init, headers: { ...(init.headers || {}), "X-Chalkmap-Token": SERVER_TOKEN } });
 let rules = [];
 const requests = [];           // every request made, {path, body}
 window.fetch = async (input, init = {}) => {
@@ -116,7 +120,7 @@ window.fetch = async (input, init = {}) => {
     const answer = await rule.respond(request);
     if (answer) return answer;
   }
-  return realFetch(input, init);
+  return pageFetch(input, init);
 };
 const answer = (statusCode, payload) => new Response(JSON.stringify(payload), { status: statusCode, headers: { "Content-Type": "application/json" } });
 // Makes drawings slow: each waits until `release()` is called, or until it is cancelled, which the fake server answers as the real one does.
