@@ -11,13 +11,14 @@ layer in `geomaps.catalog.OVERLAYS`) and NAME. Lines are thinned to about 3 m.
 """
 from __future__ import annotations
 
-import json
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from geomaps import topology                                   # noqa: E402
+from geomaps.catalog import TRANSPORT_LINES, TRANSPORT_STATIONS   # noqa: E402
+from geomaps.geojson_io import read_features, write_collection    # noqa: E402
 
 TOLERANCE = 0.00003                           # degrees, about 3 metres
 PLACES = 6                                    # decimals kept of a coordinate: about 0.1 m
@@ -31,7 +32,7 @@ STATION_PREFIXES = ("阿里山林業鐵路", "臺鐵", "台灣高鐵", "臺灣�
 
 
 def features(folder: Path, name: str) -> list:
-    return json.loads((folder / f"{name}.geojson").read_text(encoding="utf-8"))["features"]
+    return read_features(folder / f"{name}.geojson")
 
 
 def thinned(geometry: dict) -> dict:
@@ -105,15 +106,14 @@ def stations(folder: Path) -> list:
 
 
 def write(path: Path, collected: list) -> None:
-    path.write_text(json.dumps({"type": "FeatureCollection", "features": collected}, ensure_ascii=False, separators=(",", ":")),
-                    encoding="utf-8")
+    write_collection(path, collected)
 
 
 def main(folder: str, out: str) -> None:
     source, target = Path(folder), Path(out)
     drawn, stops = lines(source), stations(source)
-    write(target / "transport_lines.geojson", drawn)
-    write(target / "transport_stations.geojson", stops)
+    write(target / TRANSPORT_LINES, drawn)
+    write(target / TRANSPORT_STATIONS, stops)
     kinds = {}
     for f in drawn + stops:
         kinds[f["geometry"]["type"][:5], f["properties"]["KIND"]] = kinds.get((f["geometry"]["type"][:5], f["properties"]["KIND"]), 0) + 1

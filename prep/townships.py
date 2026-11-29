@@ -12,12 +12,12 @@ be for the same month's end. Writes one feature per (township, region).
 from __future__ import annotations
 
 import csv
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from geomaps import topology                                   # noqa: E402
+from geomaps.geojson_io import read_features, write_collection    # noqa: E402
 from prep.territory import REGION_LABELS, region_of, centre   # noqa: E402
 
 TOLERANCE = 0.00005                           # degrees, about 5 metres: 0.05 mm on a sheet at 1:100,000
@@ -98,11 +98,10 @@ def split(features: list, ages: dict, areas: dict) -> list:
 
 
 def main(towns: str, villages: str, density: str, dst: str) -> None:
-    features = json.loads(Path(towns).read_text(encoding="utf-8"))["features"]
+    features = read_features(towns)
     result = topology.simplify(split(features, township_ages(villages), township_areas(density)), TOLERANCE, SMALLEST)
     result.sort(key=lambda f: (f["properties"]["TOWNCODE"], f["properties"]["REGION"]))
-    Path(dst).write_text(json.dumps({"type": "FeatureCollection", "features": result}, ensure_ascii=False,
-                                    separators=(",", ":")), encoding="utf-8")
+    write_collection(dst, result)
     points = sum(len(r) for f in result for p in f["geometry"]["coordinates"] for r in p)
     print(f"{len(result)} features, {len({f['properties']['TOWNCODE'] for f in result})} townships, {points} points")
 

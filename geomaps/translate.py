@@ -7,13 +7,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, classify, climographs, contours, groups, numbers, prepare, sheet, translate_world
+from . import catalog, classify, climographs, contours, groups, numbers, prepare, sheet, tm, translate_world
 from .engine import cmd, gp
 from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, SHAPE_RANK, WHITE, Job, Legend, Locator, add_files,
                      add_name_points, compose, compose_canvas, frame_of, label_commands, on_paper, sql_list, view_from_canvas)
 from .recipe import RecipeError
 
-PROJECTION = "EPSG:3826"                      # TWD97 TM2 zone 121
+PROJECTION = f"EPSG:{tm.EPSG}"                # TWD97 TM2 zone 121
 LOCATOR_HOME = [catalog.MAIN_ISLAND, "澎湖"]   # what a locator map always shows; more when the map is of another island
 WIDTHS = {"contour": 0.35, "index": 0.9, "supplementary": 0.3, "tributary": 0.45, "channel": 1.8}
 CONTOUR_KINDS = [(contours.SUPPLEMENTARY, "supplementary", "助曲線"), (contours.REGULAR, "contour", "首曲線"),

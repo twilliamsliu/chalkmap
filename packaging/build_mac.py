@@ -34,7 +34,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from geomaps import packs, prepare                 # noqa: E402  what the added data sets' files and prepared layers are called
 from geomaps.catalog import OVERLAYS                 # noqa: E402  the overlay files the application carries
-from geomaps.paths import CHANNELS_AT, TRIBUTARIES_AT       # noqa: E402
+from geomaps.paths import CHANNELS_AT, FAULTS_AT, TRIBUTARIES_AT       # noqa: E402
 WORKSPACE = REPO.parent
 # The application is Chalkmap.app, as the project is named; what the Finder, the Dock and the menus show is its
 # Traditional Chinese name, from its only localisation (LSHasLocalizedDisplayName, zh-Hant.lproj/InfoPlist.strings).
@@ -81,7 +81,9 @@ PREPARED_KINDS = ("area_", "towns_", "overlay_", "climate_", "world_", "graticul
                                                      for kind in prepare.KINDS_OF_PART[part]))
 # Overlays the application does not carry. The active faults are withheld in this version (geomaps/packs.py):
 # their file is not licensed to be passed on (DATA-SOURCES.md).
-NOT_CARRIED = ("fault_lines.geojson",)
+NOT_CARRIED = (FAULTS_AT[1],)
+# How long a step of the build may take before it is taken for stuck: drawing every template, and each tool run.
+DRAW_SECONDS, TOOL_SECONDS = 1800, 600
 # Source under data/work, and where it goes under Resources/data. Matches geomaps.paths. The elevation model
 # is not here: a user downloads it and adds it (geomaps/packs.py).
 DATA = {"territory/county_regions.geojson": "territory", "territory/town_regions.geojson": "territory",
@@ -364,7 +366,7 @@ def add_drawn(resources: Path, version: str) -> None:
     with tempfile.TemporaryDirectory(prefix="chalkmap-build-") as cache:
         # A packs folder of its own, empty: the builder's own added data must not end up in the application.
         # The rivers are read from the application's carried folder, put in before (add_carried).
-        subprocess.run([sys.executable, "-c", DRAW_TEMPLATES, str(REPO), str(resources / "data/thumbnails"), version], check=True,
+        subprocess.run([sys.executable, "-c", DRAW_TEMPLATES, str(REPO), str(resources / "data/thumbnails"), version], check=True, timeout=DRAW_SECONDS,
                        env={**os.environ, "CHALKMAP_RESOURCES": str(resources), "CHALKMAP_CACHE": cache,
                             "CHALKMAP_PACKS": str(Path(cache) / "no-packs")})
         for file in sorted(Path(cache).glob("*.geojson")):
@@ -431,7 +433,7 @@ def compile_shell(target: Path) -> None:
         sys.exit(f"missing: {SHELL}/*.swift")
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
-        subprocess.run(["swiftc", "-swift-version", "5", "-O", "-target", SWIFT_TARGET, *sources, "-o", str(target)], check=True)
+        subprocess.run(["swiftc", "-swift-version", "5", "-O", "-target", SWIFT_TARGET, *sources, "-o", str(target)], check=True, timeout=TOOL_SECONDS)
     except FileNotFoundError:
         sys.exit("swiftc not found: install Apple's Command Line Tools (xcode-select --install)")
     except subprocess.CalledProcessError as error:
@@ -445,7 +447,7 @@ def seal(app: Path) -> None:
     and macOS calls a downloaded copy "damaged" instead of asking the user whether to open it.
     """
     try:
-        subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True, capture_output=True)
+        subprocess.run(["codesign", "--force", "--sign", "-", str(app)], check=True, capture_output=True, timeout=TOOL_SECONDS)
     except (FileNotFoundError, subprocess.CalledProcessError) as error:
         sys.exit(f"could not seal the application: {getattr(error, 'stderr', b'').decode(errors='replace') or error}")
 
@@ -453,7 +455,7 @@ def seal(app: Path) -> None:
 def verify(app: Path) -> None:
     """Stops the build if the seal or a helper program's own signature would not pass on the user's Mac."""
     for target in [app, *(app / "Contents/Resources" / helper for helper in HELPERS)]:
-        checked = subprocess.run(["codesign", "--verify", "--strict", str(target)], capture_output=True)
+        checked = subprocess.run(["codesign", "--verify", "--strict", str(target)], capture_output=True, timeout=TOOL_SECONDS)
         if checked.returncode != 0:
             sys.exit(f"signature check failed: {target}\n{checked.stderr.decode(errors='replace')}")
 
@@ -507,7 +509,7 @@ def archive(app: Path) -> Path:
     version = (REPO / "VERSION").read_text(encoding="utf-8").strip()
     target = app.parent / ARCHIVE_NAME.format(version=version)
     target.unlink(missing_ok=True)
-    subprocess.run(["ditto", "-c", "-k", "--keepParent", str(app), str(target)], check=True)
+    subprocess.run(["ditto", "-c", "-k", "--keepParent", str(app), str(target)], check=True, timeout=TOOL_SECONDS)
     return target
 
 

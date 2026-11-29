@@ -9,14 +9,14 @@ import struct
 from array import array
 from pathlib import Path
 
-from . import contours, elevation
+from . import contours, elevation, tm
 
 VERSION = 3                                   # raise when the window is made otherwise
 MISSING = elevation.MISSING                   # sea and gaps, said to the engine as GDAL's no-data tag
 TAG_NODATA, TAG_PIXEL_SCALE, TAG_TIEPOINT, TAG_GEOKEYS = 42113, 33550, 33922, 34735
 ASCII, SHORT_TYPE, DOUBLE = 2, 3, 12
 # GeoTIFF keys: version 1.1.0, 4 keys; a projected model, pixels as areas, EPSG:3826, metres.
-GEOKEYS = (1, 1, 0, 4, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, 3826, 3076, 0, 1, 9001)
+GEOKEYS = (1, 1, 0, 4, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, tm.EPSG, 3076, 0, 1, 9001)
 
 
 def heights(grid: contours.Grid) -> list:

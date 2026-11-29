@@ -11,6 +11,7 @@ K0, LON0, FALSE_EASTING = 0.9999, math.radians(121.0), 250000.0
 E2 = F * (2 - F)
 E1 = (1 - math.sqrt(1 - E2)) / (1 + math.sqrt(1 - E2))
 EP2 = E2 / (1 - E2)
+EPSG = 3826                                     # this grid's code: TWD97 TM2 zone 121
 EARTH_RADIUS = 6371000.0                       # for rough distances on a sphere
 
 

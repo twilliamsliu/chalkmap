@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import catalog, climate, contours, graticule, labels, outlines, paths, relief, tm
 from .engine import cmd, gp, run, stage
+from .geojson_io import read_features, replaced
 
 CACHE_VERSION = 7                             # raise when the way a prepared file is made changes
 STAGE_CLIMATE = "準備氣候圖（這個範圍第一次用，會久一點）"
@@ -80,10 +81,26 @@ def _draft(path: Path) -> Path:
     return draft
 
 
+def _written(path: Path):
+    """The draft to write `path` through (`geojson_io.replaced`), named for this thread."""
+    return replaced(path, _draft(path))
+
+
 def _write(path: Path, collection: dict) -> None:
-    draft = _draft(path)
-    draft.write_text(json.dumps(collection, ensure_ascii=False), encoding="utf-8")
-    os.replace(draft, path)
+    with _written(path) as draft:
+        draft.write_text(json.dumps(collection, ensure_ascii=False), encoding="utf-8")
+
+
+def _cut(source: Path, area_file: Path, draft: Path) -> list:
+    """The engine's commands that cut `source` to the area and export what is left to `draft`."""
+    return [*gp("clip", input=source.stem, clip=area_file.stem, output="cut"),
+            *cmd("share.exportLayer", {"layer": "cut", "path": str(draft)})]
+
+
+def _polygons_tm(area_file: Path) -> list:
+    """The area's polygons, each a list of rings, in TM metres."""
+    return [[[tm.from_lon_lat(x, y) for x, y, *_ in ring] for ring in polygon] for f in features_of(area_file)
+            for polygon in (f["geometry"]["coordinates"] if f["geometry"]["type"] == "MultiPolygon" else [f["geometry"]["coordinates"]])]
 
 
 def area(cat: catalog.Catalog, counties: list, regions: list) -> Path:
@@ -148,9 +165,8 @@ def user_file(layer: dict) -> Path:
     # By its id as well: two layers of the same features (one file added twice) are two layers for the engine.
     path = _path("file", [], layer["id"], hashlib.sha1(text.encode()).hexdigest())
     if not path.exists():
-        draft = _draft(path)
-        draft.write_text(text, encoding="utf-8")
-        os.replace(draft, path)
+        with _written(path) as draft:
+            draft.write_text(text, encoding="utf-8")
     return path
 
 
@@ -164,8 +180,7 @@ def relabelled(area_file: Path, texts: dict, field: str) -> Path:
     return path
 
 
-def features_of(path: Path) -> list:
-    return json.loads(path.read_text(encoding="utf-8"))["features"]
+features_of = read_features
 
 
 def clipped_contours(area_file: Path, bounds: list, interval: int, extra: list) -> Path:
@@ -176,16 +191,14 @@ def clipped_contours(area_file: Path, bounds: list, interval: int, extra: list) 
         return path
     stage(STAGE_CONTOURS)
     margin = [bounds[0] - CONTOUR_MARGIN, bounds[1] - CONTOUR_MARGIN, bounds[2] + CONTOUR_MARGIN, bounds[3] + CONTOUR_MARGIN]
-    raw, draft = path.with_name(f"raw_{path.name}"), _draft(path)
+    raw = path.with_name(f"raw_{path.name}")
     _write(raw, contours.contours(catalog.ELEVATION_FILE, margin, interval, extra))
     try:
         stage(STAGE_CONTOURS)                  # tracing cannot be stopped midway: called off meanwhile, it ends here
-        run([area_file, raw], [*gp("clip", input=raw.stem, clip=area_file.stem, output="cut"),
-                               *cmd("share.exportLayer", {"layer": "cut", "path": str(draft)})])
-        os.replace(draft, path)
+        with _written(path) as draft:
+            run([area_file, raw], _cut(raw, area_file, draft))
     finally:
         raw.unlink(missing_ok=True)
-        draft.unlink(missing_ok=True)
     return path
 
 
@@ -224,13 +237,8 @@ def clipped_overlay(name: str, area_file: Path) -> Path:
     if path.exists():
         return path
     stage(STAGE_OVERLAYS)
-    draft = _draft(path)
-    try:
-        run([area_file, source], [*gp("clip", input=source.stem, clip=area_file.stem, output="cut"),
-                                  *cmd("share.exportLayer", {"layer": "cut", "path": str(draft)})])
-        os.replace(draft, path)
-    finally:
-        draft.unlink(missing_ok=True)
+    with _written(path) as draft:
+        run([area_file, source], _cut(source, area_file, draft))
     return path
 
 
@@ -242,15 +250,9 @@ def relief_window(area_file: Path, bounds: list) -> Path:
         return path
     stage(STAGE_RELIEF)
     grid = contours.read_window(catalog.ELEVATION_FILE, bounds, contours.step_for(bounds))
-    polygons = [[[tm.from_lon_lat(x, y) for x, y, *_ in ring] for ring in polygon] for f in features_of(area_file)
-                for polygon in (f["geometry"]["coordinates"] if f["geometry"]["type"] == "MultiPolygon" else [f["geometry"]["coordinates"]])]
-    relief.mask(grid, polygons)
-    draft = _draft(path)
-    try:
+    relief.mask(grid, _polygons_tm(area_file))
+    with _written(path) as draft:
         relief.write(grid, draft)
-        os.replace(draft, path)
-    finally:
-        draft.unlink(missing_ok=True)
     return path
 
 
@@ -261,15 +263,10 @@ def climate_window(area_file: Path, bounds: list, element: str, colours: list) -
     if path.exists():
         return path
     stage(STAGE_CLIMATE)
-    polygons = [[[tm.from_lon_lat(x, y) for x, y, *_ in ring] for ring in polygon] for f in features_of(area_file)
-                for polygon in (f["geometry"]["coordinates"] if f["geometry"]["type"] == "MultiPolygon" else [f["geometry"]["coordinates"]])]
-    rows, corner = climate.picture(climate.normals(catalog.CLIMATE_FILE), catalog.CLIMATE_INDEX[element], breaks, colours, bounds, polygons)
-    draft = _draft(path)
-    try:
+    rows, corner = climate.picture(climate.normals(catalog.CLIMATE_FILE), catalog.CLIMATE_INDEX[element], breaks, colours, bounds,
+                                   _polygons_tm(area_file))
+    with _written(path) as draft:
         climate.write(rows, corner, draft)
-        os.replace(draft, path)
-    finally:
-        draft.unlink(missing_ok=True)
     return path
 
 

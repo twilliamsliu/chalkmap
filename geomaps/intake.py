@@ -24,6 +24,8 @@ from typing import BinaryIO, Callable
 
 from . import faults
 
+# The names a part's downloaded files take in the staging folder (geomaps.packs reads them by these).
+SOURCE_TIF, SOURCE_TFW, SOURCE_JSON = "source.tif", "source.tfw", "source.json"
 MAX_MEMBERS = 2000                             # files in one zip or folder: the agencies' downloads have about ten
 MAX_DEPTH = 4                                  # folders inside folders looked into
 ELEVATION_EXTENSIONS = (".tif", ".tiff")
@@ -243,7 +245,7 @@ def _elevation(groups: dict, label: str, incomplete: list) -> list:
             incomplete.append(f"「{label}」裡的 {PurePosixPath(tif.name).name} 少了同名的 .tfw 檔（記錄位置用的），"
                               "請把整個 zip 或資料夾拖進來。")
             continue
-        found.append(Found("elevation", {"source.tif": tif, "source.tfw": files[".tfw"]}, tif))
+        found.append(Found("elevation", {SOURCE_TIF: tif, SOURCE_TFW: files[".tfw"]}, tif))
     if len(found) > 1:
         raise IntakeError(f"「{label}」裡有 {len(found)} 個高程檔。請下載「不分幅」的全臺檔案，一次只加裝一個。")
     return found
@@ -316,7 +318,7 @@ def _geojson(members: list, label: str, incomplete: list) -> list:
             incomplete.append(f"{where}讀不出來，可能是下載不完整或檔案損壞，請重新取得。")
             continue
         if faults.is_fault_layer(layer):
-            found.append(Found("faults", {"source.json": member}, member))
+            found.append(Found("faults", {SOURCE_JSON: member}, member))
         else:
             incomplete.append(NOT_FAULTS.format(where))
     return found

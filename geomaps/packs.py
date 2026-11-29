@@ -59,7 +59,7 @@ RIVERS_COVER = 0.5
 PIXEL_RANGE = (5.0, 100.0)                     # metres a cell of an elevation model may be
 DBF_READ_BYTES = 64 << 20                      # of a table's records read to see that its names are UTF-8
 UTF8_NAMES = ("utf-8", "utf8")
-SMALL_FILES = {"source.tfw", "prj", "cpg"}     # a few lines of text: a large one is not the agency's
+SMALL_FILES = {intake.SOURCE_TFW, "prj", "cpg"}     # a few lines of text: a large one is not the agency's
 SMALL_LIMIT = 1 << 20
 EARLIEST_YEAR = 1995                           # a file dated before this has no real date (a zip's empty date is 1980)
 LOCK = ".lock"
@@ -316,7 +316,7 @@ def _read_error(error: Exception, what: str) -> IntakeError:
 
 
 READ_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, OSError)
-KEY_FILES = {"elevation": "source.tif", "faults": "source.json"}     # the file that says the edition; a shapefile's is its .shp
+KEY_FILES = {"elevation": intake.SOURCE_TIF, "faults": intake.SOURCE_JSON}     # the file that says the edition; a shapefile's is its .shp
 
 
 def _copy(member: intake.Member, target: Path, limit: int, step: Callable[[str], None], what: str) -> str:
@@ -360,12 +360,12 @@ def _inside(bounds: tuple, area: tuple) -> bool:
 
 def _check_elevation(staging: Path) -> None:
     try:
-        with open(staging / "source.tif", "rb") as f:
-            width, height, _ = elevation.source_layout(f, "source.tif")
+        with open(staging / intake.SOURCE_TIF, "rb") as f:
+            width, height, _ = elevation.source_layout(f, intake.SOURCE_TIF)
     except (elevation.SourceError, OSError) as error:
         raise IntakeError("這個 .tif 不是程式能用的高程檔：要的是內政部「不分幅」全臺、32 位元浮點數的 GeoTIFF。") from error
     try:
-        a, _, _, e, west, north = (float(v) for v in (staging / "source.tfw").read_text(encoding="ascii").split())
+        a, _, _, e, west, north = (float(v) for v in (staging / intake.SOURCE_TFW).read_text(encoding="ascii").split())
     except (ValueError, UnicodeDecodeError, OSError) as error:
         raise IntakeError("高程檔的 .tfw（記錄位置用的）讀不出來，請重新下載。") from error
     if not all(math.isfinite(v) for v in (a, e, west, north)):
@@ -423,7 +423,7 @@ def _read_faults(staging: Path) -> dict:
     """The fault overlay's file made from the layer file copied in. Refused, in words a user can act on,
     when it is not the agency's layer or cannot all be read."""
     try:
-        layer = json.loads((staging / "source.json").read_text(encoding="utf-8-sig"))      # as intake read it
+        layer = json.loads((staging / intake.SOURCE_JSON).read_text(encoding="utf-8-sig"))      # as intake read it
     except (ValueError, UnicodeDecodeError, RecursionError) as error:
         raise IntakeError("活動斷層的檔案讀不出來，可能是下載不完整，請重新取得 fault_4326_v2.json。") from error
     if not faults.is_fault_layer(layer):
@@ -537,15 +537,15 @@ def _convert_elevation(staging: Path, part: Part, step: Callable[[str], None]) -
     def progress(done: int, rows: int) -> None:
         step(f"轉換{part.title} {100 * done // rows}%")
     try:
-        elevation.convert(staging / "source.tif", staging / part.files[0], progress, hash_source=False)
+        elevation.convert(staging / intake.SOURCE_TIF, staging / part.files[0], progress, hash_source=False)
     except (elevation.SourceError, ArithmeticError) as error:      # a height no number could be made of: the file is not as read
         raise IntakeError("高程檔讀不完整或格式不對，請重新下載「不分幅」全臺的檔案。") from error
     except OSError as error:
         if error.errno == errno.ENOSPC:
             raise IntakeError("磁碟空間不夠，沒辦法加裝。") from error
         raise IntakeError(f"轉換{part.title}時寫入失敗：{error.strerror or error}") from error
-    (staging / "source.tif").unlink()
-    (staging / "source.tfw").unlink()
+    (staging / intake.SOURCE_TIF).unlink()
+    (staging / intake.SOURCE_TFW).unlink()
 
 
 def _write_faults(staging: Path, part: Part, lines: dict) -> None:
@@ -555,7 +555,7 @@ def _write_faults(staging: Path, part: Part, lines: dict) -> None:
         if error.errno == errno.ENOSPC:
             raise IntakeError("磁碟空間不夠，沒辦法加裝。") from error
         raise IntakeError(f"轉換{part.title}時寫入失敗：{error.strerror or error}") from error
-    (staging / "source.json").unlink()
+    (staging / intake.SOURCE_JSON).unlink()
 
 
 @contextlib.contextmanager

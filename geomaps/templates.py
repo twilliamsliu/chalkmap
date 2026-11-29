@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from . import catalog, packs, recipe as recipes, render
+from .geojson_io import replaced
 
 THUMBNAIL_DPI = 40                             # an A4 sheet comes out about 330 pixels wide
 PLAIN = {"fill": "plain"}
@@ -87,11 +88,8 @@ def thumbnail(template_id: str, cat: catalog.Catalog, world_codes: list, folder:
         return thumbnail_file(template, shipped, version)
     file = thumbnail_file(template, folder, version)
     if not file.exists():
-        draft = file.with_name(file.name + ".part.png")       # the engine picks the format from the extension
         folder.mkdir(parents=True, exist_ok=True)
-        try:
+        # The engine picks the format from the extension: the draft keeps it.
+        with replaced(file, file.with_name(file.name + ".part.png")) as draft:
             draw(template["recipe"], draft, THUMBNAIL_DPI, cat)
-            draft.replace(file)
-        finally:
-            draft.unlink(missing_ok=True)
     return file

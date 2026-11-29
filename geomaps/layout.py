@@ -74,7 +74,7 @@ class Locator:
 
 
 MAIN_MAP = "main"
-LOCATOR_LAND = {"colour": ("#ddd5c3", "#d4d4d4"), "outline": "#ffffff", "width": 0.3}   # the land, colour and grey; county lines in white
+LOCATOR_LAND = {"colour": ("#ddd5c3", "#d4d4d4"), "outline": WHITE, "width": 0.3}   # the land, colour and grey; county lines in white
 
 
 def locator_map(locator: Locator, grey: bool) -> list:
@@ -108,7 +108,7 @@ def add_files(job, recipe: dict, colours: dict) -> tuple:
         if layer["shape"] == "point":
             job.commands += cmd("layer.marker", {"layer": name, "shape": "circle", "size": layer["size"]})
             job.commands += cmd("layer.color", {"layer": name, "color": colour + "ff"})
-            job.commands += cmd("layer.outline", {"layer": name, "color": "#ffffff", "width": 0.8})
+            job.commands += cmd("layer.outline", {"layer": name, "color": WHITE, "width": 0.8})
             rows.append(("swatch", colour, layer["name"]))
         elif layer["shape"] == "line":
             job.commands += cmd("layer.lineStrokes", {"layer": name, "strokes": [{"color": colour, "width": layer["width"], "cap": "round", "join": "round"}]})

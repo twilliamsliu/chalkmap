@@ -12,9 +12,9 @@ day the agency publishes the lines; prep/faults.py makes the same file from the 
 """
 from __future__ import annotations
 
-import json
 import math
 from pathlib import Path
+from .geojson_io import write_json
 
 PLACES = 6
 OBSERVED = "觀察"
@@ -93,7 +93,7 @@ def convert(collection: object) -> dict:
 
 def write(collection: dict, path: Path) -> None:
     """The overlay's file, compact, as the program has always written it."""
-    path.write_text(json.dumps(collection, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write_json(path, collection)
 
 
 def counts(collection: dict) -> tuple:

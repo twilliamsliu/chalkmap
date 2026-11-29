@@ -23,6 +23,9 @@ import sys
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from geomaps.geojson_io import read_features          # noqa: E402
+
 INDUSTRY = re.compile(r"(\d{2})([^\d]+)")
 # Counties and townships by their names before the 2010 and 2014 mergers, and a few renamed since.
 OLD_COUNTIES = {"臺北縣": "新北市", "桃園縣": "桃園市", "臺中縣": "臺中市", "臺南縣": "臺南市", "高雄縣": "高雄市"}
@@ -53,9 +56,10 @@ def matcher(names: list):
 
 
 def main(src: str, towns: str, counties: str, dst: str) -> None:
-    town_names = sorted({f["properties"]["NAME"] for f in json.loads(Path(towns).read_text(encoding="utf-8"))["features"]})
-    county_of = {f["properties"]["NAME"]: f["properties"]["COUNTYNAME"] for f in json.loads(Path(towns).read_text(encoding="utf-8"))["features"]}
-    county_names = sorted({f["properties"]["COUNTYNAME"] for f in json.loads(Path(counties).read_text(encoding="utf-8"))["features"]})
+    town_features = read_features(towns)
+    town_names = sorted({f["properties"]["NAME"] for f in town_features})
+    county_of = {f["properties"]["NAME"]: f["properties"]["COUNTYNAME"] for f in town_features}
+    county_names = sorted({f["properties"]["COUNTYNAME"] for f in read_features(counties)})
     match = matcher(town_names)
     industries: dict = {}
     by_town: dict = {name: {"total": 0} for name in town_names}

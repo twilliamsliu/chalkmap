@@ -10,12 +10,13 @@ each feature with KIND (the key of its overlay) and NAME. Thinned to about 3 m.
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from geomaps import topology                                   # noqa: E402
+from geomaps.catalog import HAZARD_AREAS, HAZARD_LINES, NATURE_AREAS   # noqa: E402
+from geomaps.geojson_io import read_features, write_collection    # noqa: E402
 
 TOLERANCE = 0.00003                           # degrees, about 3 metres
 SMALLEST = 1e-10                              # square degrees, about one square metre
@@ -33,7 +34,7 @@ HAZARD_LINES = [("debris_streams_176524", "debris_stream", "Debrisno")]
 
 
 def features(folder: Path, name: str) -> list:
-    return json.loads((folder / f"{name}.geojson").read_text(encoding="utf-8"))["features"]
+    return read_features(folder / f"{name}.geojson")
 
 
 def polygons(geometry: dict) -> list:
@@ -92,8 +93,7 @@ def thinned_areas(collected: list) -> list:
 
 
 def write(path: Path, collected: list) -> None:
-    path.write_text(json.dumps({"type": "FeatureCollection", "features": rounded(collected)}, ensure_ascii=False,
-                               separators=(",", ":")), encoding="utf-8")
+    write_collection(path, rounded(collected))
     counts: dict = {}
     for f in collected:
         counts[f["properties"]["KIND"]] = counts.get(f["properties"]["KIND"], 0) + 1
@@ -102,9 +102,9 @@ def write(path: Path, collected: list) -> None:
 
 def main(folder: str, out: str) -> None:
     source, target = Path(folder), Path(out)
-    write(target / "nature_areas.geojson", thinned_areas(nature_areas(source)))
-    write(target / "hazard_areas.geojson", thinned_areas(hazard_areas(source)))
-    write(target / "hazard_lines.geojson", hazard_lines(source))
+    write(target / NATURE_AREAS, thinned_areas(nature_areas(source)))
+    write(target / HAZARD_AREAS, thinned_areas(hazard_areas(source)))
+    write(target / HAZARD_LINES, hazard_lines(source))
 
 
 if __name__ == "__main__":

@@ -1,13 +1,13 @@
 """What the tool can draw with: data files, fonts, palettes, and the counties and regions of Taiwan."""
 from __future__ import annotations
 
-import json
 import os
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 from pathlib import Path
 
 from . import packs, paths
+from .geojson_io import read_features, read_json
 
 PATHS = paths.resolve(dict(os.environ), Path.home(), Path(__file__).resolve().parents[2])
 CLI = PATHS.engine
@@ -90,7 +90,7 @@ def factories() -> dict:
     """The factory counts by county and township, and the industries' names; empty without the file."""
     if not FACTORIES_FILE.exists():
         return {"industries": {}, "towns": {}, "counties": {}}
-    return json.loads(FACTORIES_FILE.read_text(encoding="utf-8"))
+    return read_json(FACTORIES_FILE)
 
 
 def source_elevation() -> str:
@@ -254,7 +254,7 @@ class Catalog:
     time they are asked for."""
 
     def __init__(self, path: Path = COUNTIES_FILE, towns_path: Path = TOWNS_FILE):
-        self.features = json.loads(path.read_text(encoding="utf-8"))["features"]
+        self.features = read_features(path)
         self._towns_path = towns_path
         self.bounds = {(f["properties"]["COUNTYNAME"], f["properties"]["REGION"]): ring_bounds(f["geometry"]["coordinates"])
                        for f in self.features}
@@ -264,7 +264,7 @@ class Catalog:
     @cached_property
     def town_features(self) -> list:
         """One feature per (township, region), in the order of their codes."""
-        return json.loads(self._towns_path.read_text(encoding="utf-8"))["features"]
+        return read_features(self._towns_path)
 
     @cached_property
     def towns(self) -> list:
@@ -296,7 +296,7 @@ class World:
     """The world's countries and territories, read once."""
 
     def __init__(self, path: Path = WORLD_FILE):
-        self.features = json.loads(path.read_text(encoding="utf-8"))["features"]
+        self.features = read_features(path)
         self.countries = sorted(({"iso": f["properties"]["ISO"], "zh": f["properties"]["NAME_ZH"],
                                   "en": f["properties"]["NAME_EN"], "continent": f["properties"]["CONTINENT"]}
                                  for f in self.features), key=lambda c: (c["continent"], c["zh"]))

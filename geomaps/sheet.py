@@ -15,6 +15,7 @@ MARGIN = 12.0
 TITLE_H, SUBTITLE_H, GAP, FOOTER_H = 11.0, 7.0, 3.0, 8.0
 SOURCE_SIZE, SOURCE_LINE_H = 7, 3.6            # the sources' type size in points; millimetres from one line to the next
 POINT_MM, NARROW, FIRST_WIDE = 0.3528, 0.5, 0x2E80   # a point in mm; a Latin letter's width against a CJK glyph's; the first CJK code point
+LEGEND_DASH_SCALE = 1.4                        # a legend's line is drawn heavier than the map's, so its dash pattern is longer too
 NOT_FIRST = "）」』】。，、；：？！)]…—%"           # marks that close or follow: a line is not broken in front of one
 NOT_LAST = "（「『【(["                         # marks that open: a line is not broken behind one
 FIRST_FULL_WIDTH_MARK = 0x2000                 # from the general punctuation on (dashes, ellipses, curly quotes), a mark is set as wide as a glyph
@@ -331,8 +332,11 @@ class Sheet:
 
     def dashes(self, rect: Rect, colour: str, width: float, dash: list) -> None:
         """A dashed line across `rect`: a short line for each dash. `dash` is (dash, gap, ...) in points, as for a layer."""
+        if not dash or sum(dash) <= 0:            # a pattern that would never advance: drawn solid
+            self.line(rect, colour, width)
+            return
         x, end, at = rect.x, rect.x + rect.w, 0
-        scale = POINT_MM * 1.4                    # a legend's line is drawn heavier than the map's, so its pattern is too
+        scale = POINT_MM * LEGEND_DASH_SCALE
         while x < end:
             length = dash[at % len(dash)] * scale
             if at % 2 == 0:
