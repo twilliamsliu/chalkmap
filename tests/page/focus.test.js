@@ -178,6 +178,7 @@ test("focus mode's tour: stops are taken from the screen and gone through in foc
   const addStop = () => [...group("專注模式導覽").querySelectorAll("button")].find((b) => b.textContent.startsWith("＋ 把現在的畫面"));
   addStop().click();
   await until(() => group("專注模式導覽").querySelectorAll(".stop-row").length === 1, "the first stop");
+  await drawn("the map with its first stop");          // a stop is a change of the recipe, drawn like any other
   const first = (await recipeNow()).stops[0];
   window.geomapsEditor.zoomBy(3);
   await drawn("zoomed in");
