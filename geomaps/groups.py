@@ -12,6 +12,8 @@ GROUPS_MAX = 8
 NAME_MAX = 30
 COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 LAYER = "group_"                                # the engine's layer of each group: group_0, group_1...
+GREYS = [20, 65]                                # percentages of black the groups run between in black and white: the
+                                                # lightest still shows against the white of the counties in none
 
 
 class GroupError(ValueError):
@@ -33,6 +35,8 @@ def normalize(value, known: list, shown: list, what: str) -> list:
             raise GroupError(f"{what}第 {index} 組：名稱要是文字，顏色寫成 #rrggbb")
         if not isinstance(members, list) or any(not isinstance(m, str) for m in members):
             raise GroupError(f"{what}第 {index} 組：成員格式不對")
+        if len(members) > len(known):
+            raise GroupError(f"{what}第 {index} 組：成員太多")
         unknown = [m for m in members if m not in known]
         if unknown:
             raise GroupError(f"{what}第 {index} 組：不認得「{'、'.join(unknown[:5])}」")

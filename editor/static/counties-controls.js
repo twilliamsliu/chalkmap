@@ -237,7 +237,7 @@ export function countiesGroup(recipe, options, meta, set, actions) {
     body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: note }), el("div", { class: "palettes" }, palettes)]));
   }
   if (layer.fill === "density" && custom) body.push(...customPalette(layer, options, applyCustom));
-  if ((layer.fill === "density" && greys) || (layer.fill === "groups" && grey)) {       // a black-and-white map's groups run between these greys
+  if (layer.fill === "density" && greys) {
     body.push(range("灰階最淺（愈大愈深）", layer.grey[0], 0, 60, (v) => set({ "counties.grey": [v, Math.max(layer.grey[1], v + 10)] })));
     body.push(range("灰階最深", layer.grey[1], 30, 100, (v) => set({ "counties.grey": [Math.min(layer.grey[0], v - 10), v] })));
   }

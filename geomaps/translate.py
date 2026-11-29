@@ -194,7 +194,7 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classe
 def group_commands(recipe: dict, parts: str = COUNTIES) -> tuple:
     """The counties' groups coloured by hand (geomaps/groups.py): (commands, layers, legend rows)."""
     layer = recipe["counties"]
-    shades = groups.shades(layer["groups"], layer["grey"] if recipe["colour"] == "grey" else None)
+    shades = groups.shades(layer["groups"], groups.GREYS if recipe["colour"] == "grey" else None)
     return groups.commands(layer["groups"], shades, parts, "COUNTYNAME", sql_list)
 
 

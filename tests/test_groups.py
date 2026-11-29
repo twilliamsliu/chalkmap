@@ -43,6 +43,10 @@ class NormalizeTest(unittest.TestCase):
             with self.assertRaises(groups.GroupError, msg=str(value)[:60]):
                 groups.normalize(value, self.KNOWN, self.KNOWN, "分組")
 
+    def test_a_group_with_more_members_than_there_are_names_is_refused(self):
+        with self.assertRaises(groups.GroupError):
+            groups.normalize([{**NORTH, "members": ["臺北市"] * 5}], self.KNOWN, self.KNOWN, "分組")
+
     def test_names_are_trimmed_and_cut_short(self):
         found = groups.normalize([{**NORTH, "name": "  北\u0000部" + "長" * 40}], self.KNOWN, self.KNOWN, "分組")
         self.assertEqual(len(found[0]["name"]), groups.NAME_MAX)
@@ -105,9 +109,19 @@ class DrawTest(unittest.TestCase):
 
     def test_black_and_white_draws_the_groups_in_greys(self):
         cat = catalog.load()
-        r = recipe.normalize({"colour": "grey", "counties": {"fill": "groups", "groups": [NORTH, CENTRE], "grey": [10, 70]}}, cat)
+        r = recipe.normalize({"colour": "grey", "counties": {"fill": "groups", "groups": [NORTH, CENTRE], "grey": [0, 70]}}, cat)
         colours = {p["layer"]: p["color"] for n, p in commands(translate.build(r, cat, Path("out.png"), 80)) if n == "layer.color"}
-        self.assertEqual(colours["group_0"], "#e6e6e6ff")
+        self.assertEqual(colours["group_0"], groups.shades([NORTH, CENTRE], groups.GREYS)[0] + "ff")     # dark enough to show on white
+        self.assertLessEqual(int(colours["group_0"][1:3], 16), 255 * 0.8)
+
+    def test_a_world_groups_countries_off_the_map_have_no_row_in_the_legend(self):
+        cat = catalog.load()
+        r = recipe.normalize({"base": "world", "world": {"fill": "groups", "continents": ["歐洲"],
+                                                           "groups": [{"name": "東協", "colour": "#f4a261", "members": ["THA"]}]}},
+                             cat, catalog.load_world().codes)
+        job = translate.build(r, cat, Path("out.png"), 80)
+        self.assertNotIn("group_0", [p.get("layer") for n, p in commands(job)])
+        self.assertNotIn("legend", [e["key"] for e in job.meta["elements"]])
 
     def test_a_world_map_draws_its_groups_over_the_countries_with_their_borders(self):
         cat = catalog.load()
