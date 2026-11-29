@@ -196,10 +196,11 @@ recipe with `set()`. It does not import `draw.js`. A topic is added to the list 
   "colour": "colour",
   "font": "Noto Sans TC",
   "title": "臺北盆地", "subtitle": "",
-  "show": {"title": true, "subtitle": true, "northArrow": true, "scaleBar": true, "legend": true, "sources": true},
+  "show": {"title": true, "subtitle": true, "northArrow": true, "scaleBar": true, "legend": true, "sources": true, "locator": false},
   "legend": {"position": "bottom-left", "layout": "vertical", "columns": 1, "note": "", "omit": []},
   "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": "#222222"},
   "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0, "colour": "#222222"},
+  "locator": {"position": "top-left", "size": "medium"},
   "counties": {"level": "county", "fill": "plain", "palette": "橘紅", "grey": [5, 75], "borders": true, "labels": "name", "template": "{名稱} {數值}", "highlight": []},
   "notes": [{"type": "text", "anchor": "map", "at": [120.957, 23.47], "text": "玉山", "size": 11, "colour": "#222222", "bold": false, "backed": true, "pad": 1.2, "shade": 85}],
   "data": {"source": "density", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5, "breaks": [200, 500, 1000, 2000],
@@ -222,6 +223,8 @@ recipe with `set()`. It does not import `draw.js`. A topic is added to the list 
 - `data.format` is how figures are written (`geomaps/numbers.py`); `data.labels` the legend's own words for the classes, "" keeping the figures.
   `counties.labels` `"template"` writes `counties.template` on each, {名稱} and {數值} filled in.
 - `legend.columns` runs a vertical legend in up to four columns, `legend.note` is a line under it, `legend.omit` the layers kept out of it.
+- `show.locator` puts a small map of all Taiwan in the `locator` corner of a Taiwan sheet, a box round what the map shows
+  (the engine's second map and its extent indicator). It grows to take in an island the map is of, such as Kinmen. Not on the canvas.
 - `contours.interval` 0 picks an interval for the area's size.
 - `base` is `"taiwan"` or `"world"`; a world map reads its own `world` section (continents, projection, centre, fill, labels).
 - A recipe never contains engine commands, file paths or layer names.

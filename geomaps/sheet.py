@@ -36,6 +36,9 @@ BAR_DIVISIONS = (0, 2, 3, 4, 5)               # 0 leaves it to the engine
 FURNITURE_COLOUR = "#222222"                  # the engine's own: a recipe with this colour asks for nothing special
 LEGEND_LAYOUTS = ("vertical", "horizontal")
 INSET_GAP = 4.0
+LOCATOR_WIDTHS = {"small": 24.0, "medium": 32.0, "large": 42.0}   # millimetres; the height follows what it shows
+LOCATOR_MOST_H = 0.45                         # of the frame's height, the most a locator map takes
+LOCATOR_MAP = "locator"                       # the engine's second map, drawn only in the locator's frame
 FLAT = 0.2                      # millimetres: a line that rises or runs less than this is drawn level or upright
 INSET_MIN = 6.0                 # the smallest side of an inset frame: its caption takes 5 millimetres
 FIT_MARGIN = 1.08                             # the area fills this much less than the whole frame
@@ -180,6 +183,22 @@ def fit_beside_insets(bounds: list, frame: Rect, has_insets: bool) -> View:
     per_lon, _ = tm.metres_per_degree(view.center[1])
     shift = (column / 2 / 1000) * view.scale / per_lon           # the frame's centre lies east of the area's
     return View([round(view.center[0] + shift, 6), view.center[1]], view.scale)
+
+
+def locator_bounds(home: list, shown: tuple) -> list:
+    """What a locator map shows, in degrees: all of `home` (Taiwan) and what the main map shows, wherever that lies."""
+    return [min(home[0], shown[0]), min(home[1], shown[1]), max(home[2], shown[2]), max(home[3], shown[3])]
+
+
+def locator_size(bounds: list, size: str, frame: Rect) -> tuple:
+    """A locator map's width and height in millimetres: the width its size asks for, the height as tall as what it
+    shows is (with the air `fit` leaves), at most a share of the frame's height."""
+    west, south, east, north = bounds
+    per_lon, per_lat = tm.metres_per_degree((south + north) / 2)
+    tall = (north - south) * per_lat / max((east - west) * per_lon, 1.0)
+    width = min(LOCATOR_WIDTHS[size], frame.w * 0.4)
+    height = min(width * tall, frame.h * LOCATOR_MOST_H)
+    return round(width, 2), round(height, 2)
 
 
 def overlap(a: Rect, b: Rect) -> bool:
@@ -337,10 +356,12 @@ class Sheet:
         """A "box" or an "ellipse" filling its box."""
         return self.shape("rectangle" if kind == "box" else "ellipse", rect, fill=fill, color=colour, width=width)
 
-    def frame(self, rect: Rect, view: View, graticule: bool = False) -> int:
+    def frame(self, rect: Rect, view: View, graticule: bool = False, map_name: str | None = None) -> int:
         """A map frame at a view. `graticule` asks the engine for labelled latitude and longitude lines,
-        spaced as it sees fit; it draws them only in projections with straight meridians and parallels."""
-        element = self._add("layout.addFrame", {"x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})
+        spaced as it sees fit; it draws them only in projections with straight meridians and parallels.
+        `map_name` shows another of the engine's maps than the one being made (the locator's)."""
+        where = {"x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h}
+        element = self._add("layout.addFrame", {**where, "map": map_name} if map_name else where)
         grid = {"type": "graticule", "step": 0} if graticule else False
         self.commands += cmd("layout.update", {"element": element, "grid": grid,
                                                "center": view.center, "scale": view.scale})
@@ -409,3 +430,11 @@ class Sheet:
             self.text(caption, Rect(rect.x + 1.5, rect.y + 1.2, side - 3, 5), size=7)
             boxes.append(rect)
         return boxes
+
+    def locator(self, rect: Rect, bounds: list, of: int, ink: str, mark: str) -> None:
+        """A small map of the engine's locator map, framed on white, showing `bounds`, with a box round what
+        the map frame `of` shows."""
+        self.box(rect, "#ffffffff", ink, 0.4)
+        inner = self.frame(rect, fit(bounds, rect), map_name=LOCATOR_MAP)
+        self._add("layout.addElement", {"kind": "extentIndicator", "frame": inner, "of": of, "color": mark, "width": 1.2})
+        self.box(rect, "#ffffff00", ink, 0.4)

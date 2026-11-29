@@ -69,8 +69,8 @@ function setLook(key, value) {
 const lightsCounties = () => s.focused && ["both", "county"].includes(s.prefs.pointer) && s.lastGood?.base === "taiwan"
   && (s.lastGood.counties.borders || s.lastGood.counties.fill !== "none");
 
-// What is drawn over the map, where no county is lit: the legend, the north arrow, the scale bar, the inset maps.
-const OVER_THE_MAP = ["legend", "northArrow", "scaleBar", "insets"];
+// What is drawn over the map, where no county is lit: the legend, the north arrow, the scale bar, the inset maps, the locator.
+const OVER_THE_MAP = ["legend", "northArrow", "scaleBar", "insets", "locator"];
 
 const onTheMap = () => (s.meta.elements || []).filter((element) => OVER_THE_MAP.includes(element.key));
 

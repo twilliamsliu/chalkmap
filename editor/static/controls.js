@@ -30,7 +30,7 @@ export function showTab(form, key) {
 }
 // What is drawn on the sheet around the map, whatever the map is of: switches for each, and for black and white.
 const SHOWN = [["title", "標題"], ["subtitle", "副標題"], ["legend", "圖例"], ["northArrow", "指北針"], ["scaleBar", "比例尺"],
-  ["graticule", "經緯線"]];       // the sources are always printed: the data's licence asks it of every map made from it
+  ["graticule", "經緯線"], ["locator", "定位圖"]];       // the sources are always printed: the data's licence asks it of every map made from it
 // Fills the Display menu. Built once and then only re-marked, so the switch in use keeps the focus.
 // The preview as colour-blind eyes see it: on screen only, not part of the map or of what is exported.
 const VISION_CHOICES = [["", "一般"], ["protan", "紅色盲（第一型）"], ["deutan", "綠色盲（第二型）"], ["tritan", "藍色盲（第三型）"]];
@@ -57,6 +57,7 @@ export function buildDisplay(holder, recipe, set) {
   for (const box of holder.querySelectorAll("[data-target]")) {
     const key = box.dataset.target;
     box.querySelector("input").checked = key === "grey" ? recipe.colour === "grey" : Boolean(recipe.show[key]);
+    box.hidden = key === "locator" && recipe.base === "world";         // a locator map is of Taiwan
   }
 }
 function areaGroup(recipe, options, set) {
@@ -174,8 +175,20 @@ function scaleBarGroup(recipe, set) {
     field("單位", select(BAR_UNITS, bar.units, (v) => set({ "scaleBar.units": v }))),
     field("分段", select(BAR_DIVISIONS, bar.divisions, (v) => set({ "scaleBar.divisions": Number(v) }))),
     colourField("顏色", bar.colour, USUAL_COLOUR, (v) => set({ "scaleBar.colour": v })),
-    el("p", { class: "group-note", text: "位置和圖例、插圖框撞在一起時，會自動排到旁邊或換到有空位的角落。" }),
+    el("p", { class: "group-note", text: "位置和圖例、插圖框、定位圖撞在一起時，會自動排到旁邊或換到有空位的角落。" }),
     ...furnitureNotes(recipe, "scaleBar", "比例尺"),
+  ]));
+}
+// A small map of all Taiwan in a corner of the sheet, a box round what this map shows (geomaps/layout.py _locator).
+const LOCATOR_SIZES = [["small", "小"], ["medium", "中"], ["large", "大"]];
+function locatorGroup(recipe, set) {
+  const locator = recipe.locator;
+  const corner = Object.fromEntries(LEGEND_POSITIONS)[locator.position];
+  return editorOf("locator", group("定位圖", recipe.show.locator ? `${corner}．${Object.fromEntries(LOCATOR_SIZES)[locator.size]}` : "不顯示", [
+    check("在角落畫一張全臺小圖", recipe.show.locator, (on) => set({ "show.locator": on })),
+    field("位置", select(LEGEND_POSITIONS, locator.position, (v) => set({ "locator.position": v }))),
+    field("大小", select(LOCATOR_SIZES, locator.size, (v) => set({ "locator.size": v }))),
+    el("p", { class: "group-note", text: "小圖上的框是這張地圖畫到的範圍，放大到局部時讀者一看就知道在哪裡。只畫在紙張上：在地圖畫面看不到，按「排版出圖」才看得到。" }),
   ]));
 }
 function legendGroup(recipe, set) {
@@ -218,7 +231,8 @@ export function buildControls(form, recipe, options, meta, set, actions) {
   const panels = {
     area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
     layers: layersPanel(recipe, options, meta, set, actions, world ? worldLayerGroup(recipe, options, set) : null),
-    text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set)],
+    text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set),
+      ...(world ? [] : [locatorGroup(recipe, set)])],
     notes: notesPanel(recipe, meta, set, actions),
     page: [pageGroup(recipe, options, set)],
   };

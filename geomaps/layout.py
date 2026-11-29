@@ -65,6 +65,30 @@ class Legend:
     rows: list
 
 
+@dataclass(frozen=True)
+class Locator:
+    """What a locator map is drawn from: the land's file, the bounds it always shows (degrees), the projection."""
+    file: Path
+    home: list
+    projection: str
+
+
+MAIN_MAP = "main"
+LOCATOR_LAND = {"colour": ("#ddd5c3", "#d4d4d4"), "outline": "#ffffff", "width": 0.3}   # the land, colour and grey; county lines in white
+
+
+def locator_map(locator: Locator, grey: bool) -> list:
+    """Commands that make the engine's second map, the locator's: the land in one plain tone, the counties
+    parted by thin white lines. The map being made is named first, to be made active again after."""
+    land = "locator_land"
+    out = cmd("map.rename", {"name": MAIN_MAP}) + cmd("map.new", {"name": sheet.LOCATOR_MAP})
+    out += cmd("layer.addData", {"path": str(locator.file), "name": land})
+    out += cmd("layer.color", {"layer": land, "color": LOCATOR_LAND["colour"][grey] + "ff"})
+    out += cmd("layer.outline", {"layer": land, "color": LOCATOR_LAND["outline"], "width": LOCATOR_LAND["width"]})
+    out += cmd("map.basemap", {"name": "blank"}) + cmd("map.projection", {"type": locator.projection})
+    return out + cmd("map.activate", {"name": MAIN_MAP})
+
+
 SHAPE_RANK = {"area": 0, "line": 1, "point": 2}      # what lies under what among the layers the user orders
 
 
@@ -206,6 +230,18 @@ def _arrow_and_bar(paper: sheet.Sheet, recipe: dict, frame: sheet.Rect, element:
         taken.append(spot)
 
 
+def _locator(paper: sheet.Sheet, job: Job, recipe: dict, frame: sheet.Rect, view: sheet.View, element: int, locator: Locator | None,
+             colours: dict, taken: list, place) -> sheet.Rect | None:
+    """The locator map, in the corner the recipe names, clear of what is already there (`taken`). Gives its box."""
+    if not (locator and recipe["show"].get("locator")):
+        return None
+    bounds = sheet.locator_bounds(locator.home, sheet.visible_rect(view, frame, inset=1.0))
+    spot = sheet.place(frame, recipe["locator"]["position"], *sheet.locator_size(bounds, recipe["locator"]["size"], frame), taken)
+    job.commands += locator_map(locator, recipe["colour"] == "grey")
+    paper.locator(place("locator", spot), bounds, element, colours["ink"], colours["highlight"])
+    return spot
+
+
 def _sources(paper: sheet.Sheet, recipe: dict, frame: sheet.Rect, ink: str, place) -> None:
     """The lines of sources under the map frame."""
     lines = source_lines(recipe)
@@ -247,7 +283,8 @@ def view_from_canvas(recipe: dict, frame: sheet.Rect) -> sheet.View | None:
 
 
 def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: sheet.View, legend: Legend,
-            out: Path, dpi: int, insets: list, engine_graticule: bool = True, to_page=None, charts=None) -> None:
+            out: Path, dpi: int, insets: list, engine_graticule: bool = True, to_page=None, charts=None,
+            locator: Locator | None = None) -> None:
     """Adds the sheet (title, map frame, furniture, legend, sources) and the export to a job whose layers are ready.
 
     The job's meta gets `elements`: where each thing on the sheet lies, in millimetres from the page's top
@@ -273,7 +310,9 @@ def compose(recipe: dict, job: Job, colours: dict, frame: sheet.Rect, view: shee
                            recipe["legend"].get("columns", 1), recipe["legend"].get("note", ""))
         if box:
             place("legend", box)
-    _arrow_and_bar(paper, recipe, frame, element, [rect for rect in [box, *inset_boxes] if rect], place)
+    taken = [rect for rect in [box, *inset_boxes] if rect]
+    located = _locator(paper, job, recipe, frame, view, element, locator, colours, taken, place)
+    _arrow_and_bar(paper, recipe, frame, element, [*taken, *([located] if located else [])], place)
     _sources(paper, recipe, frame, colours["text"], place)
     if charts:                                 # the stations' climate charts, over the map and under the user's notes
         charts(paper)

@@ -10,7 +10,7 @@ import { prefer, markRail } from "./looks.js";
 import { measureDrawn } from "./measure.js";
 
 // The things on the sheet that can be clicked in the preview, by the server's names for them.
-const SPOT_NAMES = { title: "標題", subtitle: "副標題", legend: "圖例", northArrow: "指北針", scaleBar: "比例尺", insets: "插圖框" };       // the sources are not listed: they are always printed, and have no setting to jump to
+const SPOT_NAMES = { title: "標題", subtitle: "副標題", legend: "圖例", northArrow: "指北針", scaleBar: "比例尺", insets: "插圖框", locator: "定位圖" };       // the sources are not listed: they are always printed, and have no setting to jump to
 
 const FLASH_MS = 1700;               // how long a setting stays marked after its element was clicked (style.css .flash)
 

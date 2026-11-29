@@ -110,6 +110,31 @@ test("a click on the north arrow brings its settings forward", async () => {
   check(group("指北針").classList.contains("flash"), "the group is marked");
 });
 
+test("a locator map is put in a corner, moved, found by a click and taken away", async () => {
+  check(!spot("定位圖"), "none to begin with");
+  labelled("在角落畫一張全臺小圖").click();
+  await drawn();
+  await until(() => spot("定位圖"), "the locator on the sheet");
+  equal((await recipeNow()).show.locator, true, "the recipe");
+  check(group("定位圖").querySelector(".group-hint").textContent.startsWith("左上"), "the group says where");
+  const box = (name) => spot(name).getBoundingClientRect();
+  const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  check(["圖例", "指北針", "比例尺"].every((name) => apart(box("定位圖"), box(name))), "clear of the legend, the arrow and the bar");
+  choose(fieldOf(group("定位圖"), "位置"), "bottom-right");
+  await drawn();
+  const frame = $("frame").getBoundingClientRect();
+  check(box("定位圖").left > frame.left + frame.width / 2 && box("定位圖").top > frame.top + frame.height / 2, "moved to the bottom right");
+  $("rail").querySelector('[data-tab="area"]').click();
+  spot("定位圖").click();
+  await until(() => !document.querySelector('#controls .tab-panel[data-tab="text"]').hidden, "the text tab");
+  check(group("定位圖").classList.contains("flash"), "the group is marked");
+  const display = [...document.querySelectorAll("#display-list [data-target]")].find((row) => row.dataset.target === "locator");
+  check(display && !display.hidden && display.querySelector("input").checked, "the Display menu has it on");
+  labelled("在角落畫一張全臺小圖").click();
+  await drawn();
+  await until(() => !spot("定位圖"), "the locator to go");
+});
+
 test("with automatic updating off, a change waits for the button", async () => {
   const picture = $("preview").src;
   $("auto-update").click();

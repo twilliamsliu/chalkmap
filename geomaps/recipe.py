@@ -38,13 +38,16 @@ DEFAULT = {
     "title": "臺灣各縣市人口密度",
     "subtitle": "2024 年底",
     "show": {"title": True, "subtitle": True, "northArrow": True, "scaleBar": True, "legend": True, "sources": True,
-             "graticule": False},
+             "graticule": False, "locator": False},
     # Which corner of the map; rows stacked or side by side; in how many columns when stacked; a line of words
     # under the rows; the layers (keys of `layers`) left out of it.
     "legend": {"position": "bottom-left", "layout": "vertical", "columns": 1, "note": "", "omit": []},
     "northArrow": {"position": "top-right", "style": "classic", "size": "medium", "colour": sheet.FURNITURE_COLOUR},
     "scaleBar": {"position": "bottom-right", "style": "alternating", "size": "medium", "units": "auto", "divisions": 0,
                  "colour": sheet.FURNITURE_COLOUR},
+    # A small map of all Taiwan in a corner of the sheet, with a box round what the map shows: where a map of a
+    # part of it lies. Drawn only on a map of Taiwan's sheet.
+    "locator": {"position": "top-left", "size": "medium"},
     # level: what the map is divided into, the counties or their townships ("county" or "town").
     # labels "template" writes `template` on each: {名稱} its name, {數值} its figure (geomaps/numbers.py).
     "counties": {"level": "county", "fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
@@ -284,8 +287,8 @@ def _room(page: dict, show: dict, title: str, subtitle: str, area: dict) -> None
 
 
 def _furniture(r: dict) -> dict:
-    """The legend, the north arrow and the scale bar."""
-    arrow, bar = r["northArrow"], r["scaleBar"]
+    """The legend, the north arrow, the scale bar and the locator map."""
+    arrow, bar, locator = r["northArrow"], r["scaleBar"], r["locator"]
     return {
         "legend": {"position": _choice(r["legend"]["position"], list(sheet.LEGEND_POSITIONS), "圖例位置"),
                    "layout": _choice(r["legend"]["layout"], list(sheet.LEGEND_LAYOUTS), "圖例排法"),
@@ -302,6 +305,8 @@ def _furniture(r: dict) -> dict:
                      "units": _choice(bar["units"], list(sheet.BAR_UNITS), "比例尺單位"),
                      "divisions": _choice(bar["divisions"], list(sheet.BAR_DIVISIONS), "比例尺分段"),
                      "colour": _colours([bar["colour"]], 1, "比例尺顏色")[0]},
+        "locator": {"position": _choice(locator["position"], list(sheet.CORNERS), "定位圖位置"),
+                    "size": _choice(locator["size"], list(sheet.SIZES), "定位圖大小")},
     }
 
 
