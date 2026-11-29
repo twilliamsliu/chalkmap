@@ -52,3 +52,26 @@ test("on a map just taken up only the base is unfolded; a layer added later unfo
   assert.deepEqual([...later.open].sort(), ["highway", "railway"]);
   assert.equal(later.seen.size, 4);
 });
+
+test("a layer dropped above another goes directly above it, in one change; the base stays at the bottom", async () => {
+  const { droppedAbove } = await import("../../editor/static/layers-drag.js");
+  const recipe = { layers: ["counties", "rivers", "highway", "railway", "fault"] };       // bottom first
+  assert.deepEqual(droppedAbove(recipe, "fault", "counties"), { layers: ["counties", "fault", "rivers", "highway", "railway"] }, "top to bottom at once");
+  assert.deepEqual(droppedAbove(recipe, "rivers", "fault"), { layers: ["counties", "highway", "railway", "fault", "rivers"] }, "bottom to top");
+  assert.deepEqual(droppedAbove(recipe, "rivers", "railway"), { layers: ["counties", "highway", "railway", "rivers", "fault"] });
+  assert.equal(droppedAbove(recipe, "highway", "rivers"), null, "where it is already");
+  assert.equal(droppedAbove(recipe, "highway", "highway"), null);
+  assert.equal(droppedAbove(recipe, "counties", "fault"), null, "the base is not moved");
+  assert.equal(droppedAbove(recipe, "nothing", "rivers"), null);
+});
+
+test("the place a card is dragged to is above the first card whose middle is under the pointer, else above the base", async () => {
+  const { belowOf } = await import("../../editor/static/layers-drag.js");
+  const boxes = [{ id: "fault", top: 0, height: 40 }, { id: "railway", top: 40, height: 40 }, { id: "counties", top: 80, height: 100 }];
+  assert.equal(belowOf(-50, boxes), "fault", "above the list: at the top");
+  assert.equal(belowOf(19, boxes), "fault");
+  assert.equal(belowOf(21, boxes), "railway");
+  assert.equal(belowOf(129, boxes), "counties");
+  assert.equal(belowOf(999, boxes), "counties", "below the base: just above it");
+  assert.equal(belowOf(10, []), null);
+});

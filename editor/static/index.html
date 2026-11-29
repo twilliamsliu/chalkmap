@@ -182,8 +182,9 @@
     <div class="settings-foot">
       <button type="button" id="settings-tour" class="plain-button">重看導覽</button>
       <button type="button" id="settings-shortcuts" class="plain-button">快捷鍵（?）</button>
-      <button type="button" id="close-settings" class="primary settings-done">完成</button>
+      <button type="button" id="close-settings" class="primary settings-done">關閉</button>
     </div>
+    <button type="button" class="dialog-x" data-closes="close-settings" aria-label="關閉" title="關閉（Esc）">✕</button>
   </dialog>
 
   <dialog id="library" class="settings library" aria-labelledby="library-title">
@@ -201,7 +202,8 @@
       <input type="file" id="library-input" accept=".kml,.kmz,.gpx,.geojson,.json,.csv,.txt,.tsv,.zip" hidden>
       <p id="library-status" class="importer-summary" role="status"></p>
     </section>
-    <div class="settings-foot"><button type="button" id="library-close" class="primary settings-done">完成</button></div>
+    <div class="settings-foot"><button type="button" id="library-close" class="primary settings-done">關閉</button></div>
+    <button type="button" class="dialog-x" data-closes="library-close" aria-label="關閉" title="關閉（Esc）">✕</button>
   </dialog>
 
   <dialog id="importer" class="settings importer" aria-labelledby="importer-title">
@@ -227,16 +229,17 @@
     </div>
   </dialog>
 
-  <!-- The data sets a teacher downloads and adds: the elevation model and the active faults; the rivers come with the program (geomaps/packs.py). -->
+  <!-- The data sets a user downloads and adds: the elevation model; the rivers come with the program (geomaps/packs.py). -->
   <dialog id="packs" class="settings packs" aria-labelledby="packs-title">
     <h2 id="packs-title" class="settings-title">圖資管理</h2>
-    <p class="settings-note packs-lead">河川的圖資程式已經附上。地形與活動斷層的圖資不隨程式附上，要自己向機關取得；程式不會連上網路。用下面寫的資料集名稱或編號（地形在「政府資料開放平臺」data.gov.tw）、或機關系統的名稱（活動斷層）自己搜尋，取得後把檔案<b>拖進這個視窗</b>，或按「選擇檔案⋯」。zip 不用先解壓縮。</p>
+    <p class="settings-note packs-lead">河川的圖資程式已經附上。地形的圖資不隨程式附上，要自己到「政府資料開放平臺」取得；程式不會連上網路。按下面的資料集名稱或編號就會複製，貼到搜尋欄找，下載後把檔案<b>拖進這個視窗</b>，或按「選擇檔案⋯」。zip 不用先解壓縮。</p>
     <div id="packs-list" class="packs-list"></div>
     <div id="packs-result" class="packs-result" role="status" aria-live="polite"></div>
     <div class="settings-foot">
       <button type="button" id="packs-choose" class="plain-button">選擇檔案⋯</button>
-      <button type="button" id="packs-done" class="primary settings-done">完成</button>
+      <button type="button" id="packs-done" class="primary settings-done">關閉</button>
     </div>
+    <button type="button" class="dialog-x" data-closes="packs-done" aria-label="關閉" title="關閉（Esc）">✕</button>
   </dialog>
 
   <dialog id="shortcuts" class="settings shortcuts" aria-labelledby="shortcuts-title">
@@ -244,6 +247,7 @@
     <p id="shortcuts-note" class="settings-note" hidden>⌘ 開頭的是「地理出圖」程式選單的按鍵；在瀏覽器裡請用畫面上的按鈕（還原、重做除外）。</p>
     <div id="shortcuts-list" class="shortcut-groups"></div>
     <div class="settings-foot"><button type="button" id="shortcuts-close" class="primary settings-done">知道了</button></div>
+    <button type="button" class="dialog-x" data-closes="shortcuts-close" aria-label="關閉" title="關閉（Esc）">✕</button>
   </dialog>
 
   <dialog id="wait" class="wait" aria-labelledby="wait-title">

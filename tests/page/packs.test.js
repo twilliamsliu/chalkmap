@@ -30,6 +30,13 @@ test("a locked template's Start shows where to get its data, and starts nothing"
   const text = $("packs").textContent;
   for (const number of ["178729", "25781", "25780"]) check(text.includes(number), `data set ${number} is named`);
   check(result().includes("河川"), `says what was come for: ${result()}`);
+  // The words to search for are buttons that copy them: the data set's name, and its number.
+  const words = [...$("packs").querySelectorAll('[data-pack="elevation"] .pack-keyword')];
+  equal(words.map((w) => w.querySelector(".pack-keyword-text").textContent), ["全臺灣20公尺網格數值地形模型DTM資料", "178729"], "the elevation model's words");
+  words[1].click();
+  await until(() => words[1].dataset.copied, "the copy");
+  equal([words[1].dataset.copied, words[1].querySelector(".pack-keyword-mark").textContent], ["true", "已複製"], "said copied");
+  check(!$("packs").querySelector('[data-pack="faults"]') && !text.includes("活動斷層"), "the faults are not offered");
   card("density").click();
   equal($("start-template").textContent, "開始", "a template with its data starts as before");
 });
@@ -99,8 +106,8 @@ test("removing asks for a second press, and locks the template again", async () 
   remove.click();
   await until(() => packState("rivers") === "missing", "the rivers to be removed");
   equal(card("rivers").dataset.locked, "true", "the rivers template");
-  $("packs-done").click();
-  check(!$("packs").open, "the dialog closes");
+  $("packs").querySelector(".dialog-x").click();
+  check(!$("packs").open, "the ✕ in the corner closes the dialog");
 });
 
 test("a map that asks for rivers not added is drawn without them, says so, and keeps asking", async () => {
@@ -111,8 +118,23 @@ test("a map that asks for rivers not added is drawn without them, says so, and k
   check(!$("pack-alert").hidden && $("pack-alert").textContent.includes("河川"), `the alert beside the sheet: ${$("pack-alert").textContent}`);
   const riversGroup = [...document.querySelectorAll("#controls .group")].find((g) => g.textContent.includes("還沒加裝河川"));
   check(riversGroup, "the rivers group says why");
-  check(riversGroup.querySelector('[data-tool="eye"]')?.getAttribute("aria-pressed") === "true", "and the layer can still be hidden or taken away there");
+  check(riversGroup.classList.contains("layer-missing") && riversGroup.querySelector(".missing-tag")?.textContent === "未加裝圖資", "greyed, with the tag");
+  check(!riversGroup.querySelector(".group-body").hidden, "unfolded, to say why");
+  check(riversGroup.querySelector('[data-tool="eye"]').disabled, "it cannot be shown or hidden");
+  check(!riversGroup.querySelector('[data-tool="remove"]').disabled, "but it can be taken away");
+  check(![...riversGroup.querySelectorAll("label")].some((l) => l.textContent.includes("列在圖例上")), "nothing to list in the legend");
   equal((await recipeNow()).rivers.show, true, "the recipe keeps its rivers");
+  // The library does not put a layer without its data on the map: it leads to the data dialog.
+  $("rail").querySelector('[data-tab="layers"]').click();
+  $("add-layer").click();
+  const contours = document.querySelector('#library [data-layer="contours"]');
+  equal(contours.dataset.locked, "true", "the contours are locked");
+  check(contours.textContent.includes("要先加裝地形"), `and say what to add: ${contours.textContent}`);
+  contours.click();
+  await until(() => $("packs").open && !$("library").open, "the data dialog, in the library's place");
+  check(result().includes("地形"), `it says what was come for: ${result()}`);
+  $("packs-done").click();
+  check(!(await recipeNow()).layers.includes("contours"), "nothing was put on the map");
   $("pack-alert").click();
   await until(() => $("packs").open, "the dialog, from the alert");
   check(result().includes("河川"), "it says what the map needs");
@@ -142,47 +164,37 @@ test("adding the rivers then draws them on the map held", async () => {
   check(![...document.querySelectorAll("#controls .group")].some((g) => g.textContent.includes("還沒加裝河川")), "the rivers group is the usual one");
 });
 
-// The active faults: no licence clearly covers redistributing them, so the teacher adds the layer file.
+// The active faults are withheld in this version: the agency's layer file is only what its web map reads.
 const FAULTS = `${PAGE_TEST_DATA.raw}/fault/fault_4326_v2.json`;
 const faultCard = () => document.querySelector('#controls .layer-card[data-layer="fault"]');
 
-test("the faults say where to get them: the agency and its system by name, no data-set number, no link", async () => {
-  $("open-packs-gallery").click();
-  await until(() => $("packs").open, "the data dialog");
-  const faults = $("packs").querySelector('[data-pack="faults"]');
-  check(faults, "the faults are listed");
-  equal(packState("faults"), "missing", "not added");
-  const text = faults.textContent;
-  for (const words of ["經濟部地質調查及礦業管理中心", "臺灣活動斷層 GIS 查詢系統", "fault_4326_v2.json", "不內附"]) {
-    check(text.includes(words), `names ${words}: ${text}`);
-  }
-  check(!text.includes("資料集編號"), `no data-set number: ${text}`);
-  check(!$("packs").querySelector("a") && !/https?:|www\./.test($("packs").textContent), "no link anywhere in the dialog");
-  $("packs-done").click();
+test("the faults are not in the library", async () => {
+  $("add-layer").click();
+  check(!document.querySelector('#library [data-layer="fault"]'), "not offered");
+  check(document.querySelector('#library [data-layer="landslide"]'), "the rest of their group is");
+  $("library-close").click();
 });
 
-test("faults not added: the library says so, the card says why, and the map is drawn without them", async () => {
-  $("rail").querySelector('[data-tab="layers"]').click();
-  $("add-layer").click();
-  const item = document.querySelector('#library [data-layer="fault"]');
-  check(item?.textContent.includes("要先加裝活動斷層"), `the library's note: ${item?.textContent}`);
-  item.click();
-  await drawn("the map drawn without its faults");
-  check(faultCard()?.textContent.includes("還沒加裝活動斷層"), "the card says why");
-  check(faultCard().querySelector(".group-action"), "with the way to the data dialog");
-  check(!$("pack-alert").hidden && $("pack-alert").textContent.includes("活動斷層"), `the alert: ${$("pack-alert").textContent}`);
+test("a map with faults is drawn without them: the card says this version does not offer them, and the alert leads to it", async () => {
+  const recipe = { ...(await recipeNow()), overlays: ["fault"], layers: [...(await recipeNow()).layers, "fault"] };
+  window.chalkmapEditor.openRecipe("斷層.chalkmap", JSON.stringify(recipe), null);
+  await until(() => status() === "已打開 斷層.chalkmap" && !working(), "the map drawn without its faults");
+  const fault = faultCard();
+  check(fault?.textContent.includes("這個版本不提供活動斷層的圖資"), `the card says why: ${fault?.textContent}`);
+  equal(fault.querySelector(".missing-tag")?.textContent, "未提供圖資", "its tag");
+  check(fault.querySelector('[data-tool="eye"]').disabled && !fault.querySelector(".group-action"), "nothing to show, hide or add");
+  check(!$("pack-alert").hidden && $("pack-alert").textContent.includes("不提供活動斷層"), `the alert: ${$("pack-alert").textContent}`);
+  $("rail").querySelector('[data-tab="area"]').click();
+  $("pack-alert").click();
+  await until(() => faultCard(), "the layers tab");
+  check(!$("packs").open, "not the data dialog: there is nothing to add");
   check((await recipeNow()).overlays.includes("fault"), "the recipe keeps the faults");
 });
 
-test("the agency's layer file, handed over by the shell, lets the faults be drawn", async () => {
+test("the agency's layer file is not taken", async () => {
   window.chalkmapEditor.addData([FAULTS]);
-  await until(() => packState("faults") === "ok", "the faults to be added", ADDING_PATIENCE_MS);
-  check(result().includes("已加裝活動斷層（2021 年版）"), `said what was added: ${result()}`);
-  await until(() => !$("wait").open, "the waiting card to go");
+  await until(() => result().includes("這個版本不提供活動斷層的圖資"), "the refusal", ADDING_PATIENCE_MS);
+  check(!$("packs").querySelector('[data-pack="faults"]'), "the faults are still not listed");
   $("packs-done").click();
-  await until(() => !$("refresh").disabled, "Update Preview to be pressable once the dialog is closed");
-  $("refresh").click();
-  await drawn("the map drawn with its faults");
-  check($("pack-alert").hidden, "the alert is gone");
-  check(!faultCard().textContent.includes("還沒加裝"), "the faults card is the usual one");
+  check(!faultCard().textContent.includes("已加裝"), "the card is as it was");
 });

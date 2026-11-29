@@ -18,6 +18,8 @@
   --accent-soft: oklch(94.5% 0.03 162);
   --accent-line: oklch(84% 0.05 162);
   --warn: oklch(52% 0.17 28);
+  --notice: oklch(84% 0.15 80);          /* a bright tag: something is missing, not wrong */
+  --notice-text: oklch(32% 0.07 65);
   --desk: oklch(92.5% 0.004 250);
   --paper: oklch(100% 0 0);
   --soft-text: oklch(36% 0.01 250);
@@ -79,6 +81,8 @@
   --accent-text: oklch(80% 0.11 162);
   --on-accent: oklch(17% 0.02 162);
   --warn: oklch(62% 0.17 28);
+  --notice: oklch(80% 0.15 80);
+  --notice-text: oklch(25% 0.06 65);
   --desk: oklch(16.5% 0.005 250);
   --switch-off: oklch(40% 0.008 250);
   --knob: oklch(96% 0 0);
@@ -239,6 +243,13 @@ svg { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColo
 .settings[open] { display: grid; gap: 1rem; }
 .settings::backdrop { background: oklch(15% 0.01 250 / 0.35); }
 .settings-title { margin: 0; font-size: 1.125rem; font-weight: 650; }
+/* The ✕ in a dialog's corner: what its own close button at the foot does (dialogs.js), for one who does not think of Esc. */
+.settings-title { padding-right: 2rem; }
+.dialog-x {
+  cursor: pointer; position: absolute; top: 0.85rem; right: 0.9rem; width: 2rem; height: 2rem; padding: 0; font-size: 1.15rem; line-height: 1;
+  color: var(--muted); background: none; border: 1px solid transparent; border-radius: var(--radius-small);
+}
+.dialog-x:hover { color: var(--text); border-color: var(--line); }
 .settings-note { margin: 0; font-size: var(--text-xs); color: var(--muted); }
 .settings-done { justify-self: end; margin-left: auto; padding-inline: 1.6rem; }      /* on the right, alone or not */
 .settings-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
@@ -354,6 +365,17 @@ select {
 .pack-part[data-state="broken"] .pack-part-state { color: var(--warn); }
 .pack-where { margin: 0; font-size: var(--text-xs); line-height: 1.55; color: var(--soft-text); cursor: text; -webkit-user-select: text; user-select: text; }
 .pack-where b { font-weight: 600; color: var(--text); }
+/* Words to search for, each a button that copies it (packs.js): no link, but nothing to type. */
+.pack-keywords { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.4rem; margin-top: 0.2rem; font-size: var(--text-xs); color: var(--muted); }
+.pack-keyword {
+  cursor: pointer; display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%; padding: 0.2rem 0.3rem 0.2rem 0.55rem;
+  font: inherit; color: var(--text); background: var(--accent-soft); border: 1px solid var(--accent-line); border-radius: var(--radius-small);
+}
+.pack-keyword:hover { border-color: var(--accent); }
+.pack-keyword-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pack-keyword-mark { padding: 0.05rem 0.35rem; font-size: 0.92em; color: var(--on-accent); background: var(--accent); border-radius: calc(var(--radius-small) - 2px); }
+.pack-keyword[data-copied="false"] .pack-keyword-mark { background: var(--warn); }
+.copy-field { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; -webkit-user-select: text; user-select: text; }
 .packs-result { display: grid; gap: 0.3rem; }
 .packs-result:empty { display: none; }
 .packs-line { margin: 0; font-size: var(--text-sm); }
@@ -739,7 +761,27 @@ select {
 .layer-tool:disabled { opacity: 0.3; cursor: default; }
 .layer-tool[data-tool="eye"][aria-pressed="true"] { color: var(--accent); }
 .layer-hidden .group-title > span:first-child, .layer-hidden .group-body { opacity: 0.45; }
+/* A layer whose data set is not here (layers-controls.js): greyed, with a tag bright enough to be seen at a glance. */
+.layer-missing .layer-fold > span:first-of-type { opacity: 0.6; }
+.missing-tag {
+  padding: 0.1rem 0.45rem; font-size: var(--text-xs); font-weight: 650; letter-spacing: 0.02em; opacity: 1;
+  color: var(--notice-text); background: var(--notice); border-radius: 999px; white-space: nowrap;
+}
 .layers-note { margin: 0.6rem 0 0; font-size: var(--text-xs); color: var(--muted); }
+/* Dragging a card to another place (layers-drag.js): its grip, the card on its way, and the line where it will go. */
+.layer-grip {
+  order: -1; flex: none; width: 1rem; margin-right: -0.2rem; font-size: var(--text-sm); letter-spacing: -0.18em; line-height: 1;
+  color: var(--muted); opacity: 0.55; touch-action: none; cursor: grab;
+}
+.layer-card:hover .layer-grip:not(.layer-grip-none) { opacity: 1; }
+.layer-grip-none { visibility: hidden; }
+[data-hosted] .layer-grip { cursor: grab; }
+[data-dragging="layer"], [data-dragging="layer"] * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.layer-dragging {
+  position: relative; z-index: 2; background: var(--panel); border-radius: var(--radius-small);
+  box-shadow: var(--shadow-dialog); opacity: 0.92;
+}
+.layer-drop-line { position: fixed; z-index: 30; height: 3px; pointer-events: none; background: var(--accent); border-radius: 2px; }
 
 /* The library of layers (library.js). */
 .library { width: min(44rem, 92vw); }
@@ -765,6 +807,8 @@ select {
 }
 .library-item:hover:not(:disabled) { border-color: var(--accent); }
 .library-item:disabled { cursor: default; opacity: 0.55; }
+.library-item[data-locked="true"] .library-name { color: var(--muted); }
+.library-item[data-locked="true"] .library-name::after { content: "未加裝圖資"; margin-left: 0.45rem; padding: 0.05rem 0.4rem; font-size: var(--text-xs); font-weight: 650; color: var(--notice-text); background: var(--notice); border-radius: 999px; }
 .library-name { font-size: var(--text-sm); font-weight: 600; }
 .library-note { font-size: var(--text-xs); color: var(--muted); }
 #library > .library-section { margin-top: 0.9rem; }
@@ -778,6 +822,9 @@ select {
   pointer-events: none;
 }
 .canvas-legend[hidden] { display: none; }
+/* The alerts above the desk (a note off the sheet, a layer without its data) sit in the same corner: the legend goes below them. */
+.desk:has(.desk-alerts .note-alert:not([hidden])) .canvas-legend { top: 3.8rem; }
+.desk:has(.desk-alerts .note-alert:not([hidden]) + .note-alert:not([hidden])) .canvas-legend { top: 6.4rem; }
 .canvas-legend p { margin: 0; display: flex; align-items: center; gap: 0.45rem; }
 .canvas-legend-title { font-weight: 600; }
 .canvas-legend-swatch { width: 1.1rem; height: 0.7rem; border: 1px solid var(--line-strong); border-radius: 2px; flex: none; }

@@ -387,10 +387,49 @@ class AddTest(unittest.TestCase):
         self.assertEqual(packs.remove(self.packs, "rivers"), [])
 
 
-class FaultsTest(unittest.TestCase):
-    """The active faults: the agency's layer file, given bare or in a zip, made into the overlay's file."""
+class WithheldTest(unittest.TestCase):
+    """The active faults are withheld in this version: their layer file is not taken, and faults added before are not drawn."""
 
     setUp = AddTest.setUp
+    step = AddTest.step
+    add = AddTest.add
+
+    def test_the_layer_file_is_refused_and_nothing_added(self):
+        outcome = self.add(pf.fault_layer(self.here / "fault_4326_v2.json"))
+        self.assertEqual(outcome.added, [])
+        self.assertEqual([p["error"] for p in outcome.problems], ["這個版本不提供活動斷層的圖資，沒有加裝。"])
+        self.assertFalse((self.packs / "faults").exists())
+
+    def test_faults_added_before_are_not_available_nor_drawn(self):
+        with mock.patch.object(packs, "WITHHELD_PACKS", ()):
+            self.add(pf.fault_layer(self.here / "fault_4326_v2.json"))
+            self.assertTrue(packs.available(self.packs, "faults"))
+        self.assertFalse(packs.available(self.packs, "faults"))
+        status = packs.pack_status(self.packs, "faults")
+        self.assertEqual((status["offered"], status["available"], status["parts"][0]["state"]), (False, False, "ok"))
+        drawn, missing = packs.drawable({"base": "taiwan", "overlays": ["fault", "freeway"], "contours": {"show": False},
+                                         "relief": {"show": False}, "rivers": {"show": False}}, self.packs)
+        self.assertEqual((drawn["overlays"], missing), (["freeway"], ["faults"]))
+
+    def test_they_can_still_be_removed(self):
+        with mock.patch.object(packs, "WITHHELD_PACKS", ()):
+            self.add(pf.fault_layer(self.here / "fault_4326_v2.json"))
+        self.assertEqual(packs.remove(self.packs, "faults"), ["faults"])
+
+    def test_the_others_are_offered(self):
+        self.assertEqual([p for p in packs.PACKS if packs.pack_status(self.here, p)["offered"]], ["elevation", "rivers"])
+
+
+class FaultsTest(unittest.TestCase):
+    """The active faults: the agency's layer file, given bare or in a zip, made into the overlay's file. Withheld
+    in this version (WithheldTest); what reads them is kept for the day they are offered, and tested as if they were."""
+
+    def setUp(self):
+        AddTest.setUp(self)
+        patcher = mock.patch.object(packs, "WITHHELD_PACKS", ())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     step = AddTest.step
     add = AddTest.add
     known = AddTest.known

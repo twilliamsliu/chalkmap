@@ -186,6 +186,8 @@ async function start() {
   bindTour();
   bindWelcome();
   bindPacks();
+  // The ✕ in a dialog's corner does what its close button at the foot does, whatever that dialog does on closing.
+  for (const x of document.querySelectorAll(".dialog-x")) x.addEventListener("click", () => $(x.dataset.closes).click());
   bindControls();
   browse();
   showScale();

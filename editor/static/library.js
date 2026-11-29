@@ -1,18 +1,20 @@
 // The library of layers: what can be added to the map, by subject, and the user's own files. A layer already on
-// the map is marked so; one whose data set is not added still comes, and its settings say how to add the data.
+// the map is marked so; one whose data set is not added is locked, and opens the data dialog instead; one whose data
+// set this version does not offer (the active faults) is not listed.
 import { el } from "./elements.js";
 import { $, s } from "./state.js";
 import { postJson } from "./api.js";
 import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
 import { set } from "./store.js";
-import { addedFirst } from "./layers-controls.js";
+import { addedFirst, packOf, packOffered } from "./layers-controls.js";
+import { openPacks } from "./packs.js";
 
 const part = { dialog: $("library"), sections: $("library-sections"), input: $("library-input"), status: $("library-status") };
 // What comes with the program, by subject; the overlays join them under their own headings (catalog.OVERLAYS).
-// One drawn from a data set the teacher adds says so until it is added (`addedFirst`).
+// One drawn from a data set not added says so until it is added (`addedFirst`).
 const BUILT_IN = [
-  ["地形", [["contours", "等高線", "要先加裝地形"], ["relief", "地形陰影", "印出來有立體感；要先加裝地形"]]],
+  ["地形", [["contours", "等高線", "依地形畫出的等高線"], ["relief", "地形陰影", "印出來有立體感"]]],
   ["水文", [["rivers", "河川", "主要河道與支流，可標河名"]]],
   ["氣候", [["climate", "氣候分布圖", "年雨量或年平均氣溫，1991–2020"], ["stations", "測站氣候圖", "各測站的月雨量與月均溫"]]],
 ];
@@ -29,15 +31,26 @@ function add(id) {
   part.dialog.close();
 }
 
+// Its data set not added, a layer is not put on the map to draw nothing: the button says what to add, and opens the dialog for it.
+function addDataFirst(id) {
+  part.dialog.close();
+  openPacks([packOf(id)]);
+}
+
 function item(id, name, note, taken) {
-  return el("button", { type: "button", class: "library-item", "data-layer": id, disabled: taken, onclick: () => add(id) },
-    [el("span", { class: "library-name", text: name }), el("span", { class: "library-note", text: taken ? "已在地圖上" : note })]);
+  const needs = taken ? "" : addedFirst(id, s.options);
+  return el("button", { type: "button", class: "library-item", "data-layer": id, "data-locked": String(Boolean(needs)), disabled: taken,
+    onclick: () => (needs ? addDataFirst(id) : add(id)) }, [
+    el("span", { class: "library-name", text: name }),
+    el("span", { class: "library-note", text: taken ? "已在地圖上" : needs ? `${needs}的圖資，點一下看怎麼加裝` : note }),
+  ]);
 }
 
 function build() {
   const listed = new Set(s.recipe.layers);
-  const overlaid = (heading) => [heading, s.options.overlays.filter((o) => o.group === heading).map((o) => [o.key, o.label, addedFirst(o.key, s.options)])];
-  const headings = [...new Set(s.options.overlays.map((o) => o.group))];
+  const offered = s.options.overlays.filter((o) => !packOf(o.key) || packOffered(s.options, packOf(o.key)));
+  const overlaid = (heading) => [heading, offered.filter((o) => o.group === heading).map((o) => [o.key, o.label, o.note ?? ""])];
+  const headings = [...new Set(offered.map((o) => o.group))];
   const [terrain, water, climate] = BUILT_IN;
   // Land and water first, then what people built, then what is protected or at risk; climate last.
   const subjects = [terrain, water, ...headings.filter((h) => h === "交通").map(overlaid),

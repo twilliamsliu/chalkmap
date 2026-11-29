@@ -59,7 +59,7 @@ class AddedDataTest(unittest.TestCase):
         self.assertFalse(any(name.startswith(build_mac.ADDED_DATA_NAMES) for name in map(lambda p: Path(p).name, build_mac.DATA)))
 
     def test_the_faults_are_not_carried(self):
-        # The fault layer is a teacher's own download now: its file is not licensed to be passed on.
+        # The fault layer is withheld: its file is not licensed to be passed on.
         self.assertIn("fault_lines.geojson", build_mac.NOT_CARRIED)
         self.assertNotIn("overlays/fault_lines.geojson", build_mac.DATA)
         with tempfile.TemporaryDirectory() as folder:
@@ -93,7 +93,15 @@ class AddedDataTest(unittest.TestCase):
             for part in packs.PARTS.values():
                 self.assertIn(part.number, text, f"{where}: {part.title}")
         for part in packs.PARTS.values():
-            self.assertIn(f"{part.agency} ", notice)
+            if packs.PACK_OF_PART[part.id] not in packs.WITHHELD_PACKS:
+                self.assertIn(f"{part.agency} ", notice)
+
+    def test_a_withheld_data_set_is_said_to_be_not_offered_not_how_to_add_it(self):
+        notice = build_mac.notice("0", "3")
+        for text, where in ((notice, "NOTICE"), ((REPO / "editor/help.md").read_text(encoding="utf-8"), "help.md"),
+                            ((REPO / "packaging/安裝說明-Mac.md").read_text(encoding="utf-8"), "安裝說明")):
+            self.assertNotIn("fault_4326_v2.json", text, where)
+            self.assertIn("活動斷層", text, where)
 
     def test_templates_are_drawn_with_no_data_added(self):
         self.assertIn("NeedsPacks", build_mac.DRAW_TEMPLATES)

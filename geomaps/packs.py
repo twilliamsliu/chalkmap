@@ -1,11 +1,15 @@
-"""The data sets beyond the core: the elevation model and the active faults, which a teacher adds, and the
-rivers, which come with the program.
+"""The data sets beyond the core: the elevation model, which a user adds, the rivers, which come with the
+program, and the active faults, which this version does not offer.
 
-The program does not download anything. A teacher downloads the elevation model from the agency (the
+The program does not download anything. A user downloads the elevation model from the agency (the
 data set's name and number are below, and shown in the program) and gives the program the zip, the .tif
-or the unpacked folder. The active faults are the layer file of the agency's fault GIS system, given
-bare or in a zip: no licence clearly covers redistributing it, so the program does not carry it. It is read (`geomaps.intake`), checked, converted where needed, and kept in the
+or the unpacked folder. It is read (`geomaps.intake`), checked, converted where needed, and kept in the
 packs folder, one folder for each part, with a manifest saying what it came from.
+
+The active faults are withheld (`WITHHELD_PACKS`): their layer file is only what the agency's web map reads
+(there is no download), and no licence clearly covers passing it on. The code that reads it stays, for the
+day the agency publishes the lines; until then a map that asks for them is drawn without them and says so,
+and a file of them is not taken.
 
 The rivers are put in the same way when the application is built, into a folder of its own inside it
 (`carried`): read like an added pack, never added to or removed. Without a carried folder (in
@@ -125,6 +129,8 @@ PACK_OF_PART = {part_id: pack.id for pack in PACKS.values() for part_id in pack.
 # The packs the application comes with. The Water Resources Agency answered on 27 November 2026 (case
 # 11511017) that its river data sets are under the open licence, whatever their description said.
 CARRIED_PACKS = ("rivers",)
+# The packs this version does not offer: never drawn, never added, not shown where data is added (module docstring).
+WITHHELD_PACKS = ("faults",)
 
 _verified: dict = {}                           # (part, what its files look like on disk) -> whether their checksums match
 _verified_lock = threading.Lock()
@@ -214,11 +220,17 @@ def verify_all(folder: Path) -> None:
             verify(folder, part_id)
 
 
+def is_withheld(pack_id: str) -> bool:
+    return pack_id in WITHHELD_PACKS
+
+
 def pack_status(folder: Path, pack_id: str, carried: Path | None = None) -> dict:
+    """What the program says of a pack. A withheld one is not available, whatever its folder holds."""
     pack = PACKS[pack_id]
     parts = [part_status(folder, part_id, carried) for part_id in pack.parts]
-    return {"id": pack_id, "name": pack.name, "usedFor": pack.used_for, "available": all(p["state"] == "ok" for p in parts),
-            "carried": is_carried(pack_id, carried), "parts": parts}
+    offered = not is_withheld(pack_id)
+    return {"id": pack_id, "name": pack.name, "usedFor": pack.used_for, "offered": offered,
+            "available": offered and all(p["state"] == "ok" for p in parts), "carried": is_carried(pack_id, carried), "parts": parts}
 
 
 def statuses(folder: Path, carried: Path | None = None) -> list:
@@ -226,7 +238,7 @@ def statuses(folder: Path, carried: Path | None = None) -> list:
 
 
 def available(folder: Path, pack_id: str, carried: Path | None = None) -> bool:
-    return all(part_status(folder, part_id, carried)["state"] == "ok" for part_id in PACKS[pack_id].parts)
+    return not is_withheld(pack_id) and all(part_status(folder, part_id, carried)["state"] == "ok" for part_id in PACKS[pack_id].parts)
 
 
 def source_line(folder: Path, pack_id: str, carried: Path | None = None) -> str:
@@ -599,6 +611,9 @@ def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_versi
             step(f"讀取「{source.label}」")
             for found in intake.recognise(source):
                 part = PART_OF_KIND[found.kind]
+                if is_withheld(PACK_OF_PART[part.id]):
+                    outcome.problems.append({"source": path.name, "error": f"這個版本不提供{part.title}的圖資，沒有加裝。"})
+                    continue
                 if is_carried(PACK_OF_PART[part.id], carried):
                     outcome.problems.append({"source": path.name, "error": f"{part.title}程式已經附上了，不用加裝。"})
                     continue

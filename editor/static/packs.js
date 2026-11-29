@@ -1,7 +1,7 @@
-// The data sets beyond the core (geomaps/packs.py): the elevation model and the active faults, which a teacher
-// gets and adds, and the rivers, which the application comes with. The dialog that says where to get one and adds it, and
-// what the rest of the page asks of them: which are there, which a recipe needs, and the note beside the
-// sheet when a map draws one not added.
+// The data sets beyond the core (geomaps/packs.py): the elevation model, which a user gets and adds, the rivers,
+// which the application comes with, and the active faults, which this version does not offer. The dialog that says
+// where to get one and adds it, and what the rest of the page asks of them: which are there, which a recipe needs,
+// and the note beside the sheet when a map draws one not added.
 import { el } from "./elements.js";
 import { $, dom, s } from "./state.js";
 import { tellHost } from "./shell.js";
@@ -17,9 +17,11 @@ const CONFIRM_MS = 4000;                    // how long "確定移除？" waits 
 const STATE_WORDS = { ok: "已加裝", missing: "還沒加裝", broken: "有問題" };
 const DRAWS = { elevation: "等高線與地形陰影", rivers: "河川", faults: "活動斷層" };     // what is not drawn without each
 
+const COPIED_MS = 2000;                     // how long a keyword button says it was copied
 const packsNow = () => s.options?.packs ?? [];
 export const packNamed = (id) => packsNow().find((pack) => pack.id === id);
 export const available = (id) => packNamed(id)?.available === true;
+const offered = (id) => packNamed(id)?.offered !== false;
 const nameOf = (id) => packNamed(id)?.name ?? id;
 
 // The data sets a recipe draws that are not added, by id. A world map draws none.
@@ -50,7 +52,7 @@ function partState(part) {
 }
 
 // Where to get a part: the agency and the data set by name, its number when it is on data.gov.tw, which file to
-// download, and why it is the teacher's to add when there is more to say. Never a link: the teacher looks it up by name.
+// download, and more when there is more to say. Never a link: the user looks it up by name.
 function whereFrom(part) {
   const number = part.number ? ["，資料集編號 ", el("b", { text: part.number })] : [];
   const download = part.carried ? "。" : `。下載${part.download}。`;
@@ -58,11 +60,56 @@ function whereFrom(part) {
     ...(part.note && !part.carried ? [part.note] : [])]);
 }
 
+// Puts text on the clipboard. The web view lets a page do so on a click; failing that, the old way, from a field.
+// The field goes beside `from`, in its dialog: outside a modal dialog the page cannot be selected. Focus comes back to `from`.
+export async function copyText(text, from = null) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const field = el("textarea", { class: "copy-field", "aria-hidden": "true", readonly: true });
+    field.value = text;
+    (from?.closest("dialog") ?? document.body).append(field);
+    field.select();
+    let done = false;
+    try { done = document.execCommand("copy"); } catch { done = false; }
+    field.remove();
+    from?.focus();
+    return done;
+  }
+}
+
+// A word to search for, as a button that copies it: the data set's name, and its number on data.gov.tw.
+function keyword(text, what) {
+  const label = el("span", { class: "pack-keyword-text", text });
+  const mark = el("span", { class: "pack-keyword-mark", text: "複製" });
+  const asks = `複製${what}：${text}`;
+  const button = el("button", { type: "button", class: "pack-keyword", title: `複製${what}，貼到搜尋欄`, "aria-label": asks }, [label, mark]);
+  let timer = null;
+  button.addEventListener("click", async () => {
+    const done = await copyText(text, button);
+    mark.textContent = done ? "已複製" : "沒有複製";
+    button.setAttribute("aria-label", `${mark.textContent}：${text}`);
+    button.dataset.copied = String(done);
+    clearTimeout(timer);
+    timer = setTimeout(() => { mark.textContent = "複製"; button.setAttribute("aria-label", asks); delete button.dataset.copied; }, COPIED_MS);
+  });
+  return button;
+}
+
+function keywords(part) {
+  if (part.carried) return null;
+  return el("div", { class: "pack-keywords" }, [
+    el("span", { class: "pack-keywords-label", text: part.number ? "到「政府資料開放平臺」搜尋：" : "搜尋：" }),
+    keyword(part.dataset, "資料集名稱"), ...(part.number ? [keyword(part.number, "資料集編號")] : []),
+  ]);
+}
+
 function partLine(part) {
   return el("li", { class: "pack-part", "data-state": part.state }, [
     el("div", { class: "pack-part-head" }, [el("span", { class: "pack-part-name", text: part.title }), el("span", { class: "pack-part-state", text: partState(part) })]),
-    whereFrom(part),
-  ]);
+    whereFrom(part), keywords(part),
+  ].filter(Boolean));
 }
 
 function removeButton(pack) {
@@ -81,7 +128,18 @@ function removeButton(pack) {
   return button;
 }
 
+// A data set this version does not offer, still in the folder from an earlier version: listed only to be removed.
+function withheldSection(pack) {
+  return el("section", { class: "pack", "data-pack": pack.id, "data-state": "withheld" }, [
+    el("header", { class: "pack-head" }, [
+      el("h3", { class: "pack-name", text: pack.name }), el("span", { class: "pack-badge", text: "本版不提供" }),
+      ...(!s.adding && s.options.canAddData ? [removeButton(pack)] : [])]),
+    el("p", { class: "pack-where", text: `之前加裝的${pack.name}圖資還在這台電腦上，這個版本不會用到它，可以移除。` }),
+  ]);
+}
+
 function packSection(pack) {
+  if (pack.offered === false) return withheldSection(pack);
   const [state, words] = whatPack(pack);
   const held = !pack.carried && pack.parts.some((part) => part.state !== "missing");
   return el("section", { class: "pack", "data-pack": pack.id, "data-state": state }, [
@@ -93,7 +151,8 @@ function packSection(pack) {
 }
 
 function fillDialog() {
-  dom.packsList.replaceChildren(...packsNow().map(packSection));
+  const listed = (pack) => pack.offered !== false || pack.parts.some((part) => part.state !== "missing");
+  dom.packsList.replaceChildren(...packsNow().filter(listed).map(packSection));
   dom.packsChoose.hidden = !s.options.canAddData;
   dom.packsChoose.disabled = s.adding;
   if (!s.options.canAddData) {
@@ -102,11 +161,12 @@ function fillDialog() {
   }
 }
 
-// Opens the dialog. `wanted` names the data sets the teacher came for, to say so at the top. What the server
+// Opens the dialog. `wanted` names the data sets the user came for, to say so at the top. What the server
 // says now is asked for as it opens: a data set may have been found damaged since, or added from elsewhere.
 export function openPacks(wanted = []) {
   fillDialog();
-  if (wanted.length) say([{ kind: "info", text: `要先加裝${namesOf(wanted)}的圖資。照下面寫的下載，再拖進這個視窗。` }]);
+  const toAdd = wanted.filter(offered);
+  if (toAdd.length) say([{ kind: "info", text: `要先加裝${namesOf(toAdd)}的圖資。照下面寫的取得，再拖進這個視窗。` }]);
   else if (!s.adding && !dom.packs.open) say([]);
   if (!dom.packs.open) dom.packs.showModal();
   syncActions();
@@ -235,14 +295,31 @@ async function removePack(id) {
 
 // Beside the sheet, for as long as it is so: the map has a layer whose data set is not added.
 // Only shows: asking the server again is checkDrawn's, so that showing never leads to showing again.
+// A data set this version does not offer is said apart: there is nothing to add, so the alert leads to the layers instead.
 export function showPackAlert() {
   const missing = s.started && !s.browsing ? missingOf(s.recipe) : [];
   dom.packAlert.hidden = !missing.length;
   if (!missing.length) return;
-  const words = `還沒加裝${namesOf(missing)}的圖資，${missing.map((id) => DRAWS[id] ?? nameOf(id)).join("和")}暫時不會畫出來`;
-  dom.packAlert.replaceChildren(el("span", { text: words }), el("span", { text: "圖資管理" }));
-  dom.packAlert.title = `${words}。點一下看怎麼加裝。`;
+  const draws = (ids) => ids.map((id) => DRAWS[id] ?? nameOf(id)).join("和");
+  const toAdd = missing.filter(offered);
+  const withheld = missing.filter((id) => !offered(id));
+  const sentences = [
+    ...(toAdd.length ? [`還沒加裝${namesOf(toAdd)}的圖資，${draws(toAdd)}暫時不會畫出來`] : []),
+    ...(withheld.length ? [`這個版本不提供${namesOf(withheld)}的圖資，${draws(withheld)}不會畫出來`] : []),
+  ];
+  const words = sentences.join("；");
+  // Both at once is said short beside the sheet; the whole of it is in the title.
+  const short = toAdd.length && withheld.length ? `還沒加裝${namesOf(toAdd)}；本版不提供${namesOf(withheld)}` : words;
+  dom.packAlert.dataset.leads = toAdd.length ? "packs" : "layers";
+  dom.packAlert.replaceChildren(el("span", { text: short }), el("span", { text: toAdd.length ? "圖資管理" : "看圖層" }));
+  dom.packAlert.title = `${words}。${toAdd.length ? "點一下看怎麼加裝。" : "點一下到圖層分頁，可以留著或拿掉。"}`;
   dom.packAlert.setAttribute("aria-label", dom.packAlert.title);
+}
+
+// To the layers tab, at the first card whose data set is not here.
+function showMissingLayers() {
+  $("rail")?.querySelector('[data-tab="layers"]')?.click();
+  document.querySelector("#controls .layer-missing")?.scrollIntoView({ block: "nearest" });
 }
 
 export function bindPacks() {
@@ -252,5 +329,5 @@ export function bindPacks() {
   // Escape while adding would hide how it is going: the adding is called off from its own card instead.
   dom.packs.addEventListener("cancel", (event) => { if (s.adding) event.preventDefault(); });
   dom.packsChoose.addEventListener("click", () => { if (!s.adding) tellHost("chooseData", { ask: ++s.asks }, true); });
-  dom.packAlert.addEventListener("click", () => openPacks(missingOf(s.recipe)));
+  dom.packAlert.addEventListener("click", () => (dom.packAlert.dataset.leads === "layers" ? showMissingLayers() : openPacks(missingOf(s.recipe))));
 }

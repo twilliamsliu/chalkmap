@@ -2,6 +2,7 @@
 // or hide it, a way up and down, and (but for the base) a way out; and a button to add more from the library
 // (library.js). The recipe lists them bottom to top (geomaps/recipe.py); what is drawn follows from that list.
 import { el } from "./elements.js";
+import { pressGrip, cancelDrag } from "./layers-drag.js";
 import { group, field, check, select, text, chips } from "./fields.js";
 import { countiesGroup } from "./counties-controls.js";
 
@@ -13,6 +14,8 @@ export const BASES = { taiwan: "counties", world: "world" };
 
 // Whether a data set the teacher adds (geomaps/packs.py) is there. Options from before there were any say nothing: then it is.
 export const packAdded = (options, id) => options.packs?.find((pack) => pack.id === id)?.available ?? true;
+/** Whether this version offers a data set at all: one withheld (the active faults) cannot be added, and is not drawn. */
+export const packOffered = (options, id) => options.packs?.find((pack) => pack.id === id)?.offered ?? true;
 const nameOfPack = (options, id) => options.packs?.find((pack) => pack.id === id)?.name ?? id;
 
 // The layers drawn from a data set the teacher adds, as geomaps/packs.py has them: a recipe's sections, and the overlays.
@@ -32,17 +35,24 @@ export function packsDrawn(recipe) {
   return [...new Set(shown.map(([, pack]) => pack))];
 }
 
-// A layer whose data set is not added: why nothing is drawn, and the way to add it.
-function notAdded(what, packName, onAdd) {
-  return [
-    el("p", { class: "group-note", text: `還沒加裝${packName}的圖資，${what}暫時不會畫出來。自己從機關網站下載後加裝（程式會說明去哪裡下載），就會出現。` }),
-    el("button", { type: "button", class: "plain-button group-action", text: "圖資管理⋯", onclick: onAdd }),
-  ];
+// A layer whose data set is not here: why nothing is drawn, and the way to add it, or, for one this version does not
+// offer, that it may be kept or taken away. The card (`card`) is greyed, cannot be shown or hidden, and keeps its place.
+const MISSING_WORDS = { missing: "未加裝圖資", withheld: "未提供圖資" };
+function missingGroup(title, pack, options, actions) {
+  const packName = nameOfPack(options, pack);
+  const withheld = !packOffered(options, pack);
+  const body = withheld
+    ? [el("p", { class: "group-note", text: `這個版本不提供${packName}的圖資，這一層不會畫出來。可以留著（地圖檔會記得它），或從地圖拿掉。` })]
+    : [el("p", { class: "group-note", text: `還沒加裝${packName}的圖資，這一層不會畫出來。到「圖資管理」看要去哪裡取得、怎麼加裝；加裝後就會出現。` }),
+      el("button", { type: "button", class: "plain-button group-action", text: "圖資管理⋯", onclick: () => actions.openPacks?.([pack]) })];
+  const node = group(title, MISSING_WORDS[withheld ? "withheld" : "missing"], body);
+  node.dataset.missing = withheld ? "withheld" : "missing";
+  return node;
 }
 
 function contoursGroup(recipe, options, meta, set, actions) {
   const layer = recipe.contours;
-  if (!packAdded(options, "elevation")) return group("等高線", "未加裝圖資", notAdded("等高線", "地形", () => actions.openPacks?.(["elevation"])));
+  if (!packAdded(options, "elevation")) return missingGroup("等高線", "elevation", options, actions);
   const intervals = [["0", "自動"], ...options.intervals.map((i) => [String(i), `${i} 公尺`])];
   return group("等高線", meta.contourInterval ? `每 ${meta.contourInterval} 公尺` : "", [
     field("等高距", select(intervals, layer.interval, (v) => set({ "contours.interval": Number(v) }))),
@@ -51,13 +61,13 @@ function contoursGroup(recipe, options, meta, set, actions) {
 }
 
 function reliefGroup(recipe, options, set, actions) {
-  if (!packAdded(options, "elevation")) return group("地形陰影", "未加裝圖資", notAdded("地形陰影", "地形", () => actions.openPacks?.(["elevation"])));
+  if (!packAdded(options, "elevation")) return missingGroup("地形陰影", "elevation", options, actions);
   return group("地形陰影", "", [el("p", { class: "group-note", text: "光從西北照來，印出來有立體感；永遠畫在線與點的下面。" })]);
 }
 
 function riversGroup(recipe, options, meta, set, actions) {
   const layer = recipe.rivers;
-  if (!packAdded(options, "rivers")) return group("河川", "未加裝圖資", notAdded("河川", "河川", () => actions.openPacks?.(["rivers"])));
+  if (!packAdded(options, "rivers")) return missingGroup("河川", "rivers", options, actions);
   const names = el("textarea", { rows: 2, onchange: () => set({ "rivers.names": names.value.split(NAME_SEPARATORS).filter(Boolean) }) });
   names.value = layer.names.join("、");
   const body = [check("顯示支流", layer.tributaries, (v) => set({ "rivers.tributaries": v })),
@@ -89,12 +99,10 @@ function stationsGroup(recipe, options, set) {
 }
 
 // One of the layers drawn over the map (roads, parks, faults...): nothing to set but where it lies. One drawn from a
-// data set the teacher adds (the faults) says, until it is added, why nothing is drawn.
+// data set not here (the faults) says why nothing is drawn.
 function overlayGroup(overlay, options, actions) {
   const pack = packOf(overlay.key);
-  if (pack && !packAdded(options, pack)) {
-    return group(overlay.label, "未加裝圖資", notAdded(overlay.label, nameOfPack(options, pack), () => actions.openPacks?.([pack])));
-  }
+  if (pack && !packAdded(options, pack)) return missingGroup(overlay.label, pack, options, actions);
   return group(overlay.label, overlay.group, []);
 }
 
@@ -223,6 +231,7 @@ function confirmRow(id, name, changes, set, node) {
 }
 
 function card(id, node, recipe, set) {
+  const missing = node.dataset.missing;   // its data set is not here: nothing to show or hide, nothing to list
   const hidden = recipe.hidden.includes(id);
   const base = id === BASES[recipe.base];
   const at = recipe.layers.indexOf(id);
@@ -232,7 +241,9 @@ function card(id, node, recipe, set) {
     onclick: () => changes && set(changes), ...extra,
   });
   const tools = el("span", { class: "layer-tools" }, [
-    tool(hidden ? "顯示這一層" : "隱藏這一層", hidden ? "○" : "●", toggled(recipe, id), { "aria-pressed": String(!hidden), "data-tool": "eye" }),
+    missing
+      ? tool("沒有圖資，不能顯示或隱藏", "○", null, { "data-tool": "eye" })
+      : tool(hidden ? "顯示這一層" : "隱藏這一層", hidden ? "○" : "●", toggled(recipe, id), { "aria-pressed": String(!hidden), "data-tool": "eye" }),
     tool("往上移（蓋在上面）", "↑", base ? null : moved(recipe, id, 1), { "data-tool": "up" }),
     tool("往下移", "↓", base ? null : moved(recipe, id, -1), { "data-tool": "down" }),
     ...(base ? [] : [el("button", { type: "button", class: "layer-tool", title: "從地圖拿掉", "aria-label": `從地圖拿掉：${name}`, text: "×",
@@ -245,15 +256,23 @@ function card(id, node, recipe, set) {
   ]);
   foldable(id, node);                  // the name becomes the fold's button first: the tools sit beside it, not in it
   node.querySelector(".group-title").append(tools);
+  // The grip to drag the layer elsewhere in the list (layers-drag.js); the base has none, and stays at the bottom.
+  const grip = base
+    ? el("span", { class: "layer-grip layer-grip-none", "aria-hidden": "true" })
+    : el("span", { class: "layer-grip", title: "拖曳調整順序", "aria-hidden": "true", text: "⋮⋮" });
+  if (!base) grip.addEventListener("pointerdown", (event) => pressGrip(event, node, id, recipe, set));
+  node.querySelector(".group-title").append(grip);        // last, so `.group-title span` is still the name; shown first (style.css)
   // Drawn, but not listed: a layer the map makes plain enough, or one that would make the legend too long.
-  if (!UNLISTED.has(id)) {
+  if (!UNLISTED.has(id) && !missing) {
     const listed = !recipe.legend.omit.includes(id);
     node.querySelector(".group-body").append(check("列在圖例上", listed, (on) => set({ "legend.omit": on ? recipe.legend.omit.filter((k) => k !== id) : [...recipe.legend.omit, id] })));
   }
   if (cards.confirming === id) confirmRow(id, name, removed(recipe, id), set, node);
   node.dataset.layer = id;
   node.classList.add("layer-card");
-  node.classList.toggle("layer-hidden", hidden);
+  node.classList.toggle("layer-hidden", hidden && !missing);
+  node.classList.toggle("layer-missing", Boolean(missing));
+  node.querySelector(".group-hint")?.classList.toggle("missing-tag", Boolean(missing));
   if (at === recipe.layers.length - 1) node.classList.add("layer-top");
   return node;
 }
@@ -261,13 +280,17 @@ function card(id, node, recipe, set) {
 /** The layers tab: the button that opens the library, and the map's layers, top of the map first. `world` is the
  * world map's own group, when the map is of the world. */
 export function layersPanel(recipe, options, meta, set, actions, world = null) {
+  cancelDrag();                                       // the cards a drag was over are about to be replaced
   const add = el("button", { type: "button", id: "add-layer", class: "primary add-layer", text: "＋ 加入圖層", onclick: () => actions.openLibrary?.() });
+  const seenBefore = new Set(cards.seen);
   Object.assign(cards, unfolded(recipe.layers, BASES[recipe.base], cards.open, cards.seen));
   if (!recipe.layers.includes(cards.confirming)) cards.confirming = null;
-  const listed = [...recipe.layers].reverse()
+  const groups = [...recipe.layers].reverse()
     .map((id) => [id, groupOf(id, recipe, options, meta, set, actions, world)])
-    .filter(([, node]) => node)
-    .map(([id, node]) => card(id, node, recipe, set));
+    .filter(([, node]) => node);
+  // A layer without its data shows why, unfolded, the first time it is listed.
+  for (const [id, node] of groups) if (node.dataset.missing && !seenBefore.has(id)) cards.open.add(id);
+  const listed = groups.map(([id, node]) => card(id, node, recipe, set));
   const note = el("p", { class: "layers-note", text: "上面的圖層蓋在下面的上面。地形陰影和氣候分布圖永遠鋪在最底下。點圖層名稱可以展開或收合它的設定。" });
   return [add, ...listed, note];
 }

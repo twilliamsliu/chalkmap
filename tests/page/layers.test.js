@@ -84,6 +84,46 @@ test("layers come from the library, in the order they are listed, and can be hid
   check(!layerTool("counties", "remove") && layerTool("counties", "up").disabled, "the base stays");
 });
 
+// Dragging by the grip: the card goes where it is let go, in one change and one drawing; Escape calls it off.
+test("a layer dragged by its grip goes where it is let go, in one change; Escape calls a drag off", async () => {
+  addLayer("highway");
+  await drawn();
+  addLayer("railway");
+  await drawn();
+  equal((await recipeNow()).layers, ["counties", "national_park", "highway", "railway"], "before");
+  const cardOf = (id) => document.querySelector(`#controls .layer-card[data-layer="${id}"]`);
+  const pointer = (type, target, y) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, button: 0, clientY: y, clientX: 10 }));
+  const drag = (id, belowId, finish = "pointerup") => {
+    const grip = cardOf(id).querySelector(".layer-grip");
+    const from = grip.getBoundingClientRect();
+    const to = cardOf(belowId).getBoundingClientRect();
+    pointer("pointerdown", grip, from.top + 2);
+    pointer("pointermove", grip, from.top + 12);
+    pointer("pointermove", grip, to.top + 3);
+    check(cardOf(id).classList.contains("layer-dragging") && document.querySelector(".layer-drop-line"), "the card is on its way, with the line");
+    if (finish === "Escape") press("Escape"); else pointer(finish, grip, to.top + 3);
+  };
+  const before = requests.filter((r) => r.path === "/api/render").length;
+  drag("railway", "counties");
+  await drawn();
+  equal((await recipeNow()).layers, ["counties", "railway", "national_park", "highway"], "the top layer to the bottom, at once");
+  equal(requests.filter((r) => r.path === "/api/render").length - before, 1, "drawn once");
+  check(!document.querySelector(".layer-drop-line") && !document.querySelector(".layer-dragging"), "nothing of the drag is left");
+  $("undo").click();
+  await drawn();
+  equal((await recipeNow()).layers, ["counties", "national_park", "highway", "railway"], "one Undo takes it back");
+  drag("national_park", "railway", "Escape");
+  check(!document.querySelector(".layer-drop-line"), "Escape: the line goes");
+  await sleep(400);
+  equal((await recipeNow()).layers, ["counties", "national_park", "highway", "railway"], "and nothing moved");
+  check(!cardOf("counties").querySelector(".layer-grip:not(.layer-grip-none)"), "the base has no grip");
+  for (const id of ["railway", "highway"]) {
+    layerTool(id, "remove").click();
+    document.querySelector(`#controls [data-layer="${id}"] [data-confirm="remove"]`).click();
+    await drawn();
+  }
+});
+
 test("the library opens with its list in hand, room round each card for the ring, and says which way it has more", async () => {
   $("add-layer").click();
   const list = $("library-sections");
@@ -98,7 +138,7 @@ test("the library opens with its list in hand, room round each card for the ring
     await until(() => list.dataset.more === "above", "the fade to move up");
   }
   const done = $("library-close").getBoundingClientRect();
-  check(done.right > $("library").getBoundingClientRect().right - 40, "完成 sits on the right");
+  check(done.right > $("library").getBoundingClientRect().right - 40, "關閉 sits on the right");
   $("library-close").click();
 });
 

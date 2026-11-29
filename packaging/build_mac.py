@@ -79,11 +79,11 @@ for template in templates.offered(cat, world):
 # Not names_ (they depend on the view), nor anything of the elevation model. The rivers are cut for their templates.
 PREPARED_KINDS = ("area_", "towns_", "overlay_", "climate_", "world_", "graticule_", *(f"{kind}_" for part in (CHANNELS_AT[0], TRIBUTARIES_AT[0])
                                                      for kind in prepare.KINDS_OF_PART[part]))
-# Overlays the application does not carry. The active faults are a teacher's own download, added as a data set
-# (geomaps/packs.py): their file is not licensed to be passed on (DATA-SOURCES.md).
+# Overlays the application does not carry. The active faults are withheld in this version (geomaps/packs.py):
+# their file is not licensed to be passed on (DATA-SOURCES.md).
 NOT_CARRIED = ("fault_lines.geojson",)
 # Source under data/work, and where it goes under Resources/data. Matches geomaps.paths. The elevation model
-# is not here: a teacher downloads it and adds it (geomaps/packs.py).
+# is not here: a user downloads it and adds it (geomaps/packs.py).
 DATA = {"territory/county_regions.geojson": "territory", "territory/town_regions.geojson": "territory",
         "territory/factories.json": "territory",
         "world/countries.geojson": "world", "climate/climate_normals.json": "climate",
@@ -169,11 +169,12 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 
 ### 使用者自己加裝的資料（不隨程式散布）
 
-地形（數值地形模型）與活動斷層的圖資**不包含在這個應用程式裡**。使用者自行向機關取得後，在「圖資管理」加裝；
+地形（數值地形模型）的圖資**不包含在這個應用程式裡**。使用者自行向機關取得後，在「圖資管理」加裝；
 本程式只在使用者的電腦上讀取、檢查與轉換，不會散布這些資料，也不會連上網路下載。
 
 - 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]（資料集 {numbers[elevation]}）
-- 經濟部地質調查及礦業管理中心 [2021] [臺灣活動斷層 GIS 查詢系統之活動斷層圖層（fault_4326_v2.json），2021 年版]（授權沒有明確涵蓋這份線資料的再散布，本程式不附上）
+
+活動斷層（經濟部地質調查及礦業管理中心）這個版本不提供：機關的斷層線資料沒有提供下載，授權也沒有明確涵蓋再散布。
 
 上面是本程式認得的版本。加裝其他版本時，地圖下方的資料來源會印出實際加裝的版本。
 
@@ -218,7 +219,7 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 
 - 上列機關與來源並未認可、推薦或背書本程式，也不對本程式或其產出的地圖負責。
 - 圖資經過上述加工，內容若與原始資料不同，以各機關公布的原始資料為準。
-- 本程式產出的地圖供教學參考，不能當作行政界線、地籍、河川區域或其他法定範圍的依據。中央管河川的範圍以經濟部公告為準。
+- 本程式產出的地圖僅供參考，不能當作行政界線、地籍、河川區域或其他法定範圍的依據。中央管河川的範圍以經濟部公告為準。
 - 本程式依 Apache License 2.0 以「現狀」提供，不附任何明示或默示的擔保。
 """
 
