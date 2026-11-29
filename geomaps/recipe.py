@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import re
 
-from . import catalog, classify, contours, notes, numbers, sheet, userdata
+from . import catalog, classify, contours, groups, notes, numbers, sheet, userdata
 from .checks import is_number
 
 VERSION = 1
@@ -53,6 +53,7 @@ DEFAULT = {
     "counties": {"level": "county", "fill": "density", "palette": "橘紅", "grey": [5, 75], "borders": True, "labels": "name",
                  "template": "{名稱} {數值}",
                  "highlight": [], "custom": list(catalog.PALETTES["橘紅"]),       # custom: the colours of the palette "自訂"
+                 "groups": [],                 # fill "groups": counties coloured by hand, [{name, colour, members}] (geomaps/groups.py)
                  "borderWidth": 0.6},                                              # points
     # What the counties (or townships) are coloured by when fill is "density": figures that come with the
     # program (population density, the aging index, the dependency ratio), or the user's own ({name: number},
@@ -77,7 +78,7 @@ DEFAULT = {
     "files": [],                              # the user's own layers (geomaps.userdata), kept in the recipe
     # Used when base is "world". No continents means all of them.
     "world": {"continents": [], "centre": "pacific", "projection": "robinson", "fill": "continent",
-              "labels": "zh", "borders": True, "highlight": [], "borderWidth": 0.4},
+              "labels": "zh", "borders": True, "highlight": [], "borderWidth": 0.4, "groups": []},
 }
 
 
@@ -268,12 +269,20 @@ def _world(world: dict, codes: list) -> dict:
         "continents": continents,
         "centre": _choice(world["centre"], list(catalog.CENTRES), "世界地圖的中心"),
         "projection": _choice(world["projection"], list(catalog.PROJECTIONS), "投影"),
-        "fill": _choice(world["fill"], ["continent", "plain", "none"], "國家底色"),
+        "fill": _choice(world["fill"], ["continent", "plain", "none", "groups"], "國家底色"),
         "labels": _choice(world["labels"], ["zh", "en", "none"], "國名"),
         "borders": bool(world["borders"]),
         "highlight": _names(world["highlight"], codes, "塗深的國家"),
         "borderWidth": _number(world["borderWidth"], BORDER_WIDTH[0], BORDER_WIDTH[1], "國界粗細"),
+        "groups": _groups(world["groups"], codes, codes, "分組上色的國家"),
     }
+
+
+def _groups(value, known: list, shown: list, what: str) -> list:
+    try:
+        return groups.normalize(value, known, shown, what)
+    except groups.GroupError as error:
+        raise RecipeError(str(error)) from error
 
 
 def _room(page: dict, show: dict, title: str, subtitle: str, area: dict) -> None:
@@ -317,7 +326,7 @@ def _omitted(value) -> list:
     return list(dict.fromkeys(value))
 
 
-def _counties(layer: dict, area: dict) -> dict:
+def _counties(layer: dict, area: dict, known: list) -> dict:
     grey = [_number(v, 0, 100, "灰階深淺") for v in layer["grey"]] if isinstance(layer["grey"], list) else []
     if len(grey) != 2 or grey[0] >= grey[1]:
         raise RecipeError("灰階深淺：最淺要比最深小")
@@ -331,7 +340,7 @@ def _counties(layer: dict, area: dict) -> dict:
     return {
         "show": bool(layer.get("show", True)),
         "level": level,
-        "fill": _choice(layer["fill"], ["none", "plain", "density"], "縣市底色"),
+        "fill": _choice(layer["fill"], ["none", "plain", "density", "groups"], "縣市底色"),
         "palette": _choice(layer["palette"], [*catalog.PALETTES, catalog.GREY_PALETTE, catalog.CUSTOM_PALETTE], "色票"),
         "custom": _custom(layer),
         "borderWidth": _number(layer["borderWidth"], BORDER_WIDTH[0], BORDER_WIDTH[1], "縣市界線粗細"),
@@ -340,6 +349,7 @@ def _counties(layer: dict, area: dict) -> dict:
         "labels": labels,
         "template": template,
         "highlight": _names(layer["highlight"], area["counties"], "塗深的縣市"),
+        "groups": _groups(layer["groups"], known, area["counties"], "分組上色的縣市"),
     }
 
 
@@ -399,7 +409,7 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         r[section] = {**r[section], "show": section in drawn}
     r["overlays"] = [key for key in catalog.OVERLAY_KEYS if key in drawn]
     area, show = _area(r["area"], cat), r["show"]
-    counties, rivers = {**_counties(r["counties"], area), "show": BASES["taiwan"] in drawn}, _rivers(r["rivers"])
+    counties, rivers = {**_counties(r["counties"], area, cat.counties), "show": BASES["taiwan"] in drawn}, _rivers(r["rivers"])
     page, title, subtitle = _page(r["page"]), _text(r["title"], "標題"), _text(r["subtitle"], "副標題")
     _room(page, show, title, subtitle, area)
     return {

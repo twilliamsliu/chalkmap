@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, classify, climographs, contours, numbers, prepare, sheet, translate_world
+from . import catalog, classify, climographs, contours, groups, numbers, prepare, sheet, translate_world
 from .engine import cmd, gp
 from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, SHAPE_RANK, WHITE, Job, Legend, Locator, add_files,
                      add_name_points, compose, compose_canvas, frame_of, label_commands, on_paper, sql_list, view_from_canvas)
@@ -173,6 +173,9 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classe
             out += cmd("layer.color", {"layer": name, "color": colour + "ff"})
             out += cmd("layer.outline", {"layer": name, "color": colours["ink"] + "00", "width": 0})
             fills.append(name)
+    if layer["fill"] == "groups":            # coloured by hand: each group's townships too, by their county
+        drawn, fills, _ = group_commands(recipe, parts)
+        out += drawn
     out += cmd("layer.noFill", {"layer": COUNTIES})
     out += cmd("layer.outline", {"layer": COUNTIES, "color": colours["ink"] + ("ff" if layer["borders"] else "00"), "width": layer["borderWidth"]})
     if towns:
@@ -186,6 +189,13 @@ def county_commands(recipe: dict, area_stem: str, colours: dict, classes: Classe
     if layer["labels"] not in ("none", "template") and recipe["view"] is None:       # a template's words are a layer of their own
         out += county_label_commands(recipe, parts, colours, {"position": "auto", "callout": not towns})
     return out, fills
+
+
+def group_commands(recipe: dict, parts: str = COUNTIES) -> tuple:
+    """The counties' groups coloured by hand (geomaps/groups.py): (commands, layers, legend rows)."""
+    layer = recipe["counties"]
+    shades = groups.shades(layer["groups"], layer["grey"] if recipe["colour"] == "grey" else None)
+    return groups.commands(layer["groups"], shades, parts, "COUNTYNAME", sql_list)
 
 
 def template_labels(recipe: dict, area_file: Path, drawn: list) -> Path:
@@ -473,6 +483,8 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int, canvas
     omit = set(recipe["legend"]["omit"])
     if "climate" in omit:
         rows, legend_title = [], ""
+    if recipe["counties"]["fill"] == "groups" and "counties" not in omit:
+        rows += group_commands(recipe)[2]
     if classes and "counties" not in omit:
         rows += classes.rows
         legend_title = classes.title
@@ -499,7 +511,7 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int, canvas
     # County borders and names go over the contours and rivers unless the counties are filled; roads, railways
     # and the user's layers go over everything. Within each, the user's order, areas under lines under points.
     borders = [*([TOWNS] if towns else []), COUNTIES]
-    if recipe["counties"]["fill"] != "density":
+    if recipe["counties"]["fill"] not in ("density", "groups"):
         stack = stacked(recipe, [LAND, *shading], drawn_lines, borders, on_top)
     else:
         stack = stacked(recipe, [LAND, *fills, *shading], [], borders, [*drawn_lines, *on_top])

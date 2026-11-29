@@ -10,6 +10,7 @@ import { layersPanel, packAdded, BASES } from "./layers-controls.js";
 
 export { packAdded };
 import { notesPanel } from "./note-controls.js";
+import { groupFields, withGroup, WORLD_PRESETS } from "./groups-controls.js";
 
 export const PRESETS = {
   "北部": ["臺北市", "新北市", "基隆市", "桃園市", "新竹市", "新竹縣", "宜蘭縣"],
@@ -119,8 +120,10 @@ function worldLayerGroup(recipe, options, set) {
   const inView = options.countries.filter((c) => layer.continents.includes(c.continent));
   const byName = new Map(inView.map((c) => [c.zh, c.iso]));
   const marked = inView.filter((c) => layer.highlight.includes(c.iso)).map((c) => c.zh);
-  return group("國家", { continent: "依洲別上色", plain: "單一底色", none: "空白填充圖" }[layer.fill], [
-    editorOf("legend", field("底色", select([["continent", "依洲別上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "world.fill": v })))),
+  const fill = (v) => set(v === "groups" && !layer.groups.length ? { "world.fill": v, "world.groups": withGroup([]) } : { "world.fill": v });
+  return group("國家", { continent: "依洲別上色", groups: `分組上色．${layer.groups.length} 組`, plain: "單一底色", none: "空白填充圖" }[layer.fill], [
+    editorOf("legend", field("底色", select([["continent", "依洲別上色"], ["groups", "自己分組上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, fill))),
+    ...(layer.fill === "groups" ? groupFields(layer.groups, inView.filter((c) => c.zh).map((c) => [c.iso, c.zh]), "world.groups", WORLD_PRESETS, set) : []),
     field("國名", select([["zh", "中文"], ["en", "英文"], ["none", "不顯示"]], layer.labels, (v) => set({ "world.labels": v }))),
     check("顯示國界", layer.borders, (v) => set({ "world.borders": v })),
     ...(layer.borders ? [widthField("國界粗細", layer.borderWidth, WORLD_WIDTHS, (v) => set({ "world.borderWidth": v }))] : []),

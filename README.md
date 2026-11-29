@@ -225,6 +225,9 @@ recipe with `set()`. It does not import `draw.js`. A topic is added to the list 
 - `legend.columns` runs a vertical legend in up to four columns, `legend.note` is a line under it, `legend.omit` the layers kept out of it.
 - `show.locator` puts a small map of all Taiwan in the `locator` corner of a Taiwan sheet, a box round what the map shows
   (the engine's second map and its extent indicator). It grows to take in an island the map is of, such as Kinmen. Not on the canvas.
+- `counties.fill` `"groups"` colours counties by hand: `counties.groups` is up to 8 `{"name", "colour", "members"}`, each
+  listed in the legend by its name (a map by township colours each by its county). A world map's `world.fill` `"groups"`
+  takes country codes in `world.groups`. The editor offers presets: Taiwan's five regions, ASEAN, the EU.
 - `contours.interval` 0 picks an interval for the area's size.
 - `base` is `"taiwan"` or `"world"`; a world map reads its own `world` section (continents, projection, centre, fill, labels).
 - A recipe never contains engine commands, file paths or layer names.

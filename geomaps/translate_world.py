@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from . import catalog, graticule, prepare, sheet
+from . import catalog, graticule, groups, prepare, sheet
 from .engine import cmd, gp
 from .layout import (COLOURS, NAMES, POINT_PLACEMENT, SHAPE_RANK, WHITE, Job, Legend, add_files, compose, compose_canvas, frame_of, label_commands,
                         add_name_points, sql_list)
@@ -14,6 +14,7 @@ MERCATOR_LIMIT = 80                           # degrees of latitude a Mercator m
 FIT_MARGIN = 1.04
 LAND, COUNTRIES, HIGHLIGHT, GRATICULE = "world_land", "countries", "world_highlight", "graticule"
 PLAIN = {"colour": "#efe6d2", "grey": "#eeeeee"}
+WORLD_GREYS = [20, 65]                        # percentages of black the groups coloured by hand run between, in black and white
 LABEL_FIELDS = {"zh": "NAME_ZH", "en": "NAME_EN"}
 # How much these projections narrow a parallel, by latitude in steps of 5° (Robinson's table; the other
 # pseudo-cylindrical ones are close enough for deciding which names are in view), and their overall
@@ -123,6 +124,13 @@ def add_fills(job: Job, recipe: dict, colours: dict) -> tuple:
             if name in catalog.CONTINENTS:
                 rows.append(("swatch", colour, name))
         job.commands += cmd("layer.noFill", {"layer": COUNTRIES})
+    elif layer["fill"] == "groups":            # coloured by hand, the rest plain
+        shades = groups.shades(layer["groups"], WORLD_GREYS if recipe["colour"] == "grey" else None)
+        # Over the countries, so each keeps its border: drawn round it, as the countries' own are under it.
+        border = (colours["ink"] + ("ff" if layer["borders"] else "00"), layer["borderWidth"])
+        drawn, layers, rows = groups.commands(layer["groups"], shades, COUNTRIES, "ISO", sql_list, border)
+        job.commands += cmd("layer.color", {"layer": COUNTRIES, "color": PLAIN[recipe["colour"]] + "ff"}) + drawn
+        stack = [COUNTRIES, *layers]
     elif layer["fill"] == "none":
         job.commands += cmd("layer.color", {"layer": COUNTRIES, "color": WHITE + "ff"})
     else:

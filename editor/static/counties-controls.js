@@ -5,6 +5,7 @@ import { el } from "./elements.js";
 import { confused } from "./colour-vision.js";
 import { blend, browserStore, keepSaved, lastPalette, rememberLast, savedPalettes, withSaved, withoutSaved } from "./palettes.js";
 import { group, editorOf, field, check, select, widthField, text, chips, range } from "./fields.js";
+import { groupFields, withGroup, TAIWAN_PRESETS } from "./groups-controls.js";
 
 // A strip of a palette's colours, light to dark.
 // Whether red-green colour-blind eyes still tell a palette's classes apart: a mark beside its name.
@@ -212,8 +213,10 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   const body = [
     field("畫到哪一層", select(Object.entries(options.levels), level,
       (v) => set(figureChanges(recipe, options, v, recipe.data.source)))),
-    editorOf("legend", field("底色", select([["density", "依數值分級設色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, (v) => set({ "counties.fill": v })))),
+    editorOf("legend", field("底色", select([["density", "依數值分級設色"], ["groups", "自己分組上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]],
+      layer.fill, (v) => set(v === "groups" && !layer.groups.length ? { "counties.fill": v, "counties.groups": withGroup([]) } : { "counties.fill": v })))),
     ...(layer.fill === "density" ? dataFields(recipe, options, meta, set, actions) : []),
+    ...(layer.fill === "groups" ? groupFields(layer.groups, recipe.area.counties.map((n) => [n, n]), "counties.groups", TAIWAN_PRESETS, set) : []),
     field(`${options.levels[level]}名稱`, select(labels, layer.labels, (v) => set({ "counties.labels": v }))),
     ...(layer.labels === "template" ? [
       field("標籤文字（{名稱}、{數值} 會換成每一區的）", text(layer.template, (v) => set({ "counties.template": v || "{名稱} {數值}" }), { maxlength: 40 })),
@@ -234,14 +237,14 @@ export function countiesGroup(recipe, options, meta, set, actions) {
     body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: note }), el("div", { class: "palettes" }, palettes)]));
   }
   if (layer.fill === "density" && custom) body.push(...customPalette(layer, options, applyCustom));
-  if (layer.fill === "density" && greys) {
+  if ((layer.fill === "density" && greys) || (layer.fill === "groups" && grey)) {       // a black-and-white map's groups run between these greys
     body.push(range("灰階最淺（愈大愈深）", layer.grey[0], 0, 60, (v) => set({ "counties.grey": [v, Math.max(layer.grey[1], v + 10)] })));
     body.push(range("灰階最深", layer.grey[1], 30, 100, (v) => set({ "counties.grey": [Math.min(layer.grey[0], v - 10), v] })));
   }
   body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "塗深的縣市（考題用）" }),
     el("div", { class: "chips" }, chips(recipe.area.counties, layer.highlight, (names) => set({ "counties.highlight": names }), "chip-mark"))]));
   const coloured = recipe.data.source === "custom" ? (recipe.data.title || "自己的資料") : options.figures[recipe.data.source].name;
-  const summary = layer.fill === "density" ? coloured : layer.fill === "plain" ? "單一底色" : "空白填充圖";
+  const summary = { density: coloured, groups: `分組上色．${layer.groups.length} 組`, plain: "單一底色", none: "空白填充圖" }[layer.fill];
   return group("縣市", level === "town" ? `鄉鎮市區・${summary}` : summary, body);
 }
 const COUNTY_WIDTHS = [[0.3, "細"], [0.6, "標準"], [1, "粗"], [1.5, "特粗"]];
