@@ -353,3 +353,21 @@ class FormatAndLegendWordsTest(unittest.TestCase):
         self.assertEqual(counties["template"], "{名稱}：{數值}")
         with self.assertRaises(recipe.RecipeError):
             recipe.normalize({"counties": {"labels": "template", "template": "  "}}, CAT)
+
+
+class StopsTest(unittest.TestCase):
+    """The lesson's stops: views kept in the recipe, never drawn."""
+
+    def test_stops_are_kept_named_and_rounded(self):
+        cat = catalog.load()
+        r = recipe.normalize({"stops": [{"name": " 濁水溪 ", "center": [120.5, 23.8], "scale": 300000.4, "width": 186, "height": 244}]}, cat)
+        self.assertEqual(r["stops"], [{"name": "濁水溪", "center": [120.5, 23.8], "scale": 300000, "width": 186, "height": 244}])
+        self.assertEqual(recipe.normalize({}, cat)["stops"], [])
+
+    def test_what_is_not_a_stop_is_refused(self):
+        cat = catalog.load()
+        good = {"name": "", "center": [120.5, 23.8], "scale": 300000, "width": 186, "height": 244}
+        for wrong in ("x", [1], [good] * (recipe.STOPS_MAX + 1), [{**good, "center": [0, 0]}], [{**good, "scale": True}],
+                      [{**good, "width": "a"}], [{**good, "height": 5}], [{**good, "name": 3}]):
+            with self.assertRaises(recipe.RecipeError, msg=str(wrong)[:60]):
+                recipe.normalize({"stops": wrong}, cat)

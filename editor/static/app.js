@@ -18,6 +18,7 @@ import { saveRecipe, recipeSaved, exportAs, copyPicture, printMap, openRecipe, r
 import { bindImporter, openImporter } from "./import.js";
 import { bindLibrary } from "./library.js";
 import { bindMode } from "./mode.js";
+import { bindStops } from "./stops.js";
 import { bindShortcuts, openShortcuts } from "./shortcuts.js";
 import { bindTour, startTour } from "./tour.js";
 import { bindWelcome, askForTerms, whenAgreed } from "./welcome.js";
@@ -179,6 +180,7 @@ async function start() {
   bindImporter();
   bindLibrary(openImporter);
   bindMode();
+  bindStops();
   bindShortcuts();
   bindTour();
   bindWelcome();

@@ -228,6 +228,9 @@ recipe with `set()`. It does not import `draw.js`. A topic is added to the list 
 - `counties.fill` `"groups"` colours counties by hand: `counties.groups` is up to 8 `{"name", "colour", "members"}`, each
   listed in the legend by its name (a map by township colours each by its county). A world map's `world.fill` `"groups"`
   takes country codes in `world.groups`. The editor offers presets: Taiwan's five regions, ASEAN, the EU.
+- `stops` are a lesson's views, up to 20 `{"name", "center", "scale", "width", "height"}` (the frame's size in millimetres
+  when the view was taken, so another frame shows the same ground). Never drawn: focus mode goes through them in order
+  with PageDown and PageUp, which a presenter's remote sends.
 - `contours.interval` 0 picks an interval for the area's size.
 - `base` is `"taiwan"` or `"world"`; a world map reads its own `world` section (continents, projection, centre, fill, labels).
 - A recipe never contains engine commands, file paths or layer names.

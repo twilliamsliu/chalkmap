@@ -11,6 +11,7 @@ import { layersPanel, packAdded, BASES } from "./layers-controls.js";
 export { packAdded };
 import { notesPanel } from "./note-controls.js";
 import { groupFields, withGroup, WORLD_PRESETS } from "./groups-controls.js";
+import { stopsGroup } from "./stops-controls.js";
 
 export const PRESETS = {
   "北部": ["臺北市", "新北市", "基隆市", "桃園市", "新竹市", "新竹縣", "宜蘭縣"],
@@ -223,7 +224,7 @@ function pageGroup(recipe, options, set) {
   return group("紙張", `${page.width} × ${page.height} 公釐`, body);
 }
 // Rebuilds the inspector, keeping which tab is showing. `set` takes {path: value, ...}.
-// `actions` is what the inspector asks of the page beyond changing the recipe: {importData(), addNote(kind), centreNote(index), noteShown(index), refresh()}.
+// `actions` is what the inspector asks of the page beyond changing the recipe: {importData(), addNote(kind), centreNote(index), noteShown(index), refresh(), screen() (the meta of the drawing on screen now)}.
 export function buildControls(form, recipe, options, meta, set, actions) {
   // The rebuild replaces every control, so the one in use is found again by its place in the inspector.
   const focusable = "input, select, textarea, button";
@@ -232,7 +233,7 @@ export function buildControls(form, recipe, options, meta, set, actions) {
   const world = recipe.base === "world";
   current = recipe;
   const panels = {
-    area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set)],
+    area: [baseGroup(recipe, options, set), world ? worldAreaGroup(recipe, options, set) : areaGroup(recipe, options, set), stopsGroup(recipe, actions.screen, set)],
     layers: layersPanel(recipe, options, meta, set, actions, world ? worldLayerGroup(recipe, options, set) : null),
     text: [styleGroup(recipe, options, set), legendGroup(recipe, set), northArrowGroup(recipe, set), scaleBarGroup(recipe, set),
       ...(world ? [] : [locatorGroup(recipe, set)])],

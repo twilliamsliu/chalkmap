@@ -8,6 +8,7 @@ import { allowed } from "./actions.js";
 import { showStage } from "./stage.js";
 import { placePage } from "./page.js";
 import { bindMeasure, resetMeasure } from "./measure.js";
+import { showStops } from "./stops.js";
 
 const OUTLINES_PATIENCE_MS = 15000;
 const DOCK_PEEK_MS = 2000;           // the bar shows this long on coming into focus mode, so it is seen to be there
@@ -99,6 +100,8 @@ export function focus(on) {
   s.focused = on;
   resetDock(on);
   resetMeasure();
+  s.stopAt = -1;                 // a lesson starts from its first stop
+  showStops();
   showStage();
   placePage();
   syncOutlines();

@@ -51,6 +51,7 @@ export const s = {
   history: emptyHistory(),   // the recipes before each change made since this map was started or opened
   recent: [],   // in a shell: the files opened or saved lately, newest first, each {name, key}
   focused: false,   // focus mode: only the sheet shows
+  stopAt: -1,   // in focus mode, the lesson's stop the map was last taken to (stops.js); -1 before the first
   chosen: null,   // on the first screen: the template picked, by its id
   customising: false,   // on the first screen: setting a map up from scratch, not picking a template
   paper: {},   // on the first screen: the paper size and turn the user picked, kept from one template to the next

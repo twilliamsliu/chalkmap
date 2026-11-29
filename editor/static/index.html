@@ -128,6 +128,11 @@
       </form>
       </div>
       <button type="button" id="leave-focus" class="leave-focus" hidden>結束專注模式<kbd>Esc</kbd></button>
+      <nav id="stops-bar" class="stops-bar" aria-label="上課路線" hidden>
+        <button type="button" id="stop-back" class="stops-step" aria-label="上一站" title="上一站（PageUp）">◀</button>
+        <span id="stop-name" class="stops-name" aria-live="polite"></span>
+        <button type="button" id="stop-next" class="stops-step" aria-label="下一站" title="下一站（PageDown）">▶</button>
+      </nav>
       <div id="busy" class="busy" role="status" hidden>
         <span class="busy-spinner" aria-hidden="true"></span>
         <span class="busy-text"><strong class="wait-title"></strong><span class="wait-stage"></span></span>

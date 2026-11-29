@@ -172,3 +172,37 @@ test("a world map has the ring and no counties", async () => {
   check(!requests.some((request) => request.path === "/api/outlines" && request.body.recipe.base === "world"), "the server is not even asked");
   press("Escape");
 });
+
+test("a lesson's stops are taken from the screen and gone through in focus mode with PageDown and PageUp", async () => {
+  $("rail").querySelector('[data-tab="area"]').click();
+  const addStop = () => [...group("上課路線").querySelectorAll("button")].find((b) => b.textContent.startsWith("＋ 把現在的畫面"));
+  addStop().click();
+  await until(() => group("上課路線").querySelectorAll(".stop-row").length === 1, "the first stop");
+  const first = (await recipeNow()).stops[0];
+  window.geomapsEditor.zoomBy(3);
+  await drawn("zoomed in");
+  addStop().click();
+  await until(() => group("上課路線").querySelectorAll(".stop-row").length === 2, "the second stop");
+  const name = group("上課路線").querySelector('.stop-row[data-stop="1"] input');
+  name.value = "放大";
+  name.dispatchEvent(new Event("change", { bubbles: true }));
+  const stops = (await recipeNow()).stops;
+  equal(stops.map((stop) => stop.name), ["第 1 站", "放大"], "named");
+  check(stops[1].scale < first.scale, "the second is closer in");
+  $("focus-mode").click();
+  check(!$("stops-bar").hidden && $("stop-name").textContent.includes("2 站") && $("stop-back").disabled, "the bar, before the first stop");
+  press("PageDown");
+  await drawn("the first stop");
+  const at = (await recipeNow());
+  const key = $("layout-mode").getAttribute("aria-pressed") === "true" ? "view" : "canvas";      // the sheet's view, or the canvas's
+  equal(at[key].center, first.center, "at the first stop's centre");
+  check($("stop-name").textContent.startsWith("第 1／2 站"), $("stop-name").textContent);
+  press("PageDown");
+  await drawn("the second stop");
+  check($("stop-name").textContent === "第 2／2 站：放大" && $("stop-next").disabled, $("stop-name").textContent);
+  $("stop-back").click();
+  await drawn("back to the first");
+  check($("stop-name").textContent.startsWith("第 1／2 站"), "back");
+  press("Escape");
+  check($("stops-bar").hidden, "the bar goes with focus mode");
+});

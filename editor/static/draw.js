@@ -30,7 +30,7 @@ export function showSettings() {
     openNoteRow("text", null);
     forgetWarnings();
   }
-  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings, openPacks, openLibrary });
+  buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings, openPacks, openLibrary, screen: () => s.meta });
   buildDisplay(dom.display, s.recipe, set);
   showAlert();
   showPackAlert();

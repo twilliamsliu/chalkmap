@@ -63,6 +63,9 @@ DEFAULT = {
     "data": {"source": "density", "industry": "", "values": {}, "title": "", "credit": "", "method": "manual", "classes": 5,
              "breaks": list(catalog.DENSITY_BREAKS), "format": dict(numbers.PLAIN), "labels": []},
     "notes": [],                              # words and shapes put on the map: see `notes`
+    # Views to go through in order in focus mode, as a lesson does: each its name, centre and scale, and the size in
+    # millimetres of the frame it was taken in, so the same ground shows in a frame of another size. Never drawn.
+    "stops": [],
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
     "relief": {"show": False},
     "climate": {"show": False, "element": "rain"},   # a climate map (catalog.CLIMATE) laid over the land
@@ -252,6 +255,22 @@ def _view(view, base: str) -> dict | None:
 
 
 CANVAS_MM = (20, 3000)
+STOPS_MAX, STOP_NAME_MAX = 20, 30
+
+
+def _stops(value, base: str) -> list:
+    """The lesson's stops: each a view (as `_view` checks it), a name, and the size of the frame it was taken in."""
+    if not isinstance(value, list) or len(value) > STOPS_MAX:
+        raise RecipeError(f"上課路線：格式不對，或超過 {STOPS_MAX} 站")
+    out = []
+    for index, stop in enumerate(value, 1):
+        if not isinstance(stop, dict):
+            raise RecipeError(f"上課路線第 {index} 站：格式不對")
+        view = _view({"center": stop.get("center"), "scale": stop.get("scale")}, base)
+        name = _text(stop.get("name", ""), f"上課路線第 {index} 站的名稱")[:STOP_NAME_MAX]
+        out.append({"name": name, **view, "width": _number(stop.get("width"), *CANVAS_MM, "上課路線的畫面寬度"),
+                    "height": _number(stop.get("height"), *CANVAS_MM, "上課路線的畫面高度")})
+    return out
 
 
 def _canvas(canvas, base: str) -> dict | None:
@@ -430,6 +449,7 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "counties": counties,
         "data": _data(r["data"], [*cat.counties, *cat.towns]),
         "notes": _notes(r["notes"]),
+        "stops": _stops(r["stops"], base),
         "contours": {
             "show": bool(r["contours"]["show"]),
             "interval": _choice(r["contours"]["interval"], [0, *contours.INTERVALS], "等高距"),
