@@ -44,9 +44,12 @@ test("the agency's river zips, handed over by the shell, unlock their template",
   check(card("rivers").querySelector("img"), "the rivers template has a picture coming");
 });
 
+// Adding waits for the engine. Here it may be drawing the rivers template's picture, asked for once the rivers
+// were added (a development run draws pictures on first sight; an application comes with them): that first cut
+// of the whole island's rivers takes about half a minute, more on a busy machine.
 test("the same zips again are not added twice", async () => {
   window.chalkmapEditor.addData(RIVERS);
-  await until(() => result().includes("已經是這一版"), "the answer", ADDING_PATIENCE_MS);
+  await until(() => result().includes("已經是這一版"), "the answer", ADDING_PATIENCE_MS + RIVERS_DRAWN_PATIENCE_MS);
   equal(packState("rivers"), "ok", "still added");
 });
 
