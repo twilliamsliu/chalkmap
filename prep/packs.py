@@ -6,7 +6,7 @@
     python3 prep/packs.py remove elevation|rivers
 
 Works on the same packs folder as the editor: the workspace's data/packs in development, or the one
-GEOMAPS_PACKS names. Used to set up a development workspace from the agencies' downloads in data/raw.
+CHALKMAP_PACKS names. Used to set up a development workspace from the agencies' downloads in data/raw.
 """
 from __future__ import annotations
 

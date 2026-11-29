@@ -328,7 +328,7 @@ def add_overlays(job: Job, recipe: dict, area_file: Path, colours: dict) -> tupl
     recipe = {**recipe, "overlays": catalog.drawn_overlays(recipe["overlays"])}
     files = dict.fromkeys(catalog.OVERLAY_OF[key].file for key in recipe["overlays"])
     whole = {name for name in files if not any(o.file == name and o.clip for o in catalog.OVERLAYS)}
-    cut = {name: catalog.OVERLAYS_FOLDER / name if name in whole else prepare.clipped_overlay(name, area_file) for name in files}
+    cut = {name: catalog.overlay_file(name) if name in whole else prepare.clipped_overlay(name, area_file) for name in files}
     # A file with nothing in the area comes back as a layer without fields, which the engine cannot pick from.
     cut = {name: path for name, path in cut.items() if prepare.features_of(path)}
     shown = {**recipe, "overlays": [key for key in recipe["overlays"] if catalog.OVERLAY_OF[key].file in cut]}

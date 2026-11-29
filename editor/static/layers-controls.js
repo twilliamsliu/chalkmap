@@ -13,6 +13,24 @@ export const BASES = { taiwan: "counties", world: "world" };
 
 // Whether a data set the teacher adds (geomaps/packs.py) is there. Options from before there were any say nothing: then it is.
 export const packAdded = (options, id) => options.packs?.find((pack) => pack.id === id)?.available ?? true;
+const nameOfPack = (options, id) => options.packs?.find((pack) => pack.id === id)?.name ?? id;
+
+// The layers drawn from a data set the teacher adds, as geomaps/packs.py has them: a recipe's sections, and the overlays.
+export const LAYER_PACKS = [["contours", "elevation"], ["relief", "elevation"], ["rivers", "rivers"]];
+export const OVERLAY_PACKS = [["fault", "faults"]];
+/** The data set a layer of the list is drawn from, or undefined for one that comes with the program. */
+export const packOf = (id) => [...LAYER_PACKS, ...OVERLAY_PACKS].find(([layer]) => layer === id)?.[1];
+/** What a layer drawn from a data set not yet added says in the library ("要先加裝活動斷層"), or "" for one that can be drawn. */
+export function addedFirst(id, options) {
+  const pack = packOf(id);
+  return pack && !packAdded(options, pack) ? `要先加裝${nameOfPack(options, pack)}` : "";
+}
+/** The data sets a recipe draws, added or not. A world map draws none. */
+export function packsDrawn(recipe) {
+  if (!recipe || recipe.base === "world") return [];
+  const shown = [...LAYER_PACKS.filter(([layer]) => recipe[layer]?.show), ...OVERLAY_PACKS.filter(([key]) => recipe.overlays?.includes(key))];
+  return [...new Set(shown.map(([, pack]) => pack))];
+}
 
 // A layer whose data set is not added: why nothing is drawn, and the way to add it.
 function notAdded(what, packName, onAdd) {
@@ -70,8 +88,13 @@ function stationsGroup(recipe, options, set) {
   ]);
 }
 
-// One of the layers that come with the program (roads, parks, faults...): nothing to set but where it lies.
-function overlayGroup(overlay) {
+// One of the layers drawn over the map (roads, parks, faults...): nothing to set but where it lies. One drawn from a
+// data set the teacher adds (the faults) says, until it is added, why nothing is drawn.
+function overlayGroup(overlay, options, actions) {
+  const pack = packOf(overlay.key);
+  if (pack && !packAdded(options, pack)) {
+    return group(overlay.label, "未加裝圖資", notAdded(overlay.label, nameOfPack(options, pack), () => actions.openPacks?.([pack])));
+  }
   return group(overlay.label, overlay.group, []);
 }
 
@@ -109,7 +132,7 @@ function groupOf(id, recipe, options, meta, set, actions, world) {
     return layer ? fileGroup(layer, recipe, set) : null;
   }
   const overlay = options.overlays.find((o) => o.key === id);
-  return overlay ? overlayGroup(overlay) : null;
+  return overlay ? overlayGroup(overlay, options, actions) : null;
 }
 
 /** The recipe changes that move a layer one place up (toward the top of the map) or down, or take it away.

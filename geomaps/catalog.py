@@ -24,6 +24,7 @@ RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
 PACKS_FOLDER = PATHS.packs                    # the data sets the teacher has added (geomaps.packs)
 CARRIED_FOLDER = PATHS.carried               # the data sets the application comes with, laid out the same way
 OVERLAYS_FOLDER = PATHS.overlays
+FAULTS_FILE = PATHS.faults                    # the active faults, from the pack the teacher adds; never carried
 CLIMATE_FILE = PATHS.overlays.parent / "climate" / "climate_normals.json"   # prep/climate.py
 STATIONS_FILE = PATHS.overlays.parent / "stations" / "station_normals.json"  # prep/stations.py
 SOURCE_STATIONS = "測站氣候：中央氣象署（各站 1991–2020 年月平均，部分測站較晚設站）"
@@ -103,23 +104,35 @@ def source_rivers() -> str:
     return packs.source_line(PACKS_FOLDER, "rivers", CARRIED_FOLDER)
 
 
+def source_faults() -> str:
+    """The active faults' source line, with the edition of the layer file the teacher added."""
+    return packs.source_line(PACKS_FOLDER, "faults", CARRIED_FOLDER)
+
+
 # Layers drawn over a map of Taiwan, each from a file in the overlays folder that the program carries
-# (prep/transport.py and the like make them), picked from it by its KIND. `look` is how it is drawn in colour
+# (prep/transport.py and the like make them), picked from it by its KIND; or, for one with a `pack`, from
+# that data set's folder once the teacher has added it (`overlay_file`). `look` is how it is drawn in colour
 # and in grey: a line's (colour, width in points, dash), an area's (fill, outline), a point's (fill, outline).
 @dataclass(frozen=True)
 class Overlay:
     key: str
     group: str                                # the editor's heading it is listed under
     label: str                                # in the editor and the legend
-    file: str                                 # in the overlays folder
+    file: str                                 # in the overlays folder, or its pack's
     shape: str                                # "line", "area" or "point"
     look: dict                                # {"colour": ..., "grey": ...}
-    source: str                               # the line of sources it adds
+    credit: str                               # the line of sources it adds; for one with a pack, the pack's says it
     names: str = ""                           # the property it is labelled with, if any
     also: tuple = ()                          # overlays drawn whenever this one is: listed nowhere themselves
     listed: bool = True                       # offered in the editor; one drawn only along with another is not
     legend: str = ""                          # its row in the legend, when that is not its label; a point's only with one
     clip: bool = True                         # cut to the map's area; epicentres at sea are not
+    pack: str = ""                            # the data set the teacher adds that it is drawn from (geomaps.packs)
+
+    @property
+    def source(self) -> str:
+        """The line of sources it adds: one drawn from an added data set names the edition added."""
+        return packs.source_line(PACKS_FOLDER, self.pack, CARRIED_FOLDER) if self.pack else self.credit
 
 
 SOURCE_TRANSPORT = "道路、軌道：內政部國土測繪中心（2024–2026 年版）"
@@ -127,8 +140,7 @@ TRANSPORT_LINES, TRANSPORT_STATIONS = "transport_lines.geojson", "transport_stat
 NATURE_AREAS, HAZARD_AREAS, HAZARD_LINES = "nature_areas.geojson", "hazard_areas.geojson", "hazard_lines.geojson"
 SOURCE_PARKS = "國家公園、重要濕地：內政部國家公園署（各園區最新計畫圖；濕地 2026 年 1 月版）"
 SOURCE_RESERVES = "保護區：農業部林業及自然保育署（2025–2026 年版）"
-SOURCE_FAULTS = "活動斷層：經濟部地質調查及礦業管理中心（臺灣活動斷層網站，2021 年版，2025 年修訂未改位置）"
-FAULT_LINES = "fault_lines.geojson"
+FAULT_LINES = paths.FAULTS_AT[1]                # in the faults pack (geomaps.faults makes it from the agency's layer file)
 SOURCE_QUAKES = "地震：交通部中央氣象署 地震目錄（1990–2025 年，規模 5 以上）"
 EARTHQUAKES = "earthquakes.geojson"
 SOURCE_HAZARDS = "土石流、大規模崩塌潛勢：農業部農村發展及水土保持署（115 年度）"
@@ -148,10 +160,10 @@ OVERLAYS = [
     Overlay("landslide", HAZARDS, "大規模崩塌潛勢區", HAZARD_AREAS, "area", {"colour": ("#f7670750", "#d9480f"),
                                                                          "grey": ("#00000030", "#111111")}, SOURCE_HAZARDS),
     Overlay("fault", HAZARDS, "活動斷層", FAULT_LINES, "line",
-            {"colour": ("#e03131", 1.6, None), "grey": ("#111111", 1.6, None)}, SOURCE_FAULTS, names="NAME", also=("fault_inferred",),
-            legend="活動斷層（觀察到的）"),
+            {"colour": ("#e03131", 1.6, None), "grey": ("#111111", 1.6, None)}, "", names="NAME", also=("fault_inferred",),
+            legend="活動斷層（觀察到的）", pack="faults"),
     Overlay("fault_inferred", HAZARDS, "活動斷層（推測或隱伏）", FAULT_LINES, "line",
-            {"colour": ("#e03131", 1.6, [5, 3]), "grey": ("#111111", 1.6, [5, 3])}, SOURCE_FAULTS, names="NAME", listed=False),
+            {"colour": ("#e03131", 1.6, [5, 3]), "grey": ("#111111", 1.6, [5, 3])}, "", names="NAME", listed=False, pack="faults"),
     Overlay("earthquake", HAZARDS, "地震震央（1990–2025，規模 5 以上）", EARTHQUAKES, "point",
             {"colour": ("#ffd43b", "#a07a00", 3), "grey": ("#dddddd", "#444444", 3)}, SOURCE_QUAKES,
             also=("quake_m6", "quake_m7"), legend="地震震央，規模 5–5.9", clip=False),
@@ -177,6 +189,16 @@ OVERLAY_OF = {overlay.key: overlay for overlay in OVERLAYS}
 STATION_KINDS = ("railway", "hsr", "metro")     # the lines whose stations are drawn with them
 
 
+def overlay_file(name: str) -> Path:
+    """Where an overlay's file is: the faults' in their pack's folder, the rest in the overlays folder the program carries."""
+    return FAULTS_FILE if name == FAULT_LINES else OVERLAYS_FOLDER / name
+
+
+def carried_overlay_files() -> list:
+    """The overlay files the program comes with: those of the overlays drawn from no pack."""
+    return list(dict.fromkeys(overlay.file for overlay in OVERLAYS if not overlay.pack))
+
+
 def drawn_overlays(keys: list) -> list:
     """The overlays drawn for those asked for: each with those it brings along, in the order they are drawn."""
     wanted = {key for key in keys} | {extra for key in keys for extra in OVERLAY_OF[key].also}
@@ -196,7 +218,7 @@ SOURCE_CLIMATE = "氣候：國家科學及技術委員會 TCCIP 網格化觀測�
 SOURCE_WORLD_BORDERS = "國界：Natural Earth 5.1.2 版（公有領域）"
 SOURCE_WORLD_NAMES = "國名：外交部（2026 年）"
 # Printed after the sources that are government open data: the licence asks that what is made from them say so.
-SOURCE_OPEN_LICENCE = "（以上為政府開放資料，依政府資料開放授權條款第 1 版利用）"
+SOURCE_OPEN_LICENCE = "（以上為政府開放資料，依政府資料開放授權條款第 1 版利用，data.gov.tw/license）"
 
 # Continents in the order the editor lists them, each with the box [west, south, east, north] a map of it
 # shows and a fill colour. Boxes are chosen by hand: a continent's true extent runs to remote islands and,

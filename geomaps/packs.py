@@ -1,8 +1,10 @@
-"""The data sets beyond the core: the elevation model, which a teacher adds, and the rivers, which come with the program.
+"""The data sets beyond the core: the elevation model and the active faults, which a teacher adds, and the
+rivers, which come with the program.
 
 The program does not download anything. A teacher downloads the elevation model from the agency (the
 data set's name and number are below, and shown in the program) and gives the program the zip, the .tif
-or the unpacked folder. It is read (`geomaps.intake`), checked, converted where needed, and kept in the
+or the unpacked folder. The active faults are the layer file of the agency's fault GIS system, given
+bare or in a zip: no licence clearly covers redistributing it, so the program does not carry it. It is read (`geomaps.intake`), checked, converted where needed, and kept in the
 packs folder, one folder for each part, with a manifest saying what it came from.
 
 The rivers are put in the same way when the application is built, into a folder of its own inside it
@@ -13,7 +15,8 @@ Adding is all or nothing: the files are put together in a staging folder beside 
 its place only when every check has passed, so a run that is called off, fails or is cut short by the
 computer stopping leaves what was there before. `tidy` clears what such a run left behind.
 
-A pack is what a layer needs: the contours need the elevation model, the rivers need both their parts.
+A pack is what a layer needs: the contours need the elevation model, the rivers need both their parts,
+the fault overlays the faults.
 """
 from __future__ import annotations
 
@@ -36,7 +39,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import elevation, intake, paths
+from . import elevation, faults, intake, paths
 from .elevation import sha256_of                # noqa: F401  also this module's: the manifests' checksums
 from .intake import IntakeError
 
@@ -69,12 +72,13 @@ class Part:
     kind: str                                  # what `intake` calls it
     title: str                                 # what a teacher calls it
     dataset: str                               # the agency's name for the data set
-    number: str                                # its number on data.gov.tw
+    number: str                                # its number on data.gov.tw; "" for one that is not there
     agency: str
     download: str                              # which of the data set's files to download
     files: tuple                               # its files in its folder, from `intake`'s names; the first is read
     limit: int                                 # bytes its largest file may be
     known: dict                                # checksum of the downloaded file that says the edition -> the edition
+    note: str = ""                             # said with where to get it, when there is more to say
 
 
 @dataclass(frozen=True)
@@ -104,13 +108,19 @@ PARTS = {p.id: p for p in (
     Part(paths.TRIBUTARIES_AT[0], "tributaries", "支流", "河川支流", "25780", "經濟部水利署", "SHP 格式（zip，約 20 MB）",
          _files(paths.TRIBUTARIES_AT, SHAPEFILE), 512 << 20,
          {"67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743": "2020 年 10 月檔"}),
+    Part(paths.FAULTS_AT[0], "faults", "活動斷層", "臺灣活動斷層 GIS 查詢系統", "", "經濟部地質調查及礦業管理中心",
+         "活動斷層的圖層檔 fault_4326_v2.json（約 0.4 MB，直接拖進來或放在 zip 裡都可以）", (paths.FAULTS_AT[1],), intake.GEOJSON_LIMIT,
+         {"96cb0c03186b6cd7c6d874181f6436671e2c5b52d9ed12490a9ff0b9cbb4a86a": "2021 年版"},
+         "這份資料的授權沒有明確開放再散布，所以程式不內附，要自己取得後加裝。"),
 )}
 PART_OF_KIND = {p.kind: p for p in PARTS.values()}
 PACKS = {p.id: p for p in (
     Pack("elevation", "地形", "等高線", ("elevation",), "高程：內政部地政司 20 公尺網格數值地形模型", "2026 年版"),
     Pack("rivers", "河川", "河川與河名", ("river-channels", "river-tributaries"), "河川：經濟部水利署", "2020 年 10 月檔"),
+    Pack("faults", "活動斷層", "活動斷層圖層", ("faults",), "活動斷層：經濟部地質調查及礦業管理中心 臺灣活動斷層 GIS 查詢系統", "2021 年版"),
 )}
-LAYER_PACKS = (("contours", "elevation"), ("relief", "elevation"), ("rivers", "rivers"))      # a recipe's layer -> the pack it needs
+LAYER_PACKS = (("contours", "elevation"), ("relief", "elevation"), ("rivers", "rivers"))      # a recipe's section -> the pack it needs
+OVERLAY_PACKS = (("fault", "faults"),)         # an overlay (catalog.OVERLAYS, with those it brings along) -> the pack it needs
 PACK_OF_PART = {part_id: pack.id for pack in PACKS.values() for part_id in pack.parts}
 # The packs the application comes with. The Water Resources Agency answered on 27 November 2026 (case
 # 11511017) that its river data sets are under the open licence, whatever their description said.
@@ -163,7 +173,7 @@ def part_status(folder: Path, part_id: str, carried: Path | None = None) -> dict
     folder = shelf_of(folder, part_id, carried)
     here = folder / part_id
     base = {"id": part_id, "title": part.title, "dataset": part.dataset, "number": part.number, "agency": part.agency,
-            "download": part.download, "carried": is_carried(PACK_OF_PART[part_id], carried)}
+            "download": part.download, "note": part.note, "carried": is_carried(PACK_OF_PART[part_id], carried)}
     if not here.exists():
         return {**base, "state": "missing"}
     manifest = manifest_of(folder, part_id)
@@ -235,7 +245,9 @@ def needs(recipe: dict) -> list:
     """The packs a recipe's layers need, whether or not they are added."""
     if recipe.get("base") == "world":
         return []
-    return list(dict.fromkeys(pack for layer, pack in LAYER_PACKS if recipe.get(layer, {}).get("show")))
+    overlays = recipe.get("overlays") or []
+    return list(dict.fromkeys([*(pack for layer, pack in LAYER_PACKS if recipe.get(layer, {}).get("show")),
+                               *(pack for key, pack in OVERLAY_PACKS if key in overlays)]))
 
 
 def drawable(recipe: dict, folder: Path, carried: Path | None = None) -> tuple:
@@ -246,6 +258,9 @@ def drawable(recipe: dict, folder: Path, carried: Path | None = None) -> tuple:
     for layer, pack in LAYER_PACKS:
         if pack in missing:
             drawn[layer] = {**recipe[layer], "show": False}
+    left_out = {key for key, pack in OVERLAY_PACKS if pack in missing}
+    if left_out:
+        drawn["overlays"] = [key for key in recipe["overlays"] if key not in left_out]
     return drawn, missing
 
 
@@ -289,6 +304,7 @@ def _read_error(error: Exception, what: str) -> IntakeError:
 
 
 READ_ERRORS = (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, OSError)
+KEY_FILES = {"elevation": "source.tif", "faults": "source.json"}     # the file that says the edition; a shapefile's is its .shp
 
 
 def _copy(member: intake.Member, target: Path, limit: int, step: Callable[[str], None], what: str) -> str:
@@ -391,6 +407,22 @@ def _check_utf8(dbf: Path, header: intake.Shapefile, title: str) -> None:
                 raise IntakeError(f"{title}的河名不是 UTF-8 編碼，程式讀不懂。") from error
 
 
+def _read_faults(staging: Path) -> dict:
+    """The fault overlay's file made from the layer file copied in. Refused, in words a teacher can act on,
+    when it is not the agency's layer or cannot all be read."""
+    try:
+        layer = json.loads((staging / "source.json").read_text(encoding="utf-8-sig"))      # as intake read it
+    except (ValueError, UnicodeDecodeError, RecursionError) as error:
+        raise IntakeError("活動斷層的檔案讀不出來，可能是下載不完整，請重新取得 fault_4326_v2.json。") from error
+    if not faults.is_fault_layer(layer):
+        raise IntakeError(intake.NOT_FAULTS)
+    try:
+        return faults.convert(layer)
+    except faults.NotFaults as error:
+        raise IntakeError("活動斷層的檔案內容不完整，或座標不是經緯度。請用「臺灣活動斷層 GIS 查詢系統」原本的 "
+                          "fault_4326_v2.json，不要另存或轉換。") from error
+
+
 def _date_label(date: tuple | None) -> str:
     return f"{date[0]} 年 {date[1]} 月檔" if date and date[0] >= EARLIEST_YEAR else "版次不明"
 
@@ -454,10 +486,13 @@ def _add_part(part: Part, found: intake.Found, source: intake.Source, folder: Pa
     try:
         digests = {name: _copy(member, staging / name, SMALL_LIMIT if name in SMALL_FILES else part.limit, step, part.title)
                    for name, member in found.files.items()}
-        sha = digests["source.tif" if part.kind == "elevation" else "shp"]
+        sha = digests[KEY_FILES.get(part.kind, "shp")]
         step(f"檢查{part.title}")
+        lines = None
         if part.kind == "elevation":
             _check_elevation(staging)
+        elif part.kind == "faults":
+            lines = _read_faults(staging)
         else:
             _check_shapefile(found, staging, part.title)
         edition = part.known.get(sha)
@@ -472,6 +507,8 @@ def _add_part(part: Part, found: intake.Found, source: intake.Source, folder: Pa
             return "unverified", entry
         if part.kind == "elevation":
             _convert_elevation(staging, part, step)
+        elif part.kind == "faults":
+            _write_faults(staging, part, lines)
         else:
             stem = Path(part.files[0]).stem
             for ext in digests.keys() | ({"cpg"} if (staging / "cpg").exists() else set()):
@@ -497,6 +534,16 @@ def _convert_elevation(staging: Path, part: Part, step: Callable[[str], None]) -
         raise IntakeError(f"轉換{part.title}時寫入失敗：{error.strerror or error}") from error
     (staging / "source.tif").unlink()
     (staging / "source.tfw").unlink()
+
+
+def _write_faults(staging: Path, part: Part, lines: dict) -> None:
+    try:
+        faults.write(lines, staging / part.files[0])
+    except OSError as error:
+        if error.errno == errno.ENOSPC:
+            raise IntakeError("磁碟空間不夠，沒辦法加裝。") from error
+        raise IntakeError(f"轉換{part.title}時寫入失敗：{error.strerror or error}") from error
+    (staging / "source.json").unlink()
 
 
 @contextlib.contextmanager

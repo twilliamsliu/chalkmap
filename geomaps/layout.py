@@ -141,11 +141,19 @@ def sources_of(recipe: dict) -> list:
             *([population_source(recipe)] if own else []),
             *([catalog.source_elevation()] if recipe["contours"]["show"] or recipe.get("relief", {}).get("show") else []),
             *([catalog.source_rivers()] if recipe["rivers"]["show"] else []),
-            *dict.fromkeys(catalog.OVERLAY_OF[key].source for key in recipe.get("overlays", [])),
+            *overlay_sources(recipe, added=False),
             *([catalog.SOURCE_CLIMATE] if recipe.get("climate", {}).get("show") else []),
             *([catalog.SOURCE_STATIONS] if recipe.get("stations", {}).get("show") and recipe["stations"]["names"] else []),
             catalog.SOURCE_OPEN_LICENCE,
+            *overlay_sources(recipe, added=True),
             *([] if own else data_sources(recipe))]
+
+
+def overlay_sources(recipe: dict, added: bool) -> list:
+    """Whom to credit for the overlays drawn: those that come with the program, or those the teacher added.
+    An added overlay is not open data the program hands on, so its credit goes after the licence line."""
+    keys = [key for key in recipe.get("overlays", []) if bool(catalog.OVERLAY_OF[key].pack) == added]
+    return list(dict.fromkeys(catalog.OVERLAY_OF[key].source for key in keys))
 
 
 def coloured_by_figures(recipe: dict) -> bool:

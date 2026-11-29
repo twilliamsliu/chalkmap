@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from editor import server
+from editor import host, server
 from geomaps import packs, paths
 from tests import pack_files as pf
 
@@ -21,14 +21,14 @@ SERVER = Path(server.__file__)
 class PacksServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.here = Path(tempfile.mkdtemp(prefix="geomaps-server-packs-"))
+        cls.here = Path(tempfile.mkdtemp(prefix="chalkmap-server-packs-"))
         cls.packs = cls.here / "packs"
         (cls.packs / ".staging-elevation-left").mkdir(parents=True)        # what a run cut short left behind
         cls.process = subprocess.Popen([sys.executable, str(SERVER), "--hosted"], stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                        env={**os.environ, paths.STATE_VARIABLE: str(cls.here / "state"),
                                             paths.PACKS_VARIABLE: str(cls.packs), paths.CACHE_VARIABLE: str(cls.here / "cache")})
-        cls.port = int(cls.process.stdout.readline().decode().strip().rsplit(" ", 1)[1])
+        cls.port, cls.token = host.heard(cls.process.stdout.readline().decode())
         cls.channels = pf.shapefile(cls.here / "src" / "riverpoly", "riverpoly", "channels")
         cls.tributaries = pf.shapefile(cls.here / "src" / "riverlin", "riverlin", "tributaries")
 
@@ -44,7 +44,7 @@ class PacksServerTest(unittest.TestCase):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         self.addCleanup(connection.close)
         headers = {"Host": f"127.0.0.1:{self.port}", "Origin": origin or f"http://127.0.0.1:{self.port}",
-                   "Content-Type": "application/json"}
+                   "Content-Type": "application/json", host.TOKEN_HEADER: self.token}
         body = json.dumps(payload).encode() if payload is not None else None
         connection.request(method, path, body=body, headers=headers)
         response = connection.getresponse()
@@ -58,11 +58,11 @@ class PacksServerTest(unittest.TestCase):
 
     def test_1_nothing_is_added_at_first_and_leftovers_are_cleared(self) -> None:
         status, report = self.ask("GET", "/api/packs")
-        self.assertEqual((status, self.available(report)), (200, {"elevation": False, "rivers": False}))
+        self.assertEqual((status, self.available(report)), (200, {"elevation": False, "rivers": False, "faults": False}))
         self.assertEqual([p.name for p in self.packs.iterdir() if p.name != ".lock"], [])
         status, options = self.ask("GET", "/api/options")
         self.assertTrue(options["canAddData"])
-        self.assertEqual(self.available(options), {"elevation": False, "rivers": False})
+        self.assertEqual(self.available(options), {"elevation": False, "rivers": False, "faults": False})
         self.assertEqual({t["id"]: t["needs"] for t in options["templates"]}["region"], ["elevation", "rivers"])
 
     def test_2_a_template_without_its_data_has_no_picture(self) -> None:
@@ -74,7 +74,7 @@ class PacksServerTest(unittest.TestCase):
         self.assertEqual((status, len(answer["unverified"]), answer["added"]), (200, 2, []))
         status, answer = self.add(self.channels, self.tributaries, accept=True)
         self.assertEqual((status, [a["part"] for a in answer["added"]]), (200, ["river-channels", "river-tributaries"]))
-        self.assertEqual(self.available(answer), {"elevation": False, "rivers": True})
+        self.assertEqual(self.available(answer), {"elevation": False, "rivers": True, "faults": False})
 
     def test_4_a_problem_is_told_with_the_report(self) -> None:
         notes = self.here / "notes.txt"
@@ -126,6 +126,7 @@ class NotHostedTest(unittest.TestCase):
     def setUp(self) -> None:
         import threading
         self.server = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        self.server.token = host.new_token()                 # as a server run by hand makes one (server.main)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
@@ -135,7 +136,8 @@ class NotHostedTest(unittest.TestCase):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         self.addCleanup(connection.close)
         connection.request("POST", path, body=json.dumps(payload).encode(),
-                           headers={"Host": f"127.0.0.1:{self.port}", "Content-Type": "application/json"})
+                           headers={"Host": f"127.0.0.1:{self.port}", "Origin": f"http://127.0.0.1:{self.port}",
+                                    "Content-Type": "application/json", host.TOKEN_HEADER: self.server.token})
         response = connection.getresponse()
         return response.status, json.loads(response.read() or b"{}")
 
@@ -152,7 +154,7 @@ class CarriedServerTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.here = Path(tempfile.mkdtemp(prefix="geomaps-server-carried-"))
+        cls.here = Path(tempfile.mkdtemp(prefix="chalkmap-server-carried-"))
         cls.carried = cls.here / "carried"
         cls.sources = [pf.shapefile(cls.here / "src" / "riverpoly", "riverpoly", "channels"),
                        pf.shapefile(cls.here / "src" / "riverlin", "riverlin", "tributaries")]
@@ -162,7 +164,7 @@ class CarriedServerTest(unittest.TestCase):
                                        env={**os.environ, paths.STATE_VARIABLE: str(cls.here / "state"),
                                             paths.PACKS_VARIABLE: str(cls.here / "packs"), paths.CACHE_VARIABLE: str(cls.here / "cache"),
                                             paths.CARRIED_VARIABLE: str(cls.carried)})
-        cls.port = int(cls.process.stdout.readline().decode().strip().rsplit(" ", 1)[1])
+        cls.port, cls.token = host.heard(cls.process.stdout.readline().decode())
 
     @classmethod
     def tearDownClass(cls) -> None:

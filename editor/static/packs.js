@@ -1,5 +1,5 @@
-// The data sets beyond the core (geomaps/packs.py): the elevation model, which a teacher downloads and adds,
-// and the rivers, which the application comes with. The dialog that says where to get one and adds it, and
+// The data sets beyond the core (geomaps/packs.py): the elevation model and the active faults, which a teacher
+// gets and adds, and the rivers, which the application comes with. The dialog that says where to get one and adds it, and
 // what the rest of the page asks of them: which are there, which a recipe needs, and the note beside the
 // sheet when a map draws one not added.
 import { el } from "./elements.js";
@@ -9,12 +9,13 @@ import { showStatus } from "./status.js";
 import { syncActions } from "./actions.js";
 import { tell } from "./store.js";
 import { post } from "./wait.js";
-import { postJson } from "./api.js";
+import { getFromServer, postJson } from "./api.js";
+import { packsDrawn } from "./layers-controls.js";
 
 const ADD_PATIENCE_MS = 15 * 60 * 1000;     // the elevation model takes about a quarter of a minute; a slow disk, more
 const CONFIRM_MS = 4000;                    // how long "確定移除？" waits for the second press
-const LAYER_PACKS = [["contours", "elevation"], ["relief", "elevation"], ["rivers", "rivers"]];   // a recipe's layer, and the data set it draws
 const STATE_WORDS = { ok: "已加裝", missing: "還沒加裝", broken: "有問題" };
+const DRAWS = { elevation: "等高線與地形陰影", rivers: "河川", faults: "活動斷層" };     // what is not drawn without each
 
 const packsNow = () => s.options?.packs ?? [];
 export const packNamed = (id) => packsNow().find((pack) => pack.id === id);
@@ -23,8 +24,7 @@ const nameOf = (id) => packNamed(id)?.name ?? id;
 
 // The data sets a recipe draws that are not added, by id. A world map draws none.
 export function missingOf(recipe) {
-  if (!recipe || recipe.base === "world") return [];
-  return [...new Set(LAYER_PACKS.filter(([layer, pack]) => recipe[layer]?.show && !available(pack)).map(([, pack]) => pack))];
+  return packsDrawn(recipe).filter((pack) => !available(pack));
 }
 
 // "地形" or "地形和河川": for sentences about what is missing.
@@ -49,11 +49,19 @@ function partState(part) {
   return part.state === "broken" ? `有問題：${part.problem}，請重新加裝` : STATE_WORDS[part.state];
 }
 
+// Where to get a part: the agency and the data set by name, its number when it is on data.gov.tw, which file to
+// download, and why it is the teacher's to add when there is more to say. Never a link: the teacher looks it up by name.
+function whereFrom(part) {
+  const number = part.number ? ["，資料集編號 ", el("b", { text: part.number })] : [];
+  const download = part.carried ? "。" : `。下載${part.download}。`;
+  return el("p", { class: "pack-where" }, [`${part.agency}「`, el("b", { text: part.dataset }), "」", ...number, download,
+    ...(part.note && !part.carried ? [part.note] : [])]);
+}
+
 function partLine(part) {
   return el("li", { class: "pack-part", "data-state": part.state }, [
     el("div", { class: "pack-part-head" }, [el("span", { class: "pack-part-name", text: part.title }), el("span", { class: "pack-part-state", text: partState(part) })]),
-    el("p", { class: "pack-where" }, [
-      `${part.agency}「`, el("b", { text: part.dataset }), `」，資料集編號 `, el("b", { text: part.number }), part.carried ? "。" : `。下載${part.download}。`]),
+    whereFrom(part),
   ]);
 }
 
@@ -151,7 +159,7 @@ async function refresh() {
   refreshing = true;
   let packs = null;
   try {
-    const response = await fetch("/api/packs");
+    const response = await getFromServer("/api/packs");
     if (response.ok) packs = (await response.json()).packs;
   } catch { /* the server is gone: what the page says already stands */ } finally {
     refreshing = false;
@@ -231,7 +239,7 @@ export function showPackAlert() {
   const missing = s.started && !s.browsing ? missingOf(s.recipe) : [];
   dom.packAlert.hidden = !missing.length;
   if (!missing.length) return;
-  const words = `還沒加裝${namesOf(missing)}的圖資，${missing.map((id) => (id === "elevation" ? "等高線與地形陰影" : "河川")).join("和")}暫時不會畫出來`;
+  const words = `還沒加裝${namesOf(missing)}的圖資，${missing.map((id) => DRAWS[id] ?? nameOf(id)).join("和")}暫時不會畫出來`;
   dom.packAlert.replaceChildren(el("span", { text: words }), el("span", { text: "圖資管理" }));
   dom.packAlert.title = `${words}。點一下看怎麼加裝。`;
   dom.packAlert.setAttribute("aria-label", dom.packAlert.title);

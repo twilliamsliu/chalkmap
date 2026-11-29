@@ -10,7 +10,7 @@ const packState = (id) => $("packs").querySelector(`[data-pack="${id}"]`)?.datas
 const result = () => $("packs-result").textContent;
 
 test("templates of data not added are locked, with no picture of it", async () => {
-  await until(() => window.geomapsEditor && card("density"), "the first screen");
+  await until(() => window.chalkmapEditor && card("density"), "the first screen");
   for (const id of ["rivers", "contours", "region"]) {
     equal(card(id).dataset.locked, "true", `${id} locked`);
     check(!card(id).querySelector("img"), `${id} has no picture`);
@@ -35,7 +35,7 @@ test("a locked template's Start shows where to get its data, and starts nothing"
 });
 
 test("the agency's river zips, handed over by the shell, unlock their template", async () => {
-  window.geomapsEditor.addData(RIVERS);
+  window.chalkmapEditor.addData(RIVERS);
   await until(() => packState("rivers") === "ok", "the rivers to be added", ADDING_PATIENCE_MS);
   check(result().includes("已加裝河道") && result().includes("已加裝支流"), `said what was added: ${result()}`);
   await until(() => !$("wait").open, "the waiting card to go");
@@ -45,13 +45,13 @@ test("the agency's river zips, handed over by the shell, unlock their template",
 });
 
 test("the same zips again are not added twice", async () => {
-  window.geomapsEditor.addData(RIVERS);
+  window.chalkmapEditor.addData(RIVERS);
   await until(() => result().includes("已經是這一版"), "the answer", ADDING_PATIENCE_MS);
   equal(packState("rivers"), "ok", "still added");
 });
 
 test("a file that is no data is told about, and nothing changes", async () => {
-  window.geomapsEditor.addData([`${PAGE_TEST_DATA.repo}/README.md`]);
+  window.chalkmapEditor.addData([`${PAGE_TEST_DATA.repo}/README.md`]);
   await until(() => result().includes("不是能加裝的圖資"), "the problem", ADDING_PATIENCE_MS);
   equal(packState("rivers"), "ok", "the rivers stay");
 });
@@ -59,7 +59,7 @@ test("a file that is no data is told about, and nothing changes", async () => {
 test("adding called off says what the server says went in before", async () => {
   const words = "已取消。取消前已加裝河道，其餘維持原狀";
   rules = [{ path: "/api/packs/add", respond: () => answer(409, { error: words, cancelled: true, added: [] }) }];
-  window.geomapsEditor.addData(RIVERS);
+  window.chalkmapEditor.addData(RIVERS);
   await until(() => result().includes(words), "the server's words", ADDING_PATIENCE_MS);
   rules = [];
   check(!result().includes("圖資維持原狀。"), `not the page's own words: ${result()}`);
@@ -76,7 +76,7 @@ test("an edition not verified is asked about with No in focus, and Use sends eve
     sent.push(request.body);
     return answer(200, { added: [], already: [], problems: [], unverified: sent.length === 1 ? unverified : [], packs });
   } }];
-  window.geomapsEditor.addData(folders);
+  window.chalkmapEditor.addData(folders);
   const question = await until(() => $("packs-result").querySelector(".packs-question"), "the question");
   equal(document.activeElement?.textContent, "不要", "the button in focus");
   question.querySelector(".primary").click();
@@ -101,10 +101,10 @@ test("removing asks for a second press, and locks the template again", async () 
 });
 
 test("a map that asks for rivers not added is drawn without them, says so, and keeps asking", async () => {
-  const options = await (await fetch("/api/options")).json();
+  const options = await (await realFetch("/api/options")).json();
   const recipe = options.templates.find((t) => t.id === "rivers").recipe;
-  window.geomapsEditor.openRecipe("河川.geomap", JSON.stringify(recipe), null);
-  await until(() => status() === "已打開 河川.geomap" && !working(), "the map drawn without its rivers");
+  window.chalkmapEditor.openRecipe("河川.chalkmap", JSON.stringify(recipe), null);
+  await until(() => status() === "已打開 河川.chalkmap" && !working(), "the map drawn without its rivers");
   check(!$("pack-alert").hidden && $("pack-alert").textContent.includes("河川"), `the alert beside the sheet: ${$("pack-alert").textContent}`);
   const riversGroup = [...document.querySelectorAll("#controls .group")].find((g) => g.textContent.includes("還沒加裝河川"));
   check(riversGroup, "the rivers group says why");
@@ -121,7 +121,7 @@ test("adding the rivers while redrawing fails asks for the list of data sets at 
   const asked = () => requests.filter((r) => r.path === "/api/packs").length;
   rules = [{ path: "/api/render", respond: () => answer(500, { error: "測試：這一次出圖失敗" }) }];
   const before = asked();
-  window.geomapsEditor.addData(RIVERS);
+  window.chalkmapEditor.addData(RIVERS);
   await until(() => packState("rivers") === "ok", "the rivers to be added", ADDING_PATIENCE_MS);
   await until(() => status() === "沒有出圖" && !working(), "the redrawing to fail");
   await sleep(1500);
@@ -137,4 +137,49 @@ test("adding the rivers then draws them on the map held", async () => {
   await drawn("the map drawn with its rivers", RIVERS_DRAWN_PATIENCE_MS);
   check($("pack-alert").hidden, "the alert is gone");
   check(![...document.querySelectorAll("#controls .group")].some((g) => g.textContent.includes("還沒加裝河川")), "the rivers group is the usual one");
+});
+
+// The active faults: no licence clearly covers redistributing them, so the teacher adds the layer file.
+const FAULTS = `${PAGE_TEST_DATA.raw}/fault/fault_4326_v2.json`;
+const faultCard = () => document.querySelector('#controls .layer-card[data-layer="fault"]');
+
+test("the faults say where to get them: the agency and its system by name, no data-set number, no link", async () => {
+  $("open-packs-gallery").click();
+  await until(() => $("packs").open, "the data dialog");
+  const faults = $("packs").querySelector('[data-pack="faults"]');
+  check(faults, "the faults are listed");
+  equal(packState("faults"), "missing", "not added");
+  const text = faults.textContent;
+  for (const words of ["經濟部地質調查及礦業管理中心", "臺灣活動斷層 GIS 查詢系統", "fault_4326_v2.json", "不內附"]) {
+    check(text.includes(words), `names ${words}: ${text}`);
+  }
+  check(!text.includes("資料集編號"), `no data-set number: ${text}`);
+  check(!$("packs").querySelector("a") && !/https?:|www\./.test($("packs").textContent), "no link anywhere in the dialog");
+  $("packs-done").click();
+});
+
+test("faults not added: the library says so, the card says why, and the map is drawn without them", async () => {
+  $("rail").querySelector('[data-tab="layers"]').click();
+  $("add-layer").click();
+  const item = document.querySelector('#library [data-layer="fault"]');
+  check(item?.textContent.includes("要先加裝活動斷層"), `the library's note: ${item?.textContent}`);
+  item.click();
+  await drawn("the map drawn without its faults");
+  check(faultCard()?.textContent.includes("還沒加裝活動斷層"), "the card says why");
+  check(faultCard().querySelector(".group-action"), "with the way to the data dialog");
+  check(!$("pack-alert").hidden && $("pack-alert").textContent.includes("活動斷層"), `the alert: ${$("pack-alert").textContent}`);
+  check((await recipeNow()).overlays.includes("fault"), "the recipe keeps the faults");
+});
+
+test("the agency's layer file, handed over by the shell, lets the faults be drawn", async () => {
+  window.chalkmapEditor.addData([FAULTS]);
+  await until(() => packState("faults") === "ok", "the faults to be added", ADDING_PATIENCE_MS);
+  check(result().includes("已加裝活動斷層（2021 年版）"), `said what was added: ${result()}`);
+  await until(() => !$("wait").open, "the waiting card to go");
+  $("packs-done").click();
+  await until(() => !$("refresh").disabled, "Update Preview to be pressable once the dialog is closed");
+  $("refresh").click();
+  await drawn("the map drawn with its faults");
+  check($("pack-alert").hidden, "the alert is gone");
+  check(!faultCard().textContent.includes("還沒加裝"), "the faults card is the usual one");
 });

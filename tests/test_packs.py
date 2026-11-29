@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from geomaps import intake, packs
+from geomaps import faults, intake, packs
 from tests import pack_files as pf
 
 
@@ -16,7 +16,7 @@ class Stop(Exception):
 
 
 def folder() -> Path:
-    path = Path(tempfile.mkdtemp(prefix="geomaps-packs-test-"))
+    path = Path(tempfile.mkdtemp(prefix="chalkmap-packs-test-"))
     return path
 
 
@@ -387,6 +387,122 @@ class AddTest(unittest.TestCase):
         self.assertEqual(packs.remove(self.packs, "rivers"), [])
 
 
+class FaultsTest(unittest.TestCase):
+    """The active faults: the agency's layer file, given bare or in a zip, made into the overlay's file."""
+
+    setUp = AddTest.setUp
+    step = AddTest.step
+    add = AddTest.add
+    known = AddTest.known
+    leftovers = AddTest.leftovers
+
+    def found(self, path: Path) -> list:
+        with intake.open_source(path) as source:
+            return intake.recognise(source)
+
+    def refused(self, path: Path) -> str:
+        with self.assertRaises(intake.IntakeError) as caught:
+            self.found(path)
+        return str(caught.exception)
+
+    def test_the_layer_file_is_recognised_by_what_is_in_it(self):
+        [found] = self.found(pf.fault_layer(self.here / "download.json"))
+        self.assertEqual((found.kind, list(found.files)), ("faults", ["source.json"]))
+
+    def test_the_layer_file_added_bare_is_converted_into_the_pack(self):
+        source = pf.fault_layer(self.here / "fault_4326_v2.json")
+        outcome = self.add(source)
+        self.assertEqual((outcome.problems, [a["part"] for a in outcome.added]), ([], ["faults"]))
+        here = self.packs / "faults"
+        self.assertEqual(sorted(p.name for p in here.iterdir()), ["fault_lines.geojson", "manifest.json"])
+        written = json.loads((here / "fault_lines.geojson").read_text(encoding="utf-8"))
+        self.assertEqual(written, faults.convert(json.loads(source.read_text(encoding="utf-8"))))
+        self.assertTrue(packs.available(self.packs, "faults"))
+        self.assertEqual(packs.manifest_of(self.packs, "faults")["source"]["sha256"], packs.sha256_of(source))
+        self.assertEqual(self.leftovers(), [])
+
+    def test_the_layer_file_in_a_zip_is_added_the_same(self):
+        source = pf.fault_layer(self.here / "src" / "fault_4326_v2.json")
+        zip_path = pf.zipped(source.parent, self.here / "faults.zip", inside="fault")
+        self.assertEqual([a["part"] for a in self.add(zip_path).added], ["faults"])
+
+    def test_the_known_edition_is_credited_as_the_2021_map(self):
+        source = pf.fault_layer(self.here / "fault_4326_v2.json")
+        self.assertEqual(list(packs.PARTS["faults"].known.values()), ["2021 年版"])
+        self.known("faults", source, "2021 年版")
+        outcome = self.add(source, accept=False)
+        self.assertEqual(outcome.added[0]["verified"], True)
+        self.assertEqual(packs.source_line(self.packs, "faults"), "活動斷層：經濟部地質調查及礦業管理中心 臺灣活動斷層 GIS 查詢系統（2021 年版）")
+
+    def test_another_edition_is_asked_about_first(self):
+        outcome = self.add(pf.fault_layer(self.here / "fault_4326_v2.json"), accept=False)
+        self.assertEqual((outcome.added, [u["part"] for u in outcome.unverified]), ([], ["faults"]))
+        self.assertFalse((self.packs / "faults").exists())
+
+    def test_another_geojson_is_refused_saying_which_file_is_wanted(self):
+        roads = pf.fault_layer(self.here / "roads.geojson", [{"type": "Feature", "properties": {"NAME": "國道一號"},
+                                                               "geometry": {"type": "LineString", "coordinates": [[121, 24], [121.1, 24.1]]}}])
+        message = self.refused(roads)
+        self.assertIn("不是活動斷層的圖層檔", message)
+        self.assertIn("fault_4326_v2.json", message)
+        self.assertIn("不是活動斷層", self.add(roads).problems[0]["error"])
+
+    def test_a_layer_file_cut_short_asks_for_it_again(self):
+        source = pf.fault_layer(self.here / "fault_4326_v2.json")
+        source.write_bytes(source.read_bytes()[:200])
+        self.assertIn("重新取得", self.refused(source))
+
+    def test_a_layer_in_metres_is_refused_and_nothing_added(self):
+        metres = [{**f, "geometry": {"type": "LineString", "coordinates": [[250000.0, 2650000.0], [250100.0, 2650100.0]]}}
+                  for f in pf.FAULT_FEATURES]
+        outcome = self.add(pf.fault_layer(self.here / "fault_4326_v2.json", metres))
+        self.assertIn("經緯度", outcome.problems[0]["error"])
+        self.assertFalse((self.packs / "faults").exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_a_file_too_large_is_not_read(self):
+        source = pf.fault_layer(self.here / "fault_4326_v2.json")
+        with mock.patch.object(intake, "GEOJSON_LIMIT", 100):
+            self.assertIn("太大", self.refused(source))
+
+    def test_a_json_beside_the_rivers_is_left_alone(self):
+        river = pf.shapefile(self.here / "src", "riverpoly", "channels")
+        (river / "metadata.json").write_text('{"title": "河川河道"}', encoding="utf-8")
+        self.assertEqual([f.kind for f in self.found(river)], ["channels"])
+
+    def test_removing_the_faults_removes_their_file(self):
+        self.add(pf.fault_layer(self.here / "fault_4326_v2.json"))
+        self.assertEqual(packs.remove(self.packs, "faults"), ["faults"])
+        self.assertFalse(packs.available(self.packs, "faults"))
+
+
+class OverlayPackTest(unittest.TestCase):
+    """The fault overlays need the faults, as the contours need the elevation model."""
+
+    def recipe(self, *overlays) -> dict:
+        return {"base": "taiwan", "contours": {"show": False}, "rivers": {"show": False}, "overlays": list(overlays)}
+
+    def test_the_faults_are_needed_by_the_fault_overlay_only(self):
+        self.assertEqual(packs.needs(self.recipe("fault", "highway")), ["faults"])
+        self.assertEqual(packs.needs(self.recipe("highway")), [])
+        self.assertEqual(packs.needs({**self.recipe("fault"), "base": "world"}), [])
+
+    def test_without_the_faults_the_overlay_is_left_out_of_the_drawing_only(self):
+        empty = folder()
+        self.addCleanup(shutil.rmtree, empty, ignore_errors=True)
+        recipe = self.recipe("fault", "highway")
+        drawn, missing = packs.drawable(recipe, empty)
+        self.assertEqual((drawn["overlays"], missing), (["highway"], ["faults"]))
+        self.assertEqual(recipe["overlays"], ["fault", "highway"])             # what the teacher asked for is kept
+
+    def test_every_overlay_drawn_from_a_pack_is_named_here(self):
+        from geomaps import catalog
+        named = dict(packs.OVERLAY_PACKS)
+        for overlay in catalog.OVERLAYS:
+            owner = next((key for key in named if key == overlay.key or overlay.key in catalog.OVERLAY_OF[key].also), None)
+            self.assertEqual(overlay.pack, named.get(owner, ""), overlay.key)
+
+
 class CarriedTest(unittest.TestCase):
     """The rivers as the application carries them: in a folder of its own, read-only, beside the teacher's."""
 
@@ -417,7 +533,7 @@ class CarriedTest(unittest.TestCase):
         drawn, missing = packs.drawable(recipe, self.packs, self.carried)
         self.assertEqual((drawn["rivers"]["show"], missing), (True, []))
         self.assertTrue(packs.source_line(self.packs, "rivers", self.carried).startswith("河川：經濟部水利署（"))
-        self.assertEqual([p["id"] for p in packs.statuses(self.packs, self.carried)], ["elevation", "rivers"])
+        self.assertEqual([p["id"] for p in packs.statuses(self.packs, self.carried)], ["elevation", "rivers", "faults"])
 
     def test_rivers_dropped_on_the_program_are_not_added_again(self):
         outcome = packs.add(self.sources, self.packs, lambda what: None, "test", True, self.carried)
@@ -598,13 +714,21 @@ class StatusTest(unittest.TestCase):
                                                         "verified": True, "source": {}, "files": files}))
 
     def test_nothing_added(self):
-        self.assertEqual([s["available"] for s in packs.statuses(self.packs)], [False, False])
+        self.assertEqual([s["available"] for s in packs.statuses(self.packs)], [False, False, False])
         self.assertEqual(packs.source_line(self.packs, "elevation"), "高程：內政部地政司 20 公尺網格數值地形模型（2026 年版）")
 
     def test_where_to_download_is_told_for_every_part(self):
         for status in packs.statuses(self.packs):
             for part in status["parts"]:
-                self.assertTrue(part["dataset"] and part["number"].isdigit() and part["agency"] and part["download"])
+                self.assertTrue(part["dataset"] and part["agency"] and part["download"])
+                # A data set not on data.gov.tw has no number, and says why it is the teacher's to add.
+                self.assertTrue(part["number"].isdigit() or part["note"], part["id"])
+
+    def test_no_address_is_given_for_any_part(self):
+        # The teacher looks the data set up by its name: the program shows no link to follow.
+        for part in packs.PARTS.values():
+            for words in (part.dataset, part.download, part.agency, part.note):
+                self.assertNotRegex(words, r"https?:|www\.|\.gov\.tw", part.id)
 
     def test_the_source_line_names_the_edition_added(self):
         self.manifest("elevation", "2027 年版")

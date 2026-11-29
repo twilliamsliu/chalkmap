@@ -6,9 +6,11 @@ import { postJson } from "./api.js";
 import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
 import { set } from "./store.js";
+import { addedFirst } from "./layers-controls.js";
 
 const part = { dialog: $("library"), sections: $("library-sections"), input: $("library-input"), status: $("library-status") };
 // What comes with the program, by subject; the overlays join them under their own headings (catalog.OVERLAYS).
+// One drawn from a data set the teacher adds says so until it is added (`addedFirst`).
 const BUILT_IN = [
   ["地形", [["contours", "等高線", "要先加裝地形"], ["relief", "地形陰影", "印出來有立體感；要先加裝地形"]]],
   ["水文", [["rivers", "河川", "主要河道與支流，可標河名"]]],
@@ -34,7 +36,7 @@ function item(id, name, note, taken) {
 
 function build() {
   const listed = new Set(s.recipe.layers);
-  const overlaid = (heading) => [heading, s.options.overlays.filter((o) => o.group === heading).map((o) => [o.key, o.label, ""])];
+  const overlaid = (heading) => [heading, s.options.overlays.filter((o) => o.group === heading).map((o) => [o.key, o.label, addedFirst(o.key, s.options)])];
   const headings = [...new Set(s.options.overlays.map((o) => o.group))];
   const [terrain, water, climate] = BUILT_IN;
   // Land and water first, then what people built, then what is protected or at risk; climate last.

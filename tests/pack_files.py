@@ -2,9 +2,11 @@
 
 The real files are hundreds of megabytes; these have the same layout and only a few bytes of content.
 The elevation model covers a small box that the tests give `packs.MAIN_ISLAND` in place of the island.
+The fault layer has three traces of two faults, as the agency's file has them (with its odd spacing in a name).
 """
 from __future__ import annotations
 
+import json
 import struct
 import zipfile
 from pathlib import Path
@@ -78,3 +80,23 @@ def encrypted(zip_path: Path) -> Path:
         at = data.find(b"PK\x01\x02", at + 4)
     zip_path.write_bytes(bytes(data))
     return zip_path
+
+
+FAULT_FEATURES = [
+    {"type": "Feature", "properties": {"FAULT_TYPE": "第一類", "Fault_No_3": "1", "FAULT_NAME": "車籠埔斷層", "PatternTyp": "第一類觀察"},
+     "geometry": {"type": "MultiLineString", "coordinates": [[[120.7012345678, 24.1], [120.71, 24.2, 0.0]]]}},
+    {"type": "Feature", "properties": {"FAULT_TYPE": "第一類", "Fault_No_3": "1", "FAULT_NAME": "車籠埔斷層", "PatternTyp": "第一類推測或隱伏"},
+     "geometry": {"type": "LineString", "coordinates": [[120.72, 24.3], [120.73, 24.4]]}},
+    {"type": "Feature", "properties": {"FAULT_TYPE": "第二類", "Fault_No_3": "2", "FAULT_NAME": "大茅埔- 雙冬斷層", "PatternTyp": "第二類觀察"},
+     "geometry": {"type": "MultiLineString", "coordinates": [[[120.8, 24.1], [120.81, 24.15]], [[120.82, 24.2], [120.83, 24.25]]]}},
+]
+
+
+def fault_layer(path: Path, features: list | None = None, **extra) -> Path:
+    """A stand-in for the agency's fault_4326_v2.json."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    collection = {"type": "FeatureCollection", "name": "fault_4326_v2",
+                  "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}},
+                  "features": FAULT_FEATURES if features is None else features, **extra}
+    path.write_text(json.dumps(collection, ensure_ascii=False), encoding="utf-8")
+    return path

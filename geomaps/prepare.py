@@ -37,7 +37,7 @@ def _stamp(source: Path) -> list:
 
 # The prepared files made from each added data set (`geomaps.packs`), by the first part of their names.
 KINDS_OF_PART = {paths.ELEVATION_AT[0]: ("contours", "raw_contours", "relief"), paths.CHANNELS_AT[0]: ("channels",),
-                 paths.TRIBUTARIES_AT[0]: ("tributaries",)}
+                 paths.TRIBUTARIES_AT[0]: ("tributaries",), paths.FAULTS_AT[0]: (f"overlay_{Path(paths.FAULTS_AT[1]).stem}",)}
 
 
 def forget(parts: list) -> int:
@@ -219,7 +219,7 @@ def clipped_rivers(area_file: Path) -> tuple:
 
 def clipped_overlay(name: str, area_file: Path) -> Path:
     """One of the overlays' files (catalog.OVERLAYS) cut to the area."""
-    source = catalog.OVERLAYS_FOLDER / name
+    source = catalog.overlay_file(name)
     path = _path(f"overlay_{source.stem}", [source], area_file.name)
     if path.exists():
         return path

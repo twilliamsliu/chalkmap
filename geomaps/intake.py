@@ -1,8 +1,9 @@
-"""What a teacher hands the program to add a data set: a zip, a .tif, or a folder, as downloaded.
+"""What a teacher hands the program to add a data set: a zip, a .tif, a .json or a folder, as downloaded.
 
 Nothing here writes anything. A source is opened, its files listed, and the files that make up one of
 the data sets the program knows (`geomaps.packs`) are picked out by what they are, not by their names:
-a GeoTIFF with its world file, or a shapefile whose shape type and fields are those of the rivers.
+a GeoTIFF with its world file, a shapefile whose shape type and fields are those of the rivers, or a
+GeoJSON whose features are the active faults' lines (`geomaps.faults`).
 Problems are told in words a teacher can act on, in Traditional Chinese.
 
 A zip is read in place and its files are only ever copied to names the program chooses, so a name
@@ -11,6 +12,7 @@ hostile archive is refused instead of filling the disk.
 """
 from __future__ import annotations
 
+import json
 import os
 import struct
 import time
@@ -20,9 +22,15 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Callable
 
+from . import faults
+
 MAX_MEMBERS = 2000                             # files in one zip or folder: the agencies' downloads have about ten
 MAX_DEPTH = 4                                  # folders inside folders looked into
 ELEVATION_EXTENSIONS = (".tif", ".tiff")
+GEOJSON_EXTENSIONS = (".json", ".geojson")
+GEOJSON_LIMIT = 20 << 20                       # bytes a layer file may be: the agency's fault layer is about 0.4 MB
+GEOJSON_READ = 10                              # .json files in one source read to tell what they are; the rest are left alone
+NOT_FAULTS = "{}不是活動斷層的圖層檔。要的是經濟部地質調查及礦業管理中心「臺灣活動斷層 GIS 查詢系統」的 fault_4326_v2.json。"
 SHAPEFILE_NEEDS = (".shp", ".shx", ".dbf", ".prj")
 SHAPEFILE_EXTENSIONS = (*SHAPEFILE_NEEDS, ".cpg")
 TILE_EXTENSIONS = (".grd", ".hdr")             # the ministry's elevation sheets, one per map sheet
@@ -71,7 +79,7 @@ class Shapefile:
 @dataclass(frozen=True)
 class Found:
     """The files of one data set, picked out of a source. `files` maps the program's name for each to its member."""
-    kind: str                                  # "elevation", "channels" or "tributaries"
+    kind: str                                  # "elevation", "channels", "tributaries" or "faults"
     files: dict
     key: Member                                # the file whose checksum says which edition this is
     shapefile: Shapefile | None = None
@@ -184,9 +192,11 @@ def _open_source(path: Path) -> Source:
         return Source(path, members, archive)
     if suffix in ELEVATION_EXTENSIONS:
         return Source(path, _tif_members(path))
+    if suffix in GEOJSON_EXTENSIONS:
+        return Source(path, [_file_member(path, path.name)])
     if suffix in SHAPEFILE_EXTENSIONS:
         raise IntakeError(f"「{path.name}」是一組檔案中的一個。請把下載的 zip，或解壓縮後的整個資料夾拖進來。")
-    raise IntakeError(f"「{path.name}」不是能加裝的圖資。可以加裝的是機關網站下載的 zip、.tif，或解壓縮後的資料夾。")
+    raise IntakeError(f"「{path.name}」不是能加裝的圖資。可以加裝的是機關網站下載的 zip、.tif、.json，或解壓縮後的資料夾。")
 
 
 def read_shapefile_header(shp: bytes, dbf: bytes) -> Shapefile:
@@ -279,11 +289,45 @@ def _shapefiles(groups: dict, label: str, incomplete: list) -> list:
     return found
 
 
+def _read_json(member: Member) -> object:
+    """A GeoJSON file's content. Raises IntakeError when it is too large, ValueError when it is not JSON."""
+    if member.size > GEOJSON_LIMIT:
+        raise IntakeError("too large")
+    with member.open() as f:
+        data = f.read(GEOJSON_LIMIT + 1)
+    if len(data) > GEOJSON_LIMIT:
+        raise IntakeError("too large")
+    return json.loads(data.decode("utf-8-sig"))
+
+
+def _geojson(members: list, label: str, incomplete: list) -> list:
+    """The fault layer among the GeoJSON files. One that is not it is noted in `incomplete`: said only when
+    nothing else in the source is a data set the program knows."""
+    found = []
+    for member in [m for m in members if m.suffix in GEOJSON_EXTENSIONS][:GEOJSON_READ]:
+        name = PurePosixPath(member.name).name
+        where = f"「{label}」" if name == label else f"「{label}」裡的 {name} "
+        try:
+            layer = _read_json(member)
+        except IntakeError:
+            incomplete.append(f"{where}太大了，{NOT_FAULTS.format('')}")
+            continue
+        except (ValueError, UnicodeDecodeError, RecursionError, OSError, zipfile.BadZipFile, zlib.error, NotImplementedError, EOFError):
+            incomplete.append(f"{where}讀不出來，可能是下載不完整或檔案損壞，請重新取得。")
+            continue
+        if faults.is_fault_layer(layer):
+            found.append(Found("faults", {"source.json": member}, member))
+        else:
+            incomplete.append(NOT_FAULTS.format(where))
+    return found
+
+
 def recognise(source: Source) -> list:
     """The data sets in a source, each once. Raises IntakeError when there is none, or one is incomplete."""
     groups = _groups(source.members)
     incomplete: list = []
-    found = [*_elevation(groups, source.label, incomplete), *_shapefiles(groups, source.label, incomplete)]
+    found = [*_elevation(groups, source.label, incomplete), *_shapefiles(groups, source.label, incomplete),
+             *_geojson(source.members, source.label, incomplete)]
     kinds = [f.kind for f in found]
     for kind in set(kinds):
         if kinds.count(kind) > 1:
@@ -294,5 +338,5 @@ def recognise(source: Source) -> list:
         raise IntakeError(incomplete[0])
     if any(member.suffix in TILE_EXTENSIONS for member in source.members):
         raise IntakeError(f"「{source.label}」是分幅的高程檔（.grd）。請改下載「不分幅」的全臺 GeoTIFF 那一個 zip。")
-    raise IntakeError(f"認不出「{source.label}」是哪一份圖資。程式能加裝的是地形（數值地形模型）和河川（河道、支流），"
+    raise IntakeError(f"認不出「{source.label}」是哪一份圖資。程式能加裝的是地形（數值地形模型）、河川（河道、支流）和活動斷層，"
                       "請看「圖資管理」裡寫的資料集名稱。")

@@ -200,6 +200,13 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(layout.sources_of({"base": "world"}), [catalog.SOURCE_WORLD_NAMES, licence, catalog.SOURCE_WORLD_BORDERS])
         self.assertIn("政府資料開放授權條款第 1 版", licence)
 
+    def test_an_added_overlay_is_credited_after_the_licence_and_one_that_comes_with_the_program_before(self) -> None:
+        recipe = {**self._recipe(), "overlays": ["fault", "fault_inferred", "wetland"]}
+        sources = layout.sources_of(recipe)
+        licence = sources.index(catalog.SOURCE_OPEN_LICENCE)
+        self.assertLess(sources.index(catalog.OVERLAY_OF["wetland"].source), licence)
+        self.assertEqual(sources[licence + 1:], [catalog.OVERLAY_OF["fault"].source])        # the faults are not said to be open data, and are credited once
+
     def test_every_line_fits_between_the_margins(self) -> None:
         for width in (210, 148, 297):
             recipe = self._recipe(width, fill="density", contours=True, rivers=True)
@@ -517,6 +524,25 @@ class FaultTest(unittest.TestCase):
         self.assertEqual(rows[0][-1], "活動斷層（觀察到的）")
         self.assertEqual(rows[1][3], [5, 3])
         self.assertNotIn("fault_inferred", catalog.OVERLAY_KEYS)          # never offered on its own
+
+    def test_the_faults_are_read_from_their_pack_not_the_overlays_folder(self):
+        self.assertEqual(catalog.overlay_file(catalog.FAULT_LINES), catalog.FAULTS_FILE)
+        self.assertEqual(catalog.FAULTS_FILE, catalog.PACKS_FOLDER / "faults" / catalog.FAULT_LINES)
+        self.assertEqual(catalog.overlay_file(catalog.TRANSPORT_LINES), catalog.OVERLAYS_FOLDER / catalog.TRANSPORT_LINES)
+        self.assertNotIn(catalog.FAULT_LINES, catalog.carried_overlay_files())
+        self.assertIn(catalog.TRANSPORT_LINES, catalog.carried_overlay_files())
+
+    def test_the_faults_are_credited_with_the_edition_added(self):
+        from unittest import mock
+        with mock.patch.object(catalog.packs, "source_line", return_value="活動斷層：（2021 年版）") as line:
+            self.assertEqual(catalog.OVERLAY_OF["fault"].source, "活動斷層：（2021 年版）")
+            self.assertEqual(catalog.source_faults(), "活動斷層：（2021 年版）")
+        self.assertEqual(line.call_args.args[1], "faults")
+        self.assertEqual(catalog.OVERLAY_OF["highway"].source, catalog.SOURCE_TRANSPORT)
+        recipe = {"base": "taiwan", "counties": {"fill": "plain", "level": "county"}, "contours": {"show": False}, "rivers": {"show": False},
+                  "data": {"source": "density", "credit": ""}, "overlays": ["highway"]}
+        self.assertFalse(any("活動斷層" in line for line in layout.sources_of(recipe)))    # credited only when drawn
+        self.assertIn(catalog.source_faults(), layout.sources_of({**recipe, "overlays": ["fault"]}))
 
     def test_a_dashed_legend_row_is_drawn_as_dashes(self):
         paper = sheet.Sheet("Noto Sans TC", 210, 297)
