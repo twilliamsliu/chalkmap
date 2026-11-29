@@ -43,3 +43,12 @@ test("a layer taken off the map is no longer left out of the legend: added again
   assert.deepEqual(removed(recipe, "rivers"), { layers: ["counties"], hidden: [], "legend.omit": ["roads"] });
   assert.equal("legend.omit" in removed({ ...recipe, legend: { omit: [] } }, "rivers"), false);
 });
+
+test("on a map just taken up only the base is unfolded; a layer added later unfolds; the rest stay as left", async () => {
+  const { unfolded } = await import("../../editor/static/layers-controls.js");
+  const first = unfolded(["counties", "highway", "rivers"], "counties", new Set(), new Set());
+  assert.deepEqual([...first.open], ["counties"]);
+  const later = unfolded(["counties", "highway", "rivers", "railway"], "counties", new Set(["highway"]), first.seen);
+  assert.deepEqual([...later.open].sort(), ["highway", "railway"]);
+  assert.equal(later.seen.size, 4);
+});

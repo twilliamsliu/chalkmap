@@ -1,6 +1,6 @@
 // The recipe changing and being drawn: settings applied, Undo and Redo, the request to the server and
 // what comes of it.
-import { buildControls, buildDisplay } from "./controls.js";
+import { buildControls, buildDisplay, forgetLayerCards } from "./controls.js";
 import { openNoteRow } from "./note-controls.js";
 import { stepBack } from "./history.js";
 import { newJob, post, RENDER_PATIENCE_MS } from "./wait.js";
@@ -29,6 +29,7 @@ export function showSettings() {
     mapShown = s.mapNumber;
     openNoteRow("text", null);
     forgetWarnings();
+    forgetLayerCards();
   }
   buildControls(dom.form, s.recipe, s.options, s.meta, set, { importData: openImporter, addNote, centreNote, noteShown: shown, refresh: showSettings, openPacks, openLibrary, screen: () => s.meta });
   buildDisplay(dom.display, s.recipe, set);

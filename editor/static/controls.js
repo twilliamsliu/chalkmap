@@ -6,9 +6,9 @@ import { el } from "./elements.js";
 import { pageName, pageChoice } from "./papers.js";
 import { group, editorOf, field, check, select, colourField, widthField, text, chips } from "./fields.js";
 import { plain } from "./counties-controls.js";
-import { layersPanel, packAdded, BASES } from "./layers-controls.js";
+import { layersPanel, packAdded, forgetLayerCards, BASES } from "./layers-controls.js";
 
-export { packAdded };
+export { packAdded, forgetLayerCards };
 import { notesPanel } from "./note-controls.js";
 import { groupFields, withGroup, WORLD_PRESETS } from "./groups-controls.js";
 import { stopsGroup } from "./stops-controls.js";

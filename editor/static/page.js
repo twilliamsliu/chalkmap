@@ -68,6 +68,8 @@ function reveal(key) {
   const control = dom.form.querySelector(`[data-target="${key}"]`) || dom.display.querySelector(`[data-target="${key}"]`);
   if (!control) return;
   const panel = control.closest(".tab-panel");
+  const folded = control.closest(".layer-card")?.querySelector('.layer-fold[aria-expanded="false"]');
+  if (folded) folded.click();          // its layer's settings were folded away
   if (panel) {
     showTab(dom.form, panel.dataset.tab);
     if (!s.prefs.panelOpen) prefer("panelOpen", true);

@@ -71,6 +71,13 @@ test("layers come from the library, in the order they are listed, and can be hid
   recipe = await recipeNow();
   equal([recipe.hidden, recipe.overlays], [["highway"], ["national_park"]], "hidden, not drawn, still listed");
   layerTool("highway", "remove").click();
+  const ask = document.querySelector('#controls [data-layer="highway"] .layer-confirm');
+  check(ask && ask.querySelector('[data-confirm="remove"]') && ask.textContent.includes("還原"), "asked first, saying Undo brings it back");
+  ask.querySelector('[data-confirm="cancel"]').click();
+  check(!document.querySelector(".layer-confirm"), "Cancel keeps it");
+  equal((await recipeNow()).layers.includes("highway"), true, "still on the map");
+  layerTool("highway", "remove").click();
+  document.querySelector('#controls [data-layer="highway"] [data-confirm="remove"]').click();
   await drawn();
   recipe = await recipeNow();
   equal([recipe.layers, recipe.hidden], [["counties", "national_park"], []], "taken away");
@@ -169,4 +176,25 @@ test("counties are coloured by hand in groups: a preset, a county moved, a group
   choose(dataField("底色"), "density");
   await drawn();
   equal((await recipeNow()).counties.groups.length, 5, "kept for when they are wanted again");
+});
+
+test("a layer's settings fold away and out from its name; a new layer comes unfolded, the rest stay as left", async () => {
+  $("rail").querySelector('[data-tab="layers"]').click();
+  const fold = (id) => document.querySelector(`#controls [data-layer="${id}"] .layer-fold`);
+  const body = (id) => document.querySelector(`#controls [data-layer="${id}"] .group-body`);
+  check(fold("counties").getAttribute("aria-expanded") === "true" && !body("counties").hidden, "the base starts unfolded");
+  fold("counties").click();
+  check(body("counties").hidden && fold("counties").getAttribute("aria-expanded") === "false", "folded away");
+  addLayer("railway");
+  await drawn();
+  check(fold("railway").getAttribute("aria-expanded") === "true", "a layer just added is unfolded");
+  check(body("counties").hidden, "the base stays folded across the redrawing");
+  fold("railway").click();
+  check(body("railway").hidden, "folded");
+  layerTool("railway", "down").click();
+  await drawn();
+  check(body("railway").hidden && body("counties").hidden, "folded still after a move");
+  check(!document.querySelector("#controls .layer-fold .layer-tools"), "the tools sit beside the name, not in its button");
+  fold("counties").click();
+  check(!body("counties").hidden, "unfolded again");
 });

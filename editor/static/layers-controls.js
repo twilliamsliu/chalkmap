@@ -137,6 +137,68 @@ export function toggled(recipe, id) {
 // A layer's group with its tools in its heading: shown or hidden, up, down, away.
 const UNLISTED = new Set(["relief", "stations"]);       // layers with no row in the legend
 
+// Which layers' settings are unfolded, which layers the list has shown, and the layer whose taking away waits for a
+// yes. How the user is working, not part of the map: kept across the rebuilds of the inspector, let go with the map.
+const cards = { open: new Set(), seen: new Set(), confirming: null };
+
+/** Another map: its layers start folded, but for the base. */
+export function forgetLayerCards() {
+  cards.open.clear();
+  cards.seen.clear();
+  cards.confirming = null;
+}
+
+/** Which of `layers` are unfolded once the list shows them: on a map just taken up only the base, its settings
+ * the map's own; a layer added later unfolds, for its settings to be set; the others stay as the user left them. */
+export function unfolded(layers, base, open, seen) {
+  const fresh = seen.size === 0;
+  const nowOpen = new Set(open);
+  const nowSeen = new Set(seen);
+  for (const id of layers) {
+    if (nowSeen.has(id)) continue;
+    nowSeen.add(id);
+    if (!fresh || id === base) nowOpen.add(id);
+  }
+  return { open: nowOpen, seen: nowSeen };
+}
+
+// The heading becomes a button that folds the layer's settings away or out, keeping its name and its hint.
+function foldable(id, node) {
+  const title = node.querySelector(".group-title");
+  const body = node.querySelector(".group-body");
+  const fold = el("button", { type: "button", class: "layer-fold" }, [...title.childNodes]);
+  const show = (open) => {
+    fold.setAttribute("aria-expanded", String(open));
+    fold.title = open ? "收合這一層的設定" : "展開這一層的設定";
+    body.hidden = !open;
+  };
+  fold.addEventListener("click", () => {
+    const open = !cards.open.has(id);
+    if (open) cards.open.add(id); else cards.open.delete(id);
+    show(open);
+  });
+  title.prepend(fold);
+  show(cards.open.has(id));
+}
+
+// Taking a layer away loses its settings: asked first, in the card, with Undo to fall back on.
+function confirmRow(id, name, changes, set, node) {
+  const cancel = () => { cards.confirming = null; row.remove(); node.querySelector('[data-tool="remove"]')?.focus(); };
+  const yes = el("button", { type: "button", class: "small danger", text: "拿掉", "data-confirm": "remove", onclick: () => {
+    cards.confirming = null;
+    cards.open.delete(id);
+    cards.seen.delete(id);
+    set(changes);
+  } });
+  const row = el("div", { class: "layer-confirm", role: "alertdialog", "aria-label": `拿掉「${name}」？` }, [
+    el("p", { text: `要把「${name}」從地圖拿掉嗎？這一層的設定會一起刪掉；拿錯了可以按「還原」。只是暫時不要看，按 ● 隱藏就好。` }),
+    el("div", { class: "layer-confirm-actions" }, [el("button", { type: "button", class: "small", text: "取消", "data-confirm": "cancel", onclick: cancel }), yes]),
+  ]);
+  row.addEventListener("keydown", (event) => { if (event.key === "Escape") { event.stopPropagation(); cancel(); } });
+  node.querySelector(".group-title").after(row);
+  return yes;
+}
+
 function card(id, node, recipe, set) {
   const hidden = recipe.hidden.includes(id);
   const base = id === BASES[recipe.base];
@@ -150,14 +212,22 @@ function card(id, node, recipe, set) {
     tool(hidden ? "顯示這一層" : "隱藏這一層", hidden ? "○" : "●", toggled(recipe, id), { "aria-pressed": String(!hidden), "data-tool": "eye" }),
     tool("往上移（蓋在上面）", "↑", base ? null : moved(recipe, id, 1), { "data-tool": "up" }),
     tool("往下移", "↓", base ? null : moved(recipe, id, -1), { "data-tool": "down" }),
-    ...(base ? [] : [tool("從地圖拿掉", "×", removed(recipe, id), { "data-tool": "remove" })]),
+    ...(base ? [] : [el("button", { type: "button", class: "layer-tool", title: "從地圖拿掉", "aria-label": `從地圖拿掉：${name}`, text: "×",
+      "data-tool": "remove", onclick: () => {
+        if (cards.confirming === id) return;
+        node.querySelector(".layer-confirm")?.remove();
+        cards.confirming = id;
+        confirmRow(id, name, removed(recipe, id), set, node).focus();
+      } })]),
   ]);
+  foldable(id, node);                  // the name becomes the fold's button first: the tools sit beside it, not in it
   node.querySelector(".group-title").append(tools);
   // Drawn, but not listed: a layer the map makes plain enough, or one that would make the legend too long.
   if (!UNLISTED.has(id)) {
     const listed = !recipe.legend.omit.includes(id);
     node.querySelector(".group-body").append(check("列在圖例上", listed, (on) => set({ "legend.omit": on ? recipe.legend.omit.filter((k) => k !== id) : [...recipe.legend.omit, id] })));
   }
+  if (cards.confirming === id) confirmRow(id, name, removed(recipe, id), set, node);
   node.dataset.layer = id;
   node.classList.add("layer-card");
   node.classList.toggle("layer-hidden", hidden);
@@ -169,10 +239,12 @@ function card(id, node, recipe, set) {
  * world map's own group, when the map is of the world. */
 export function layersPanel(recipe, options, meta, set, actions, world = null) {
   const add = el("button", { type: "button", id: "add-layer", class: "primary add-layer", text: "＋ 加入圖層", onclick: () => actions.openLibrary?.() });
-  const cards = [...recipe.layers].reverse()
+  Object.assign(cards, unfolded(recipe.layers, BASES[recipe.base], cards.open, cards.seen));
+  if (!recipe.layers.includes(cards.confirming)) cards.confirming = null;
+  const listed = [...recipe.layers].reverse()
     .map((id) => [id, groupOf(id, recipe, options, meta, set, actions, world)])
     .filter(([, node]) => node)
     .map(([id, node]) => card(id, node, recipe, set));
-  const note = el("p", { class: "layers-note", text: "上面的圖層蓋在下面的上面。地形陰影和氣候分布圖永遠鋪在最底下。" });
-  return [add, ...cards, note];
+  const note = el("p", { class: "layers-note", text: "上面的圖層蓋在下面的上面。地形陰影和氣候分布圖永遠鋪在最底下。點圖層名稱可以展開或收合它的設定。" });
+  return [add, ...listed, note];
 }
