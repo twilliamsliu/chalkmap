@@ -1,4 +1,4 @@
-// The lesson's stops in the area tab: the view on screen taken as a stop, each named, gone to, moved or taken away.
+// Focus mode's tour in the area tab: the view on screen taken as a stop, each named, gone to, moved or taken away.
 // In focus mode they are gone through in order (stops.js).
 import { el } from "./elements.js";
 import { group } from "./fields.js";
@@ -21,7 +21,7 @@ export function stopsGroup(recipe, screen, set) {
       tool("✕", `拿掉第 ${index + 1} 站`, () => put(stops.filter((_, at) => at !== index))),
     ]);
   };
-  return group("上課路線", stops.length ? `${stops.length} 站` : "還沒有", [
+  return group("專注模式導覽", stops.length ? `${stops.length} 站` : "還沒有", [
     el("button", { type: "button", class: "small add-stop", text: "＋ 把現在的畫面加成一站", disabled: !ready || stops.length >= STOPS_MAX,
       onclick: () => put([...stops, stopOf(screen(), `第 ${stops.length + 1} 站`)]) }),
     ...(stops.length ? [el("ol", { class: "stop-list" }, stops.map(row))] : []),

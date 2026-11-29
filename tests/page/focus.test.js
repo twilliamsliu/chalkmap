@@ -173,17 +173,17 @@ test("a world map has the ring and no counties", async () => {
   press("Escape");
 });
 
-test("a lesson's stops are taken from the screen and gone through in focus mode with PageDown and PageUp", async () => {
+test("focus mode's tour: stops are taken from the screen and gone through in focus mode with PageDown and PageUp", async () => {
   $("rail").querySelector('[data-tab="area"]').click();
-  const addStop = () => [...group("上課路線").querySelectorAll("button")].find((b) => b.textContent.startsWith("＋ 把現在的畫面"));
+  const addStop = () => [...group("專注模式導覽").querySelectorAll("button")].find((b) => b.textContent.startsWith("＋ 把現在的畫面"));
   addStop().click();
-  await until(() => group("上課路線").querySelectorAll(".stop-row").length === 1, "the first stop");
+  await until(() => group("專注模式導覽").querySelectorAll(".stop-row").length === 1, "the first stop");
   const first = (await recipeNow()).stops[0];
   window.geomapsEditor.zoomBy(3);
   await drawn("zoomed in");
   addStop().click();
-  await until(() => group("上課路線").querySelectorAll(".stop-row").length === 2, "the second stop");
-  const name = group("上課路線").querySelector('.stop-row[data-stop="1"] input');
+  await until(() => group("專注模式導覽").querySelectorAll(".stop-row").length === 2, "the second stop");
+  const name = group("專注模式導覽").querySelector('.stop-row[data-stop="1"] input');
   name.value = "放大";
   name.dispatchEvent(new Event("change", { bubbles: true }));
   const stops = (await recipeNow()).stops;

@@ -89,12 +89,13 @@ const layersFor = (base) => {
   const own = (current?.layers ?? []).filter((item) => item.startsWith("file:"));
   return { layers: [BASES[base], ...own], hidden: [] };
 };
-// What changes with the kind of map: a world map lies on its side and has no single scale or north.
+// What changes with the kind of map: a world map lies on its side and has no single scale or north. The stops of
+// focus mode's tour go: a place on one is nowhere on the other, and out of its bounds.
 export function baseChanges(base, options) {
   const d = options.default;
   return base === "world"
-    ? { base, view: null, canvas: null, "page.orientation": "landscape", "show.northArrow": false, "show.scaleBar": false, title: "世界各國", subtitle: "", ...layersFor(base) }
-    : { base, view: null, canvas: null, "page.orientation": "portrait", "show.northArrow": true, "show.scaleBar": true, title: d.title, subtitle: d.subtitle, ...layersFor(base) };
+    ? { base, view: null, canvas: null, stops: [], "page.orientation": "landscape", "show.northArrow": false, "show.scaleBar": false, title: "世界各國", subtitle: "", ...layersFor(base) }
+    : { base, view: null, canvas: null, stops: [], "page.orientation": "portrait", "show.northArrow": true, "show.scaleBar": true, title: d.title, subtitle: d.subtitle, ...layersFor(base) };
 }
 function baseGroup(recipe, options, set) {
   const bases = [["taiwan", "臺灣"], ...(options.worldAvailable ? [["world", "世界"]] : [])];

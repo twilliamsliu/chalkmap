@@ -261,15 +261,15 @@ STOPS_MAX, STOP_NAME_MAX = 20, 30
 def _stops(value, base: str) -> list:
     """The lesson's stops: each a view (as `_view` checks it), a name, and the size of the frame it was taken in."""
     if not isinstance(value, list) or len(value) > STOPS_MAX:
-        raise RecipeError(f"上課路線：格式不對，或超過 {STOPS_MAX} 站")
+        raise RecipeError(f"專注模式導覽：格式不對，或超過 {STOPS_MAX} 站")
     out = []
     for index, stop in enumerate(value, 1):
         if not isinstance(stop, dict):
-            raise RecipeError(f"上課路線第 {index} 站：格式不對")
+            raise RecipeError(f"專注模式導覽第 {index} 站：格式不對")
         view = _view({"center": stop.get("center"), "scale": stop.get("scale")}, base)
-        name = _text(stop.get("name", ""), f"上課路線第 {index} 站的名稱")[:STOP_NAME_MAX]
-        out.append({"name": name, **view, "width": _number(stop.get("width"), *CANVAS_MM, "上課路線的畫面寬度"),
-                    "height": _number(stop.get("height"), *CANVAS_MM, "上課路線的畫面高度")})
+        name = _text(stop.get("name", ""), f"專注模式導覽第 {index} 站的名稱")[:STOP_NAME_MAX]
+        out.append({"name": name, **view, "width": _number(stop.get("width"), *CANVAS_MM, "專注模式導覽的畫面寬度"),
+                    "height": _number(stop.get("height"), *CANVAS_MM, "專注模式導覽的畫面高度")})
     return out
 
 

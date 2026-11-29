@@ -30,3 +30,10 @@ test("steps stay within the stops, and a stop moves up or down but not past an e
   assert.equal(withMoved(stops, 0, -1), stops);
   assert.deepEqual(stops, ["a", "b", "c"]);
 });
+
+test("changing the kind of map lets the tour's stops go: a place on one is out of the other's bounds", async () => {
+  const { baseChanges } = await import("../../editor/static/controls.js");
+  const options = { default: { title: "臺灣", subtitle: "" } };
+  assert.deepEqual(baseChanges("world", options).stops, []);
+  assert.deepEqual(baseChanges("taiwan", options).stops, []);
+});
