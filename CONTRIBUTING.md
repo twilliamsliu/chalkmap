@@ -24,7 +24,7 @@ by looking at the output, so say in the pull request what you looked at.
 - Keep to the structure in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): a recipe describes the map and
   never holds engine commands; only the translation modules know the engine; the page's modules call
   downwards only (`tests/js/layers.test.mjs` checks it).
-- Text a teacher reads is in Traditional Chinese as used in Taiwan.
+- Text a user reads is in Traditional Chinese as used in Taiwan.
 
 ## Commit messages
 
@@ -40,7 +40,7 @@ by looking at the output, so say in the pull request what you looked at.
   official name and data.gov.tw number, the edition, the licence, the checksum of the download and
   what was done to it, and give it a source line printed on the map.
 - Data that may not be redistributed can only be something the user adds (as the elevation model
-  and the faults are). User-facing text names the agency, the data set and its number; it does not
+  is), and only when the agency offers it for download. User-facing text names the agency, the data set and its number; it does not
   link to downloads.
 
 ## 參與（中文）
@@ -48,6 +48,6 @@ by looking at the output, so say in the pull request what you looked at.
 歡迎用 issue 回報問題或提建議（請用範本，寫上 Chalkmap 與 macOS 的版本）；較大的改動請先開 issue 討論。
 
 - 測試：`python3 -m unittest discover -s tests -t .`、`node --test tests/js/*.test.mjs`；頁面測試 `python3 tests/page/run.py` 需要 macOS、Swift 編譯器與開發用的工作區。
-- 程式只用 Python 標準函式庫與原生 ES modules，請不要加相依套件。老師會看到的文字用臺灣慣用的繁體中文。
+- 程式只用 Python 標準函式庫與原生 ES modules，請不要加相依套件。使用者會看到的文字用臺灣慣用的繁體中文。
 - commit 訊息用 Conventional Commits（`feat:`、`fix:`、`docs:`⋯），英文撰寫。
-- repo 裡**不放圖資與二進位檔**（圖資、字型、引擎、app、zip）。要內附的新圖資，授權必須允許再散布，並把機關、正式名稱、資料集編號、版本、授權、檢查碼與加工方式寫進 DATA-SOURCES.md。不能再散布的圖資只能做成「老師自己加裝」，說明裡只寫機關、資料集名稱與編號，不放下載連結。
+- repo 裡**不放圖資與二進位檔**（圖資、字型、引擎、app、zip）。要內附的新圖資，授權必須允許再散布，並把機關、正式名稱、資料集編號、版本、授權、檢查碼與加工方式寫進 DATA-SOURCES.md。不能再散布的圖資只能做成「使用者自己加裝」，說明裡只寫機關、資料集名稱與編號，不放下載連結。

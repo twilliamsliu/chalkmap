@@ -2,11 +2,15 @@
 
 **English** · [繁體中文](README.zh-TW.md)
 
-Chalkmap (地理出圖) is an offline map maker for geography teachers in Taiwan. Pick a ready-made map or
-start from a blank one, choose the area, the figures and the layers, add titles and notes in
-Traditional Chinese, and print or export a clean sheet for a handout, a test or a slide. Everything
-runs on the teacher's own Mac, from open government data that comes with the program, and every map
-prints its sources. It is free and open source.
+Chalkmap (地理出圖) is an offline map maker for people who want to draw their own maps but can't get
+into a GIS program right away. Pick a ready-made map or start from a blank one, choose the area, the
+figures and the layers, add titles and notes in Traditional Chinese, and print or export a clean sheet
+for a report, a handout or a slide. Its focus mode lets you point, mark and measure on screen, for
+presenting, walking someone through a map, or teaching.
+
+It uses the open-source [RustGIS](https://github.com/opengeos/RustGIS) as its drawing engine, and was
+put together with AI assistance around a few ideas. Everything runs on your own Mac, from Taiwan's open
+government data that comes with the program, and every map prints its sources. It is free and open source.
 
 > **Screenshot:** to be added before the first public release.
 
@@ -20,7 +24,7 @@ prints its sources. It is free and open source.
   or cells pasted from a spreadsheet. Manual, natural-break, quantile or equal-interval classes.
 - **Layers**: roads, railways, high-speed rail and metro with stations; national parks, protected areas
   and wetlands; debris-flow and landslide zones; earthquake epicentres; rivers; climate maps; and, once
-  you add their data, contours, shaded relief and active faults.
+  you add the elevation data, contours and shaded relief. Drag layers to reorder them.
 - **World maps** with several projections, Traditional Chinese country names, and countries coloured by
   group by hand or from presets (ASEAN, the EU); counties can be grouped the same way (Taiwan's five regions).
 - **Your own files**: KML/KMZ (for example from Google My Maps), GeoJSON, GPX, zipped shapefiles, or a
@@ -30,12 +34,13 @@ prints its sources. It is free and open source.
 - **A print layout**: A4, A5, B5 or a 16:9 slide, portrait or landscape; legend, north arrow, scale bar and a locator
   map; a black-and-white mode for photocopies; a colour-blind check for each palette.
 - **Export and print**: PNG (300 dpi for print), PDF, print, or copy the picture straight into a slide.
-- **Focus mode for the classroom**: a pointer ring and the county under it lit up, measuring distance
-  and area, and a guided tour of a lesson's views (專注模式導覽) you step through with PageDown and PageUp, as a
-  presenter's remote sends.
-- The interface and the maps are in Traditional Chinese; maps are saved as `.chalkmap` files.
+- **Focus mode for presenting and teaching**: a pointer ring and the county under it lit up, measuring
+  distance and area, and a guided tour of saved views (專注模式導覽) you step through with PageDown and
+  PageUp, as a presenter's remote sends.
+- The interface and the maps are in Traditional Chinese; maps are saved as `.chalkmap` files (an
+  earlier version's `.geomap` files still open).
 
-## Install (teachers)
+## Install
 
 You need a Mac with Apple silicon (M1 or later) and macOS 13 (Ventura) or later. Intel Macs are not
 supported yet.
@@ -65,8 +70,8 @@ The step-by-step guide in Traditional Chinese, with updating and removing the ap
 
 ## Add data packs
 
-Two data sets are not bundled, and the program never downloads anything. If you want them, get them
-from the agency once and add them in the program (**圖資管理**, the data manager on the left of the
+The elevation data is not bundled, and the program never downloads anything. For contours or shaded
+relief, get it from the agency once and add it in the program (**圖資管理**, the data manager on the left of the
 template wall, or **檔案 → 加裝圖資⋯**). Drag the downloaded file into the window; a zip does not need
 to be unpacked. The program checks and converts it on your Mac and keeps it in
 `~/Library/Application Support/Chalkmap/packs`, where updates leave it alone.
@@ -74,12 +79,15 @@ to be unpacked. The program checks and converts it on your Mac and keeps it in
 | For | Agency | What to look for |
 |---|---|---|
 | Contours and shaded relief | 內政部地政司 (Department of Land Administration, Ministry of the Interior) | 全臺灣20公尺網格數值地形模型DTM資料, data set **178729** on data.gov.tw: the whole-island file (不分幅), a zip of about 250 MB |
-| Active faults | 經濟部地質調查及礦業管理中心 (Geological Survey and Mining Management Agency) | the active fault layer file `fault_4326_v2.json` (2021 edition) of the agency's 「臺灣活動斷層 GIS 查詢系統」. It is not on data.gov.tw |
 
-Search for the data set's number or name yourself; this project does not link to downloads. The
-faults are not bundled because no licence clearly covers passing the line file on; the feature is in the program, and the data is yours to add. An edition the program
-does not know is accepted after a warning if it passes the checks, and the map's source line then
-names the edition you added.
+Search for the data set's number or name yourself (the data manager copies either with a click); this
+project does not link to downloads. An edition the program does not know is accepted after a warning
+if it passes the checks, and the map's source line then names the edition you added.
+
+**Active faults are not offered in this version.** The Geological Survey and Mining Management Agency's
+active fault lines can only be viewed on its website: there is no download, and no licence clearly
+covers passing them on. A map file with active faults still opens; the faults are just not drawn. If
+you have a fault line file of your own, you can add it to a map as one of your own files.
 
 ## What it does and does not do
 
@@ -93,7 +101,7 @@ names the edition you added.
 - It writes only to the places you save to and to `~/Library/Application Support/Chalkmap`
   (your agreement to the terms, the cache, the data you added, and a log, `editor.log`, that never
   leaves your Mac).
-- Its maps are for teaching. They are not a legal record of boundaries, land or river areas.
+- Its maps are for reference. They are not a legal record of boundaries, land or river areas.
 
 ## Build from source
 
@@ -122,17 +130,19 @@ python3 editor/server.py          # then open the address it prints (it carries 
 
 It listens on 127.0.0.1 only, port 8765 or the next free one.
 
-The elevation model and the active faults are not part of the program: a teacher gets them from the
-agencies and adds them (圖資管理, `geomaps/packs.py`). The rivers come with the application, but in
-development they are added the same way. For a development workspace, add the downloads kept in `data/raw/` once:
+The elevation model is not part of the program: a user gets it from the agency and adds it (圖資管理,
+`geomaps/packs.py`). The rivers come with the application, but in development they are added the same
+way. The active faults are withheld in this version (`WITHHELD_PACKS` in `geomaps/packs.py`): their
+file is refused, and a map that asks for them is drawn without them. For a development workspace, add
+the downloads kept in `data/raw/` once:
 
 ```sh
-python3 prep/packs.py add ../data/raw/dem/taiwan_20m_2026.zip ../data/raw/rivers/riverpoly.zip ../data/raw/rivers/rivertrib.zip ../data/raw/fault/fault_4326_v2.json
+python3 prep/packs.py add ../data/raw/dem/taiwan_20m_2026.zip ../data/raw/rivers/riverpoly.zip ../data/raw/rivers/rivertrib.zip
 python3 prep/packs.py status
 ```
 
 They go to the workspace's `data/packs/` (`CHALKMAP_PACKS` puts them elsewhere). Without them the
-editor works, and the contours, rivers and faults say what to add. `CHALKMAP_CARRIED` names a folder laid out
+editor works, and the contours and rivers say what to add. `CHALKMAP_CARRIED` names a folder laid out
 the same way whose rivers are read as the application's own, never added to or removed.
 
 To build the Mac app (`Chalkmap.app` and its zip, in the workspace's `dist/`):

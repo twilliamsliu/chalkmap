@@ -44,4 +44,4 @@ paste only the lines around the problem, and remove anything personal (for examp
 -->
 
 **Data packs added / 加裝的圖資**
-<!-- None, elevation (地形), faults (活動斷層)? / 沒有、地形、活動斷層？ -->
+<!-- None, or elevation (地形)? / 沒有，還是有地形？ -->

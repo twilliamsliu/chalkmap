@@ -14,9 +14,10 @@ part of the repository and keeps its own licences, listed below.
   names. Every government data set here is released under Taiwan's **Open Government Data License,
   version 1.0**（政府資料開放授權條款－第 1 版）, which is compatible with CC BY 4.0 and requires
   attribution, also on anything made from the data. Natural Earth is in the public domain.
-- **Added by the teacher**, not bundled: the 20 m elevation model (contours and shaded relief) and the
-  active faults. The teacher downloads them from the agency and adds them in the program (圖資管理),
-  which checks and converts them on the teacher's own computer. The program never downloads anything.
+- **Added by the user**, not bundled: the 20 m elevation model (contours and shaded relief). The user
+  downloads it from the agency and adds it in the program (圖資管理), which checks and converts it on
+  the user's own computer. The program never downloads anything.
+- **Not offered in this version**: the active faults (see "Why the faults are withheld" below).
 - **The user's own files** (KML/KMZ, GeoJSON, GPX, zipped shapefiles, CSV) are the user's
   responsibility; see the last section.
 - **Every map prints its sources.** The source line under a map cannot be switched off.
@@ -29,7 +30,8 @@ text. They are not legal advice.
 
 程式內附的圖資都是政府開放資料（依「政府資料開放授權條款－第 1 版」，須標示來源）與 Natural Earth 的公有領域資料：
 縣市與鄉鎮市區界線及人口、交通路網、國家公園與保護區、重要濕地、土石流與大規模崩塌潛勢、地震震央、氣象測站的氣候平均、
-網格氣候資料、各地工廠家數、河川與世界各國。**地形**（20 公尺數值地形模型）與**活動斷層**不隨程式附上，由老師自己向機關取得後在「圖資管理」加裝。
+網格氣候資料、各地工廠家數、河川與世界各國。**地形**（20 公尺數值地形模型）不隨程式附上，由使用者自己向機關取得後在「圖資管理」加裝。
+**活動斷層**這個版本暫不提供：機關的斷層線資料只能在網站上瀏覽、沒有提供下載，授權也沒有明確涵蓋再散布。
 每張地圖下方都會印出資料來源，不能關掉。repo 本身不含任何圖資。
 
 ## What the application bundles
@@ -55,27 +57,30 @@ text. They are not legal advice.
 | `packs/river-channels/riverpoly.*` | 經濟部水利署 | 河川河道 (25781) | files dated October 2020 | OGDL 1.0, see the note below |
 | `packs/river-tributaries/riverlin.*` | 經濟部水利署 | 河川支流 (25780) | files dated October 2020 | OGDL 1.0, see the note below |
 
-## What a teacher adds
+## What a user adds
 
-The program tells the teacher which data set to search for and which file to download. It takes the
-zip as downloaded, the unpacked folder, the .tif, or the faults' .json file (bare or in a zip); it
+The program tells the user which data set to search for and which file to download. It takes the
+zip as downloaded, the unpacked folder or the .tif; it
 recognises the files by what they are, checks them (layout, coordinate system, coverage, text encoding,
 sizes) and keeps them in the user's own folder (`~/Library/Application Support/Chalkmap/packs/`).
 The program never says where to download a file: it names the agency, the data set and its number,
-and the teacher looks it up. The editions below are the ones it knows by checksum; another edition that passes the checks may be used after the teacher is told it is not
+and the user looks it up. The editions below are the ones it knows by checksum; another edition that passes the checks may be used after the user is told it is not
 verified, and the map's source line then gives that file's date.
 
 | Added as | Agency | Data set (data.gov.tw number) | Known edition | Licence |
 |---|---|---|---|---|
 | 地形 (`elevation/dem_20m.tif`, `.tfw`) | 內政部地政司 | 2026年版全臺灣20公尺網格數值地形模型DTM資料 (178729), the file 不分幅_全台20MDEM(2026) | 2026 | OGDL 1.0 |
-| 活動斷層 (`faults/fault_lines.geojson`) | 經濟部地質調查及礦業管理中心 | the layer file `fault_4326_v2.json` of the agency's 「臺灣活動斷層 GIS 查詢系統」: the active fault map (活動斷層分布圖), 2021 edition, 36 faults. It has no data.gov.tw number of its own; see below | 2021 (the 2025 revision dropped the classes and moved no fault) | the agency's terms; not bundled, see below |
+| 活動斷層 (`faults/fault_lines.geojson`) | 經濟部地質調查及礦業管理中心 | the layer file `fault_4326_v2.json` of the agency's 「臺灣活動斷層 GIS 查詢系統」: the active fault map (活動斷層分布圖), 2021 edition, 36 faults. It has no data.gov.tw number of its own; see below | 2021 (the 2025 revision dropped the classes and moved no fault) | withheld in this version, see below |
 
-**Why the faults are not bundled.** The same fault map is published on data.gov.tw as data set 5976,
+**Why the faults are withheld.** The same fault map is published on data.gov.tw as data set 5976,
 臺灣活動斷層分布圖(五十萬分之一比例尺數值檔), under OGDL 1.0, but only as a map service (WMS) that serves
-pictures. The line file the program needs is the one the GIS system serves, and no licence clearly
-covers passing that file on. Until one does, the application does not
-carry the faults: the feature is there, and a teacher who wants it gets the file from the agency's
-system and adds it, as with the elevation model.
+pictures. The line file the program reads is the one the GIS system's own web map loads: the system
+offers no download of it, and no licence clearly covers passing it on. The agency's 地質資料整合查詢
+site asks to be told before its pages are quoted, and its WMTS service (described in its QGIS manual)
+serves map tiles, not lines. So this version neither carries the faults nor asks a user to add them:
+their file is refused, the library does not list them, and a map that asks for them (made with an
+earlier build) opens and is drawn without them, saying so. The code that reads the file stays
+(`geomaps/faults.py`), for the day the agency publishes the lines.
 
 **What each edition means.** The county boundaries' 1140318 and the elevation model's 2026 are the
 agencies' own edition marks. The population figures are for the end of 2024. The elevation model's
@@ -130,7 +135,7 @@ corrected. The application carries them from version 0.13.0. The answer is kept 
 | `lrt_73229.zip` (LRT_1150409) | data set 73229 | `e41b2075575ee1b55548297b254226b4db580e1ce7ad631d732e352b926ef049` |
 | `lrt_stations_73230.zip` | data set 73230 | `af8df31a529ddbbaf82da60fcf161ff46101331f5238226611e27b25b319377f` |
 | the nature and hazard downloads (`data/raw/nature/`) | data sets 9933, 24914, 25540, 9932, 176524, 176526, 176527, 25659 and 174421, as those data sets' index files list them | kept beside the files; kept with the workspace's raw files, not listed here |
-| `fault_4326_v2.json` (added by the teacher, not bundled) | the layer file of 經濟部地質調查及礦業管理中心's 臺灣活動斷層 GIS 查詢系統, downloaded 28 November 2026; the edition the program knows | `96cb0c03186b6cd7c6d874181f6436671e2c5b52d9ed12490a9ff0b9cbb4a86a` |
+| `fault_4326_v2.json` (withheld, not bundled) | the layer file of 經濟部地質調查及礦業管理中心's 臺灣活動斷層 GIS 查詢系統, downloaded 28 November 2026; the edition the program knows | `96cb0c03186b6cd7c6d874181f6436671e2c5b52d9ed12490a9ff0b9cbb4a86a` |
 | `C-B0027-001.json`, `C-B0074-001.json` | 中央氣象署's open data platform with its public key, as data sets 9208 and 106682 link them, downloaded 28 November 2026 | `ff8a8e9c4d0ddcbd99c677838671cf957ba6a7b68d7d4ca6f55c302d1d2212d0`, `5dc50ab8aa5392d7b3018ff397eb56f5a6683a263c10a697fda36403240c58f7` |
 | `E-A0073-002.zip` | 中央氣象署's open data platform with its public key (the file is kept in the agency's own cloud storage), downloaded 28 November 2026 | `58a7f2e80aa2438c86f3f4ec5a9682de2ae5068217f14d1c685e265da78b78fe` |
 | `生產中工廠清冊.zip` (11510.csv) | the file data set 6569's index points to, served by 經濟部商工行政資料開放平臺, downloaded 28 November 2026; kept in the workspace only, never in the repository or the application (it names each factory's person in charge) | `9dac3034b10334ffeefe1034c0118eaa374068130309f869940c515184a9ef6e` |
@@ -149,7 +154,7 @@ corrected. The application carries them from version 0.13.0. The answer is kept 
 | `factories.json` | `prep/factories.py` | Only two columns of the list are read: the factory's county, township and village, and its industries. Each factory is matched to a township by the longest full name its place begins with (old county names of before 2010 and 2014, and three renamed townships, translated first) and counted once in the total and once in each two-digit industry it lists. The counts by township, summed by county, are all that is kept: no name, address, registration number or person in charge. 101,523 factories matched; 4 that give only a county are reported, not counted | `14c4860e1992df1512c92edeaa8c112a2dac72d014c8337a64846f9352dca38c` |
 | `station_normals.json` | `prep/stations.py` | Each station's monthly mean temperature and rainfall, with its place and height from the station list; drawn as charts beside the stations (`geomaps/climographs.py`) | `f04db6d63e876aa2e81831106757fc8df6f88bc0853d54f60fa2f617245840cb` |
 | `climate_normals.json` | `prep/climate.py` | The data sets' files list one file per county; each county's CSV was downloaded (20 for temperature, 20 for rainfall). For every 0.05° grid point: the mean of the 360 monthly temperatures of 1991–2020, and the mean over those 30 years of the yearly rainfall; a point is kept only with all 360 months. 1,404 points; no temperature for 金門 and 連江. Maps interpolate between points and colour by class (`geomaps/climate.py`) | `a7ccf1e9b966e85112d7f728d764f60f78ab07ac5e344462848a5430eb5ffcde` |
-| faults (made when added) | `geomaps/faults.py`, when the teacher adds the file (`prep/faults.py` from the command line) | Traces kept as seen (觀察, solid) or inferred and concealed (推測或隱伏, dashed); the first and second classes left out, as the 2025 revision has them; one feature per fault and kind. Made on the teacher's computer, never shipped | — |
+| faults (made when added; withheld in this version) | `geomaps/faults.py`, when the file is added (`prep/faults.py` from the command line) | Traces kept as seen (觀察, solid) or inferred and concealed (推測或隱伏, dashed); the first and second classes left out, as the 2025 revision has them; one feature per fault and kind. Made on the user's computer, never shipped | — |
 | `dem_20m.tif` (made when added) | `geomaps/elevation.py` | Heights rounded to whole metres and stored as 16-bit integers; grid and extent unchanged | `3e15eda00d3fdf45b0604d39a261520754119bd5cedd1b57eca5387018948ae2` |
 | `riverpoly.shp`, `riverlin.shp` | unpacked only | None. Rivers are cut to the map's area, and channels of the same name merged, when a map is drawn | `15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d`, `67f1f329a330516ad5cda4d1d895516927dbcf5c3b41efec8a1d30e0032fb743` |
 | `countries.geojson` | `prep/world.py` | Traditional Chinese names and a continent added. Names come from the ministry's table, from Natural Earth where the table has none, and a few are set by hand to what a Taiwan classroom uses | `231838a441d1b1e98fb77a3b9cd62e2351ddddfb7ad2283af9198fab84ddc819` |
@@ -157,7 +162,7 @@ corrected. The application carries them from version 0.13.0. The answer is kept 
 ## Attribution
 
 A map carries a source line for each data set drawn on it (`SOURCE_*` in `geomaps/catalog.py`; for
-the data a teacher adds, `geomaps/packs.py` gives the edition that was added). The
+the data a user adds, `geomaps/packs.py` gives the edition that was added). The
 application's `licenses/NOTICE.md` carries the full attribution in the form the licence asks for:
 
 ```

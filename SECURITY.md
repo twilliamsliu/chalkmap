@@ -27,7 +27,7 @@ Chalkmap is a desktop program for one user on their own Mac. What it is built to
 - **Files you open are untrusted.** `.geomap` files from other people, and the user's own KML/KMZ,
   GeoJSON, GPX, zipped shapefiles and CSV, are checked before use: sizes are limited, the recipe is
   validated field by field, and XML with a document type declaration (DTD) or entity declarations is
-  refused. Data packs (zips, GeoTIFFs, the fault layer file) are checked for layout, coordinate system,
+  refused. Data packs (zips, GeoTIFFs) are checked for layout, coordinate system,
   coverage and size, links inside archives are not followed, and adding is all or nothing.
 - **No network.** The program sends nothing anywhere: no telemetry, no update check, no account. The
   only thing that reaches the network is an external link the user clicks, which opens in the system

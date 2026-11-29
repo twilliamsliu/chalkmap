@@ -37,7 +37,7 @@ The shell in `shell/mac/` gives the editor a window, a menu bar and native open 
 starts `editor/server.py --hosted` itself and stops it when the window closes. It needs the Swift
 compiler from Apple's Command Line Tools and macOS 13 or later.
 
-To build the application a teacher installs (`Chalkmap.app` and its zip, in the workspace's `dist/`):
+To build the application a user installs (`Chalkmap.app` and its zip, in the workspace's `dist/`):
 
 ```sh
 python3 packaging/build_mac.py --python PATH/TO/unpacked-python-build-standalone
@@ -47,11 +47,11 @@ It compiles the shell, puts Python, the engine, the fonts and the program's own 
 counties, population and countries, and the rivers from the agency's zips in `data/raw/rivers/`, which must
 be editions the program knows; never the elevation model or the faults, which the build checks), draws
 each template that needs only those once (for its small picture, and to carry the layers that drawing
-prepares), declares `.geomap` files as the application's own, takes zips, .tifs and folders
+prepares), declares `.chalkmap` files (and an earlier version's `.geomap`) as the application's own, takes zips, .tifs and folders
 dropped on its icon as data to add, and seals the result with an ad hoc signature (no developer
 identity). Add `--check OUT.png` when starting the built program from a terminal
 (`Chalkmap.app/Contents/MacOS/Chalkmap --check OUT.png`) to have it draw a map, save a picture
-of its window and quit. `packaging/安裝說明-Mac.md` is what the teacher reads.
+of its window and quit. `packaging/安裝說明-Mac.md` is what the user reads.
 
 Recipes are saved as `.geomap` files (JSON inside). Older `.json` recipes still open.
 
@@ -116,8 +116,8 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `geomaps/relief.py` | Shaded relief: a window of the elevation model, blank outside the area, written as a GeoTIFF that carries its place in its own tags; the area mask by rows, and the GeoTIFF writer the climate maps use too |
 | `geomaps/climate.py` | Climate maps: the 1991–2020 normals interpolated between TCCIP's grid points, coloured by class, cut to the area |
 | `geomaps/catalog.py` | Data files, fonts, palettes, counties, townships and regions; the figures that come with the program; the overlays (roads, railways, protected areas, hazard zones), each picked by its KIND from a file the program carries; the climate maps' classes |
-| `geomaps/packs.py`, `intake.py` | The data sets beyond the core: the elevation model and the active faults a teacher adds, and the rivers the application carries. Reading a zip, .tif or folder, checking, converting, keeping them with a manifest, all or nothing |
-| `geomaps/faults.py` | The agency's active fault layer file made into the file the fault overlays draw, when a teacher adds it |
+| `geomaps/packs.py`, `intake.py` | The data sets beyond the core: the elevation model a user adds, the rivers the application carries, and the active faults, withheld in this version (`WITHHELD_PACKS`). Reading a zip, .tif or folder, checking, converting, keeping them with a manifest, all or nothing |
+| `geomaps/faults.py` | The agency's active fault layer file made into the file the fault overlays draw, when it is added (withheld in this version: kept for the day the agency publishes the lines) |
 | `geomaps/elevation.py` | The ministry's 20 m elevation model rewritten as whole metres in 16-bit integers, as the contour tracer reads it |
 | `editor/server.py` | Local HTTP server: the page, `/api/options`, `/api/render`, `/api/export`, `/api/progress` and `/api/cancel` for a drawing or an adding under way, `/api/outlines`, `/api/packs` (and `/add`, `/remove`) |
 | `editor/jobs.py`, `editor/host.py` | The drawings under way and the one engine they take turns with; being run by the shell (`--hosted`): the port, the ready line, ending with the shell |
@@ -160,7 +160,7 @@ Drawing the samples twice with one engine gives the same files: any difference i
 | `prep/packs.py` | Adding, listing and removing the data sets from the command line (`data/packs/` in development) |
 | `prep/samples.py` | Sample maps drawn with one engine and compared with another, pixel by pixel: run before taking a new `rustgis-cli` |
 | `LICENSE`, `NOTICE` | Apache-2.0, and the copyright and palette credits |
-| `DATA-SOURCES.md` | Every data set, bundled or added by the teacher: agency, edition, licence, checksum, what was done to it |
+| `DATA-SOURCES.md` | Every data set, bundled or added by the user: agency, edition, licence, checksum, what was done to it |
 | `packaging/licenses/` | Licence texts that go into the application: the libraries compiled into the bundled Python (`python/`), and notes beside a font's own licence (`fonts/`) |
 | `packaging/pins.json` | The versions and SHA-256 of the engine and the Python runtime a release is built with |
 
