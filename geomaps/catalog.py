@@ -82,7 +82,7 @@ SOURCE_BOUNDARY = "行政界線：內政部國土測繪中心（2025 年 3 月�
 DENSITY_TITLE, VALUES_TITLE = FIGURES["density"][1], "數值"       # a legend's title when the recipe gives none
 SOURCE_POPULATION = "人口：內政部、國家發展委員會（2024 年底）"
 SOURCE_POPULATION_TOWNS = "人口、面積：內政部戶政司（2024 年底）"
-SOURCE_FACTORIES = "工廠：經濟部產業發展署 登記工廠名錄（115 年 10 月；一家登記多種產業時各算一次）"
+SOURCE_FACTORIES = "工廠：經濟部產業發展署 登記工廠名錄（2026 年 10 月；一家登記多種產業時各算一次）"
 
 
 @lru_cache(maxsize=1)
@@ -143,7 +143,7 @@ SOURCE_RESERVES = "保護區：農業部林業及自然保育署（2025–2026 �
 FAULT_LINES = paths.FAULTS_AT[1]                # in the faults pack (geomaps.faults makes it from the agency's layer file)
 SOURCE_QUAKES = "地震：交通部中央氣象署 地震目錄（1990–2025 年，規模 5 以上）"
 EARTHQUAKES = "earthquakes.geojson"
-SOURCE_HAZARDS = "土石流、大規模崩塌潛勢：農業部農村發展及水土保持署（115 年度）"
+SOURCE_HAZARDS = "土石流、大規模崩塌潛勢：農業部農村發展及水土保持署（2026 年度）"
 NATURE, HAZARDS = "自然保育", "災害潛勢"
 # In the order they are drawn, the last on top: areas under lines, the railway's dashes over the high-speed line
 # it shares a tunnel with, stations over all. An area's fill is see-through, so what is under it still shows.

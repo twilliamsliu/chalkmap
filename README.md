@@ -16,7 +16,7 @@ government data that comes with the program, and every map prints its sources. I
 
 ## Features
 
-- **Templates to start from**: population density, blank outline maps for quizzes (填充圖), contours,
+- **Templates to start from**: population density, blank outline maps for quizzes (空白地圖), contours,
   rivers, transport, national parks and protected areas, annual rainfall, station climographs,
   factories, and the world's countries; or set a map up from scratch.
 - **Counties or the 368 townships**, coloured by the figures that come with the program (population

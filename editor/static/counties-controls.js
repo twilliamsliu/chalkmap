@@ -214,7 +214,7 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   const body = [
     field("畫到哪一層", select(Object.entries(options.levels), level,
       (v) => set(figureChanges(recipe, options, v, recipe.data.source)))),
-    editorOf("legend", field("底色", select([["density", "依數值分級設色"], ["groups", "自己分組上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]],
+    editorOf("legend", field("底色", select([["density", "依數值分級設色"], ["groups", "自己分組上色"], ["plain", "單一底色"], ["none", "空白地圖"]],
       layer.fill, (v) => set(v === "groups" && !layer.groups.length ? { "counties.fill": v, "counties.groups": withGroup([]) } : { "counties.fill": v })))),
     ...(layer.fill === "density" ? dataFields(recipe, options, meta, set, actions) : []),
     ...(layer.fill === "groups" ? groupFields(layer.groups, recipe.area.counties.map((n) => [n, n]), "counties.groups", TAIWAN_PRESETS, set) : []),
@@ -245,7 +245,7 @@ export function countiesGroup(recipe, options, meta, set, actions) {
   body.push(el("div", { class: "field" }, [el("span", { class: "field-label", text: "塗深的縣市（考題用）" }),
     el("div", { class: "chips" }, chips(recipe.area.counties, layer.highlight, (names) => set({ "counties.highlight": names }), "chip-mark"))]));
   const coloured = recipe.data.source === "custom" ? (recipe.data.title || "自己的資料") : options.figures[recipe.data.source].name;
-  const summary = { density: coloured, groups: `分組上色．${layer.groups.length} 組`, plain: "單一底色", none: "空白填充圖" }[layer.fill];
+  const summary = { density: coloured, groups: `分組上色．${layer.groups.length} 組`, plain: "單一底色", none: "空白地圖" }[layer.fill];
   return group("縣市", level === "town" ? `鄉鎮市區・${summary}` : summary, body);
 }
 const COUNTY_WIDTHS = [[0.3, "細"], [0.6, "標準"], [1, "粗"], [1.5, "特粗"]];

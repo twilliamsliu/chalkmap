@@ -58,7 +58,7 @@ class ThumbnailTest(unittest.TestCase):
         first = templates.thumbnail("blank", CAT, WORLD, self.folder, "1.0", self._draw)
         again = templates.thumbnail("blank", CAT, WORLD, self.folder, "1.0", self._draw)
         self.assertEqual(first, again)
-        self.assertEqual(self.drawn, [("臺灣縣市填充圖", templates.THUMBNAIL_DPI)])
+        self.assertEqual(self.drawn, [("臺灣縣市空白地圖", templates.THUMBNAIL_DPI)])
         self.assertEqual([f.name for f in self.folder.iterdir()], [first.name])
         self.assertEqual(first.parent, self.folder)
 
@@ -89,7 +89,7 @@ class ThumbnailTest(unittest.TestCase):
             with self.assertRaises(templates.NeedsPacks):
                 templates.thumbnail("rivers", CAT, WORLD, self.folder, "1.0", self._draw)
             templates.thumbnail("blank", CAT, WORLD, self.folder, "1.0", self._draw)
-        self.assertEqual([title for title, _ in self.drawn], ["臺灣縣市填充圖"])
+        self.assertEqual([title for title, _ in self.drawn], ["臺灣縣市空白地圖"])
 
     def test_an_unknown_template_is_refused(self):
         with self.assertRaises(templates.UnknownTemplate):

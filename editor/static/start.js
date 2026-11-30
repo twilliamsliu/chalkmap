@@ -6,7 +6,7 @@ import { chips, check, select, field } from "./fields.js";
 import { PRESETS, baseChanges } from "./controls.js";
 import { figureChanges } from "./counties-controls.js";
 
-const CONTENTS = [["density", "人口密度"], ["plain", "只要底圖"], ["none", "空白填充圖"]];
+const CONTENTS = [["density", "人口密度"], ["plain", "只要底圖"], ["none", "空白地圖"]];
 
 function choice(label, note, pressed, onClick) {
   return el("button", { type: "button", class: "choice", "aria-pressed": String(pressed), onclick: onClick },
@@ -54,7 +54,7 @@ function worldSteps(recipe, options, set) {
     step("3", "怎麼畫", [
       field("投影", select(Object.entries(options.projections), layer.projection, (v) => set({ "world.projection": v }))),
       ...(whole ? [field("世界地圖的中心", select(Object.entries(options.centres), layer.centre, (v) => set({ "world.centre": v })))] : []),
-      field("底色", select([["continent", "依洲別上色"], ["plain", "單一底色"], ["none", "空白填充圖"]], layer.fill, (v) => set({ "world.fill": v }))),
+      field("底色", select([["continent", "依洲別上色"], ["plain", "單一底色"], ["none", "空白地圖"]], layer.fill, (v) => set({ "world.fill": v }))),
       el("div", { class: "checks" }, [check("國名", layer.labels !== "none", (v) => set({ "world.labels": v ? "zh" : "none" }))]),
     ]),
   ];

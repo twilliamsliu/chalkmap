@@ -20,6 +20,15 @@ test("on the canvas the Display menu marks what only the sheet draws", async () 
   equal(tagged(), ["title", "subtitle", "legend", "northArrow", "scaleBar", "graticule", "locator"], "tagged on the canvas");
   equal(getComputedStyle($("display-list").querySelector(".sheet-only-note")).display === "none", false, "and the note under the heading");
   equal(getComputedStyle($("display-list").querySelector('[data-target="grey"] .sheet-only-tag')).display, "none", "black and white shows on both");
+  // The sources under the map write years as chosen: printed on the sheet, so marked here too.
+  const years = $("years-choice");
+  equal(years.value, "western", "西元 to begin with");
+  choose(years, "minguo");
+  await drawn();
+  equal((await recipeNow()).years, "minguo", "kept in the map");
+  check(getComputedStyle(years.closest("label").querySelector(".sheet-only-tag")).display !== "none", "marked as the sheet's");
+  choose(years, "western");
+  await drawn();
   $("display-menu").open = false;
 });
 

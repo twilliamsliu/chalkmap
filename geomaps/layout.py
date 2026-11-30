@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import catalog, notes, prepare, sheet
+from . import catalog, notes, prepare, sheet, years
 from .engine import cmd
 from .recipe import FRAME_MIN, RecipeError
 
@@ -132,7 +132,17 @@ def on_paper(colour: str) -> str:
 
 
 def sources_of(recipe: dict) -> list:
-    """The source to credit for each data set the recipe draws."""
+    """The source to credit for each data set the recipe draws, its years written as the recipe asks
+    (geomaps.years). What the user wrote of their own figures is printed as they wrote it."""
+    choice = recipe.get("years", years.WESTERN)
+    written = [years.written(line, choice) for line in program_sources(recipe)]
+    if recipe["base"] == "world" or (coloured_by_figures(recipe) and recipe["data"]["source"] in catalog.FIGURES):
+        return written
+    return written + data_sources(recipe)
+
+
+def program_sources(recipe: dict) -> list:
+    """The program's own sources for what the recipe draws; the user's own figures are credited after them."""
     # The government's open data first, then the word on its licence, then what is not under it.
     if recipe["base"] == "world":
         return [catalog.SOURCE_WORLD_NAMES, catalog.SOURCE_OPEN_LICENCE, catalog.SOURCE_WORLD_BORDERS]
@@ -145,8 +155,7 @@ def sources_of(recipe: dict) -> list:
             *([catalog.SOURCE_CLIMATE] if recipe.get("climate", {}).get("show") else []),
             *([catalog.SOURCE_STATIONS] if recipe.get("stations", {}).get("show") and recipe["stations"]["names"] else []),
             catalog.SOURCE_OPEN_LICENCE,
-            *overlay_sources(recipe, added=True),
-            *([] if own else data_sources(recipe))]
+            *overlay_sources(recipe, added=True)]
 
 
 def overlay_sources(recipe: dict, added: bool) -> list:

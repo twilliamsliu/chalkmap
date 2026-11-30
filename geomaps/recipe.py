@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import re
 
-from . import catalog, classify, contours, groups, notes, numbers, sheet, userdata
+from . import catalog, classify, contours, groups, notes, numbers, sheet, userdata, years
 from .checks import is_number
 
 VERSION = 1
@@ -34,6 +34,7 @@ DEFAULT = {
     # A sheet with no view of its own shows what the canvas showed.
     "canvas": None,
     "colour": "colour",                       # or "grey", for photocopying
+    "years": "western",                       # how the sources write years: 西元, or "minguo" for 民國 (geomaps.years)
     "font": "Noto Sans TC",
     "title": "臺灣各縣市人口密度",
     "subtitle": "2024 年底",
@@ -440,6 +441,7 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
         "view": _view(r["view"], base),
         "canvas": _canvas(r["canvas"], base),
         "colour": _choice(r["colour"], ["colour", "grey"], "色彩"),
+        "years": _choice(r["years"], list(years.CHOICES), "年份寫法"),
         "font": _choice(r["font"], list(catalog.FONTS), "字型"),
         "title": title,
         "subtitle": subtitle,

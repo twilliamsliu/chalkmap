@@ -45,6 +45,14 @@ function visionChoice() {
   choice.id = "vision";
   return el("label", { class: "menu-field" }, [el("span", { text: "模擬色盲看到的樣子（只在畫面上）" }), choice]);
 }
+// How the sources under the map write years (geomaps/years.py): only what the program prints, not what the user typed.
+const YEAR_CHOICES = [["western", "西元"], ["minguo", "民國"]];
+function yearsChoice(set) {
+  const choice = select(YEAR_CHOICES, "western", (v) => set({ years: v }));
+  choice.id = "years-choice";
+  return el("label", { class: "menu-field", "data-sheet-only": "true" }, [
+    el("span", {}, ["資料來源的年份", el("small", { class: "sheet-only-tag", text: "排版出圖才有" })]), choice]);
+}
 export function buildDisplay(holder, recipe, set) {
   if (!holder.childElementCount) {
     const row = (key, label, onChange) => {
@@ -59,6 +67,7 @@ export function buildDisplay(holder, recipe, set) {
       ...SHOWN.map(([key, label]) => row(key, label, (on) => set({ [`show.${key}`]: on }))),
       el("hr", { class: "menu-rule" }),
       row("grey", "黑白（影印用）", (on) => set({ colour: on ? "grey" : "colour" })),
+      yearsChoice(set),
       el("hr", { class: "menu-rule" }),
       visionChoice());
   }
@@ -68,6 +77,7 @@ export function buildDisplay(holder, recipe, set) {
     box.hidden = key === "locator" && recipe.base === "world";         // a locator map is of Taiwan
     box.dataset.sheetOnly = String(sheetOnly(key, recipe));
   }
+  holder.querySelector("#years-choice").value = recipe.years ?? "western";
 }
 function areaGroup(recipe, options, set) {
   const all = options.taiwanCounties.map((c) => c.name);
@@ -130,8 +140,8 @@ function worldLayerGroup(recipe, options, set) {
   const byName = new Map(inView.map((c) => [c.zh, c.iso]));
   const marked = inView.filter((c) => layer.highlight.includes(c.iso)).map((c) => c.zh);
   const fill = (v) => set(v === "groups" && !layer.groups.length ? { "world.fill": v, "world.groups": withGroup([]) } : { "world.fill": v });
-  return group("國家", { continent: "依洲別上色", groups: `分組上色．${layer.groups.length} 組`, plain: "單一底色", none: "空白填充圖" }[layer.fill], [
-    editorOf("legend", field("底色", select([["continent", "依洲別上色"], ["groups", "自己分組上色"], ["plain", "單一底色"], ["none", "空白（填充圖）"]], layer.fill, fill))),
+  return group("國家", { continent: "依洲別上色", groups: `分組上色．${layer.groups.length} 組`, plain: "單一底色", none: "空白地圖" }[layer.fill], [
+    editorOf("legend", field("底色", select([["continent", "依洲別上色"], ["groups", "自己分組上色"], ["plain", "單一底色"], ["none", "空白地圖"]], layer.fill, fill))),
     ...(layer.fill === "groups" ? groupFields(layer.groups, inView.filter((c) => c.zh).map((c) => [c.iso, c.zh]), "world.groups", WORLD_PRESETS, set) : []),
     field("國名", select([["zh", "中文"], ["en", "英文"], ["none", "不顯示"]], layer.labels, (v) => set({ "world.labels": v }))),
     check("顯示國界", layer.borders, (v) => set({ "world.borders": v })),
