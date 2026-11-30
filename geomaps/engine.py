@@ -5,6 +5,7 @@ import contextvars
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 
@@ -106,16 +107,28 @@ def _finish(process: subprocess.Popen) -> tuple:
             raise
 
 
+def environment(platform: str = sys.platform, base: dict | None = None) -> dict:
+    """The engine's environment. It scans the user's own font folder: $HOME/Library/Fonts on macOS, and
+    %LOCALAPPDATA%\\Microsoft\\Windows\\Fonts on Windows (besides the system's), so that is pointed at the
+    program's font folder, laid out so on each (geomaps.paths FONT_FOLDERS). On Windows LOCALAPPDATA is also
+    where it would keep its own files: they are sent to the program's cache instead."""
+    env = {**(os.environ if base is None else base), "HOME": str(catalog.FONT_HOME)}
+    if platform.startswith("win"):
+        env["LOCALAPPDATA"] = str(catalog.FONT_HOME)
+        env["RUSTGIS_APP_DATA_DIR"] = env["RUSTGIS_CACHE_DIR"] = str(catalog.CACHE / "engine")
+    return env
+
+
 def run(data: list, commands: list) -> list:
     """Loads the data files, runs the commands, and returns the engine's notes (stderr lines worth keeping).
 
-    HOME points at the project's font folder so the engine finds the Traditional Chinese fonts there
-    and writes nothing to the real home directory. Raises Cancelled when the drawing's Watch is cancelled.
+    The engine finds the Traditional Chinese fonts in the program's font folder (`environment`), and writes
+    nothing to the user's own folders. Raises Cancelled when the drawing's Watch is cancelled.
     """
     args = [str(catalog.CLI), "run", *(a for path in data for a in ("--data", str(path))), *commands]
     try:
-        process = subprocess.Popen(args, env={**os.environ, "HOME": str(catalog.FONT_HOME)},
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        process = subprocess.Popen(args, env=environment(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                   text=True, encoding="utf-8", errors="replace")
     except FileNotFoundError as error:
         raise EngineError(f"找不到出圖引擎：{catalog.CLI}") from error
     with _RUNNING_LOCK:

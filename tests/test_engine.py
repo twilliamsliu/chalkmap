@@ -91,3 +91,21 @@ class RunTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EnvironmentTest(unittest.TestCase):
+    """Where the engine is told to find the program's fonts, and to keep its own files, on each system."""
+
+    def test_on_macos_home_is_the_font_folder(self):
+        from geomaps import catalog, engine
+        env = engine.environment("darwin", {"HOME": "/Users/someone", "LOCALAPPDATA": "unused"})
+        self.assertEqual(env["HOME"], str(catalog.FONT_HOME))
+        self.assertEqual(env["LOCALAPPDATA"], "unused")
+        self.assertNotIn("RUSTGIS_CACHE_DIR", env)
+
+    def test_on_windows_localappdata_is_the_font_folder_and_the_engine_writes_to_the_cache(self):
+        from geomaps import catalog, engine
+        env = engine.environment("win32", {"LOCALAPPDATA": r"C:\Users\someone\AppData\Local"})
+        self.assertEqual(env["LOCALAPPDATA"], str(catalog.FONT_HOME))
+        self.assertEqual(env["RUSTGIS_APP_DATA_DIR"], str(catalog.CACHE / "engine"))
+        self.assertEqual(env["RUSTGIS_CACHE_DIR"], env["RUSTGIS_APP_DATA_DIR"])

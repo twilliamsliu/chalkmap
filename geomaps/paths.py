@@ -30,12 +30,14 @@ TRIBUTARIES_AT = ("river-tributaries", "riverlin.shp")
 FAULTS_AT = ("faults", "fault_lines.geojson")
 APP_FOLDER = "Chalkmap"
 DEVELOPMENT_ENGINE = "tools/rustgis-cli-0.6.0-macos-aarch64/rustgis-cli"
+# Where, under the font home, the engine looks for a user's own fonts (geomaps.engine.environment).
+FONT_FOLDERS = {"darwin": ("Library", "Fonts"), "win32": ("Microsoft", "Windows", "Fonts")}
 
 
 @dataclass(frozen=True)
 class Paths:
     engine: Path                              # the rustgis-cli executable
-    font_home: Path                           # holds Library/Fonts; given to the engine as HOME
+    font_home: Path                           # holds the fonts where the engine looks (FONT_FOLDERS); given to it as HOME, and LOCALAPPDATA on Windows
     cache: Path                               # prepared layers; safe to delete
     counties: Path
     towns: Path                               # the townships, split by region like the counties

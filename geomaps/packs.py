@@ -27,7 +27,11 @@ from __future__ import annotations
 import codecs
 import contextlib
 import errno
-import fcntl
+try:                                           # the lock on the packs folder: fcntl on macOS and Linux, msvcrt on Windows
+    import fcntl
+except ImportError:                            # pragma: no cover - Windows
+    fcntl = None
+    import msvcrt
 import hashlib
 import json
 import math
@@ -558,20 +562,37 @@ def _write_faults(staging: Path, part: Part, lines: dict) -> None:
     (staging / intake.SOURCE_JSON).unlink()
 
 
+def _hold(lock) -> None:
+    """Takes the lock file without waiting; OSError when another process holds it."""
+    if fcntl:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    else:                                      # pragma: no cover - Windows: its first byte, taken whether or not it exists
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+
+
+def _let_go(lock) -> None:
+    if fcntl:
+        fcntl.flock(lock, fcntl.LOCK_UN)
+    else:                                      # pragma: no cover - Windows
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 @contextlib.contextmanager
 def _locked(folder: Path):
     """Holds the packs folder for this process: another copy of the program (or prep/packs.py) adding at
     the same time would clear this one's staging folder as left behind."""
     folder.mkdir(parents=True, exist_ok=True)
-    with open(folder / LOCK, "a") as lock:
+    with open(folder / LOCK, "a+b") as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _hold(lock)
         except OSError as error:
             raise Busy("另一個「地理出圖」正在加裝或移除圖資，請等它完成。") from error
         try:
             yield
         finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+            _let_go(lock)
 
 
 # Faults of a source's files that the checks above do not name: told as a problem with that source.
