@@ -17,7 +17,8 @@ test("a file opened from the Finder before they are agreed to waits, and opens o
   await sleep(800);
   check(onGallery(), "nor while the dialog is still up");
   $("tour-later").click();
-  await until(() => status() === "已打開 等條款的圖.chalkmap", "the file to open once the dialog is put away");
+  // The shell is told the map on screen is that file: a redrawing after it may already have replaced the status line.
+  await until(() => latest.document?.name === "等條款的圖.chalkmap" && latest.document?.started, "the file to open once the dialog is put away");
   await canBe({ save: true });
 });
 
