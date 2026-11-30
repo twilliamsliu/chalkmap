@@ -324,7 +324,7 @@ function showMissingLayers() {
 }
 
 export function bindPacks() {
-  $("open-packs-gallery").addEventListener("click", () => openPacks());
+  for (const id of ["open-packs-gallery", "open-packs"]) $(id).addEventListener("click", () => openPacks());
   $("packs-done").addEventListener("click", () => dom.packs.close());
   dom.packs.addEventListener("close", syncActions);
   // Escape while adding would hide how it is going: the adding is called off from its own card instead.

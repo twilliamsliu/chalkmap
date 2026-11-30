@@ -3,6 +3,7 @@
 
 
 import { el } from "./elements.js";
+import { switchedYears } from "./years.js";
 import { pageName, pageChoice } from "./papers.js";
 import { group, editorOf, field, check, select, colourField, widthField, text, chips } from "./fields.js";
 import { plain } from "./counties-controls.js";
@@ -45,15 +46,18 @@ function visionChoice() {
   choice.id = "vision";
   return el("label", { class: "menu-field" }, [el("span", { text: "模擬色盲看到的樣子（只在畫面上）" }), choice]);
 }
-// How the sources under the map write years (geomaps/years.py): only what the program prints, not what the user typed.
+// How the map writes years: the sources under it (geomaps/years.py), and the years in its title and subtitle,
+// rewritten when switched (years.js). The menu is built once: it switches the recipe it last showed.
 const YEAR_CHOICES = [["western", "西元"], ["minguo", "民國"]];
+let shownRecipe = null;
 function yearsChoice(set) {
-  const choice = select(YEAR_CHOICES, "western", (v) => set({ years: v }));
+  const choice = select(YEAR_CHOICES, "western", (v) => set(switchedYears(shownRecipe, v)));
   choice.id = "years-choice";
   return el("label", { class: "menu-field", "data-sheet-only": "true" }, [
-    el("span", {}, ["資料來源的年份", el("small", { class: "sheet-only-tag", text: "排版出圖才有" })]), choice]);
+    el("span", {}, ["年份寫法（資料來源、標題）", el("small", { class: "sheet-only-tag", text: "排版出圖才有" })]), choice]);
 }
 export function buildDisplay(holder, recipe, set) {
+  shownRecipe = recipe;
   if (!holder.childElementCount) {
     const row = (key, label, onChange) => {
       const box = check(label, false, onChange);

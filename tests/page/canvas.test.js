@@ -25,10 +25,12 @@ test("on the canvas the Display menu marks what only the sheet draws", async () 
   equal(years.value, "western", "西元 to begin with");
   choose(years, "minguo");
   await drawn();
-  equal((await recipeNow()).years, "minguo", "kept in the map");
+  const minguo = await recipeNow();
+  equal([minguo.years, minguo.subtitle], ["minguo", "民國 113 年底"], "kept in the map, the subtitle's year rewritten");
   check(getComputedStyle(years.closest("label").querySelector(".sheet-only-tag")).display !== "none", "marked as the sheet's");
   choose(years, "western");
   await drawn();
+  equal((await recipeNow()).subtitle, "2024 年底", "and back");
   $("display-menu").open = false;
 });
 

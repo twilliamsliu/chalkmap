@@ -97,6 +97,9 @@ function bindEditing() {
   });
   $("settings-tour").addEventListener("click", () => { dom.settings.close(); if (allowed().tour) startTour(); });
   $("settings-shortcuts").addEventListener("click", () => { dom.settings.close(); openShortcuts(); });
+  // The help is a document the shell shows in a window of its own (the Help menu does the same): only in the application.
+  $("settings-help").hidden = !s.options.hosted;
+  $("settings-help").addEventListener("click", () => { dom.settings.close(); tellHost("help", {}, true); });
   dom.exportPng.addEventListener("click", () => exportAs("png"));
   dom.exportCopy.addEventListener("click", () => { dom.exportMenu.open = false; copyPicture(); });
   dom.exportPdf.addEventListener("click", () => exportAs("pdf"));

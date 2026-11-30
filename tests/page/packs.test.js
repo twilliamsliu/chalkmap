@@ -168,6 +168,13 @@ test("adding the rivers then draws them on the map held", async () => {
 const FAULTS = `${PAGE_TEST_DATA.raw}/fault/fault_4326_v2.json`;
 const faultCard = () => document.querySelector('#controls .layer-card[data-layer="fault"]');
 
+test("while a map is worked on, the data dialog is one press away on the rail", async () => {
+  $("open-packs").click();
+  await until(() => $("packs").open, "the data dialog");
+  $("packs-done").click();
+  check(!$("packs").open, "closed again");
+});
+
 test("the faults are not in the library", async () => {
   $("add-layer").click();
   check(!document.querySelector('#library [data-layer="fault"]'), "not offered");

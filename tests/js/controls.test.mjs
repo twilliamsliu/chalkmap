@@ -75,3 +75,17 @@ test("the place a card is dragged to is above the first card whose middle is und
   assert.equal(belowOf(999, boxes), "counties", "below the base: just above it");
   assert.equal(belowOf(10, []), null);
 });
+
+test("switching the map's years rewrites the years in its title and subtitle both ways, and nothing else", async () => {
+  const { yearsWritten, switchedYears } = await import("../../editor/static/years.js");
+  assert.equal(yearsWritten("臺灣各縣市人口密度（2024 年底）", "minguo"), "臺灣各縣市人口密度（民國 113 年底）");
+  assert.equal(yearsWritten("1991–2020 年平均", "minguo"), "民國 80–109 年平均");
+  assert.equal(yearsWritten("民國 113 年底", "western"), "2024 年底");
+  assert.equal(yearsWritten("民國80–109年平均", "western"), "1991–2020年平均");
+  assert.equal(yearsWritten("1140318 版，20 公尺", "minguo"), "1140318 版，20 公尺", "codes and other numbers stay");
+  assert.equal(yearsWritten("1900 年", "minguo"), "1900 年", "before 民國元年");
+  for (const text of ["2026 年 10 月", "1990–2025 年", "人口密度"]) {
+    assert.equal(yearsWritten(yearsWritten(text, "minguo"), "western"), text, `back again: ${text}`);
+  }
+  assert.deepEqual(switchedYears({ title: "工廠（2026 年）", subtitle: "" }, "minguo"), { years: "minguo", title: "工廠（民國 115 年）", subtitle: "" });
+});

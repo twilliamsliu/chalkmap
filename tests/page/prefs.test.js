@@ -22,6 +22,12 @@ test("the look follows the settings dialog and is remembered", async () => {
   check(!$("settings").open, "closed");
   await canBe({ save: true });
   equal((await recipeNow()).theme, undefined, "none of it is in the map");
+  // The help, which the shell shows in a window of its own, is a press away in the settings too.
+  $("open-settings").click();
+  check(!$("settings-help").hidden, "the help's button, in the application");
+  $("settings-help").click();
+  check(!$("settings").open, "the dialog makes way");
+  await until(() => heard.some((news) => news.kind === "help"), "the shell to be asked for the help");
 });
 
 test("at the largest text the toolbar wraps and the sheet still has room", async () => {

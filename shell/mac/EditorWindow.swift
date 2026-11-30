@@ -288,6 +288,7 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
         case "quit": NSApp.terminate(nil)                       // the terms were not agreed to: the program closes
         case "openRecent": if let index = news["index"] as? Int, recent.files.indices.contains(index) { open(file: recent.files[index]) }
         case "unsaved": unsavedSaid()
+        case "help": NSApp.sendAction(#selector(AppDelegate.showHelp(_:)), to: nil, from: nil)     // the page's own way to the help
         default: return false
         }
         return true
