@@ -9,7 +9,20 @@ Chalkmap 地理出圖是給想自己畫地圖、但還不熟悉 GIS 軟體的人
 它以開源的 [RustGIS](https://github.com/opengeos/RustGIS) 當出圖引擎，在 AI 協助下，把一些想法組成一個好上手的應用程式。
 整個程式在你自己的 Mac 上執行，用的是隨程式附上的臺灣政府開放資料，每張圖都會印出資料來源。免費，而且開放原始碼。
 
-> **畫面截圖**：第一次公開發行前補上。
+![Chalkmap 的排版出圖畫面：臺灣各鄉鎮市區人口密度，旁邊是圖層設定](docs/images/screenshot-layout.png)
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/screenshot-templates.png" alt="打開程式時的範本牆"></td>
+    <td width="33%"><img src="docs/images/screenshot-focus.png" alt="專注模式：游標下的行政區亮起並顯示名稱"></td>
+    <td width="33%"><img src="docs/images/example-new-taipei-aging-index.png" alt="匯出的地圖：新北市各區老化指數"></td>
+  </tr>
+  <tr>
+    <td>從範本開始</td>
+    <td>展示與教學用的專注模式</td>
+    <td>匯出的成品（新北市各區老化指數）</td>
+  </tr>
+</table>
 
 ## 功能
 

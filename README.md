@@ -12,7 +12,20 @@ It uses the open-source [RustGIS](https://github.com/opengeos/RustGIS) as its dr
 put together with AI assistance around a few ideas. Everything runs on your own Mac, from Taiwan's open
 government data that comes with the program, and every map prints its sources. It is free and open source.
 
-> **Screenshot:** to be added before the first public release.
+![Chalkmap laying out a map of Taiwan's townships by population density for print, with the layer settings beside it](docs/images/screenshot-layout.png)
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/screenshot-templates.png" alt="The template wall Chalkmap opens on"></td>
+    <td width="33%"><img src="docs/images/screenshot-focus.png" alt="Focus mode: the district under the pointer lit up and named"></td>
+    <td width="33%"><img src="docs/images/example-new-taipei-aging-index.png" alt="An exported map: the aging index of New Taipei City's districts"></td>
+  </tr>
+  <tr>
+    <td>Start from a template</td>
+    <td>Focus mode for presenting and teaching</td>
+    <td>An exported map (New Taipei City's districts by aging index)</td>
+  </tr>
+</table>
 
 ## Features
 
