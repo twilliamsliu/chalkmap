@@ -146,3 +146,22 @@ test("back on the program's own figures, the user's are kept for another time", 
   await drawn();
   check(!$("importer").open, "with figures already there, no import is asked for");
 });
+
+// A table of townships pasted while the map is drawn by county (or the other way round) is recognised, and the
+// map can be drawn by its level from the import itself.
+test("townships pasted into a map drawn by county are recognised, and the map can go over to them there", async () => {
+  equal(dataField("畫到哪一層").value, "county", "drawn by county");
+  $("rail").querySelector('[data-tab="layers"]').click();
+  $("add-layer").click();
+  $("library-table").click();
+  check($("importer").open, "the import");
+  choose($("import-text"), "新北市八里區,157\n新北市平溪區,471\n臺北市中正區,346", "input");
+  check($("import-summary").textContent.includes("這是鄉鎮市區的資料"), `said what the table is: ${$("import-summary").textContent}`);
+  $("import-summary").querySelector(".import-switch").click();
+  await until(() => dataField("畫到哪一層")?.value === "town", "the map to be drawn by township");
+  equal($("import-summary").textContent, "讀到 3 個鄉鎮市區的數值。", "and the table read for it");
+  check($("import-note").textContent.startsWith("每一列一個鄉鎮市區"), "the note follows");
+  $("import-cancel").click();
+  choose(dataField("畫到哪一層"), "county");
+  await drawn();
+});

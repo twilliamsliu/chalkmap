@@ -8,7 +8,7 @@ import { tellHost } from "./shell.js";
 import { syncActions } from "./actions.js";
 import { set } from "./store.js";
 import { download } from "./files.js";
-import { reclassed } from "./counties-controls.js";
+import { reclassed, figureChanges } from "./counties-controls.js";
 import { wireDialog } from "./dialogs.js";
 
 const LARGEST_FILE_BYTES = 2_000_000;      // a table of 368 townships is a few kilobytes
@@ -28,9 +28,33 @@ const countyNames = () => s.options.taiwanCounties.map((county) => county.name);
 const counties = () => (level() === "town" ? s.options.towns : countyNames());
 const listed = (names) => (names.length > LISTED ? `${names.slice(0, LISTED).join("、")}⋯等 ${names.length} 個` : names.join("、"));
 
-function say(text, kind = "") {
-  part.summary.textContent = text;
+function say(text, kind = "", extra = []) {
+  part.summary.replaceChildren(text, ...extra);
   part.summary.dataset.kind = kind;
+}
+
+// The level a table names, when it is not the map's: a table of townships pasted while the map is drawn by county,
+// or the other way round. Null when it names neither.
+function otherLevel(text) {
+  const other = level() === "town" ? "county" : "town";
+  const parsed = parseTable(text);
+  const names = other === "town" ? s.options.towns : countyNames();
+  const read = readTable(other === "town" ? joinPlaces(parsed, countyNames(), s.options.towns) : parsed, names);
+  return read.nameColumn >= 0 ? other : null;
+}
+
+// Draws the map by the table's level, as "畫到哪一層" would, and reads the table again for it.
+function switchLevel(other) {
+  set(figureChanges(s.recipe, s.options, other, s.recipe.data.source));
+  showNote();
+  read();
+}
+
+function showNote() {
+  $("import-note").textContent = level() === "town"
+    ? "每一列一個鄉鎮市區：名稱寫成「臺北市中正區」，或縣市、鄉鎮市區分成相鄰兩欄；另一欄是數字。可以選 CSV 檔，或把試算表裡選好的儲存格直接貼進來。"
+    : "每一列一個縣市：一欄是縣市名稱，一欄是數字。可以選 CSV 檔，或把試算表裡選好的儲存格直接貼進來。";
+  $("import-blank").title = `每個${what()}一列的空白表格，用試算表打開填好再匯入`;
 }
 
 // Shows what the column chosen gives: how many counties have a figure, and what was left out and why.
@@ -66,6 +90,12 @@ function read() {
   part.problems.replaceChildren();
   if (!rows.length) return say("");
   if (table.nameColumn < 0) {
+    const other = otherLevel(part.text.value);
+    if (other) {
+      const theirs = s.options.levels[other];
+      return say(`這是${theirs}的資料，地圖現在是依${what()}畫。`, "bad", [
+        el("button", { type: "button", class: "small import-switch", text: `改成依${theirs}畫`, onclick: () => switchLevel(other) })]);
+    }
     const example = level() === "town" ? "「臺北市中正區」（或縣市、鄉鎮市區分成兩欄）" : "「臺北市」「新北市」";
     return say(`找不到${what()}名稱。請確認有一欄是${example}這樣的名稱。`, "bad");
   }
@@ -109,10 +139,7 @@ export function openImporter() {
   if (part.dialog.open) return;
   part.text.value = "";
   suggested = "";
-  $("import-note").textContent = level() === "town"
-    ? "每一列一個鄉鎮市區：名稱寫成「臺北市中正區」，或縣市、鄉鎮市區分成相鄰兩欄；另一欄是數字。可以選 CSV 檔，或把試算表裡選好的儲存格直接貼進來。"
-    : "每一列一個縣市：一欄是縣市名稱，一欄是數字。可以選 CSV 檔，或把試算表裡選好的儲存格直接貼進來。";
-  $("import-blank").title = `每個${what()}一列的空白表格，用試算表打開填好再匯入`;
+  showNote();
   part.title.value = s.recipe.data.source === "custom" ? s.recipe.data.title : "";
   part.credit.value = s.recipe.data.source === "custom" ? s.recipe.data.credit : "";
   read();
