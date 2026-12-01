@@ -21,6 +21,7 @@ REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO))
 from editor import terms                                       # noqa: E402
 from geomaps import paths                                      # noqa: E402
+from tests import pack_files                                   # noqa: E402
 SHELL_SOURCES = sorted((REPO / "shell" / "mac").glob("*.swift"))
 MARK = "page-test: "
 FIRST_LAUNCH = "// page-test: first launch"        # a test file that begins so starts with the terms not agreed to
@@ -41,8 +42,10 @@ def shell(folder: Path) -> Path:
 def run_file(program: Path, file: Path, folder: Path) -> list:
     """The results of one test file: [{"name", "ok", "why"?}]. A file that could not be run is one failed result."""
     script = folder / f"{file.stem}.js"
-    # Where the agencies' downloads are, for a test that adds data as a user would.
-    places = json.dumps({"raw": str(WORKSPACE / "data" / "raw"), "repo": str(REPO)})
+    # Where the agencies' downloads are, for a test that adds data as a user would. The active faults' layer file is
+    # not passed on (DATA-SOURCES.md): a stand-in made as the Python tests make it does, for the test that it is refused.
+    faults = pack_files.fault_layer(folder / "fault" / "fault_4326_v2.json")
+    places = json.dumps({"raw": str(WORKSPACE / "data" / "raw"), "repo": str(REPO), "faults": str(faults)})
     script.write_text(f"const PAGE_TEST_DATA = {places};\n" + (HERE / "helpers.js").read_text(encoding="utf-8") + "\n"
                       + file.read_text(encoding="utf-8") + "\nreturn await runTests();\n", encoding="utf-8")
     text = file.read_text(encoding="utf-8")

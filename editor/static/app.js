@@ -6,7 +6,7 @@ import { visitOf } from "./prefs.js";
 import { stepBack, stepForward } from "./history.js";
 import { forgetOthers } from "./thumbs.js";
 import { $, dom, storage, s, edited, typing, typingAnywhere } from "./state.js";
-import { mayLeave, tellHost } from "./shell.js";
+import { mayLeave, tellHost, handFiles } from "./shell.js";
 import { showStatus, showScale } from "./status.js";
 import { exportBlocked, syncActions, allowed } from "./actions.js";
 import { travel, schedule } from "./draw.js";
@@ -73,7 +73,20 @@ function bindMenus() {
   });
   // A browser tab can be closed or reloaded with changes in it; a shell asks at its own window instead.
   if (!s.options.hosted) window.addEventListener("beforeunload", (event) => { if (edited()) event.preventDefault(); });
-  dom.open.addEventListener("change", (event) => { const [file] = event.target.files; if (file) openRecipe(file.name, file.text()); event.target.value = ""; });
+  dom.open.addEventListener("change", (event) => {
+    const [file] = event.target.files;
+    if (file) {
+      handFiles("chosen", [file]);         // the Windows shell keeps where it came from, to save over it
+      openRecipe(file.name, file.text());
+    }
+    event.target.value = "";
+  });
+  // Files dropped on the window: the Windows shell opens maps and adds data from them, as the macOS shell does with its own drops.
+  window.addEventListener("dragover", (event) => { if (event.dataTransfer?.types.includes("Files") && window.chrome?.webview) event.preventDefault(); });
+  window.addEventListener("drop", (event) => {
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (files.length && handFiles("dropped", files)) event.preventDefault();
+  });
 }
 
 // Drawing, saving, undoing, printing and exporting.
@@ -115,6 +128,26 @@ function hostCommands() {
     zoomFit: [press($("zoom-fit")), "view"], settings: [openSettings, "settings"],
     togglePanel: [() => prefer("panelOpen", !s.prefs.panelOpen), "panel"], focus: [() => focus(!s.focused), "focus"], tour: [startTour, "tour"],
     packs: [() => openPacks(), "packs"], undo: [() => travel(stepBack), "undo"], redo: [() => travel(stepForward), "redo"] };
+}
+
+// The Windows shell's menu keys (shell/windows/AppMenu.cs shows them): in WebView2 a key reaches the page before the
+// window's menu, so the page takes them itself, as the macOS shell's menu takes its own. Undo and Redo in a text box
+// are the box's. Keys of letters are read in their case: with Shift, the capital.
+const WINDOWS_KEYS = { n: "new", o: "open", s: "save", S: "saveAs", e: "exportPng", E: "exportPdf", C: "copyPicture", p: "print",
+  z: "undo", Z: "redo", y: "redo", "=": "zoomIn", "+": "zoomIn", "-": "zoomOut", 0: "zoomFit", ",": "settings", F: "focus", "\\": "togglePanel" };
+function bindWindowsKeys() {
+  if (!s.options.hosted || !window.chrome?.webview) return;
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "F5" || event.key === "F1") {
+      event.preventDefault();
+      return event.key === "F5" ? window.chalkmapEditor.run("refresh") : tellHost("help", {}, true);
+    }
+    if (!event.ctrlKey || event.altKey || event.metaKey) return;
+    const command = WINDOWS_KEYS[event.shiftKey ? event.key.toUpperCase() : event.key.toLowerCase()];
+    if (!command || ((command === "undo" || command === "redo") && typingAnywhere())) return;
+    event.preventDefault();
+    window.chalkmapEditor.run(command);
+  });
 }
 
 // What an application shell around this page may ask of it. A browser never calls these.
@@ -187,6 +220,7 @@ async function start() {
   bindTour();
   bindWelcome();
   bindPacks();
+  bindWindowsKeys();
   // The ✕ in a dialog's corner does what its close button at the foot does, whatever that dialog does on closing.
   for (const x of document.querySelectorAll(".dialog-x")) x.addEventListener("click", () => $(x.dataset.closes).click());
   bindControls();

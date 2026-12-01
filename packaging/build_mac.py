@@ -105,6 +105,8 @@ PYTHON_UNUSED = ["include", "share", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "b
 HELPERS = ["python/bin/python3", "engine/rustgis-cli"]
 FONT_SUFFIXES, LICENCE_NAMES = {".otf", ".ttf"}, {"LICENSE", "OFL.txt"}
 COPYRIGHT = f"{PRODUCT_NAME} Copyright © 2026 Williams Liu (twilliamsliu)。以 Apache License 2.0 釋出。"
+# The libraries compiled into the macOS runtime (their licences: packaging/licenses/python).
+PYTHON_LIBRARIES = "bzip2、Expat、libedit、libffi、liblzma（XZ Utils）、libuuid、mpdecimal、ncurses、OpenSSL 3、SQLite、zlib、Zstandard"
 OWN_NOTICES = ["LICENSE", "DATA-SOURCES.md"]  # this project's own licence and its list of data sources
 
 NOTICE = """# Chalkmap 地理出圖 {version}
@@ -117,7 +119,7 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 
 - RustGIS 命令列工具 0.6.0（出圖引擎，未修改）：Apache-2.0，https://github.com/opengeos/RustGIS ，授權全文在 `rustgis/`。
 - CPython {python}（執行環境，未修改）：PSF-2.0，https://github.com/astral-sh/python-build-standalone ，授權全文在 `python/LICENSE.cpython.txt`；CPython 本身內含的其他軟體（例如 Mersenne Twister、SipHash）的授權在 `python/LICENSE.cpython-incorporated.txt`。
-- CPython 執行環境內含的函式庫 bzip2、Expat、libedit、libffi、liblzma（XZ Utils）、libuuid、mpdecimal、ncurses、OpenSSL 3、SQLite、zlib、Zstandard：各自的授權，全文在 `python/`。
+- CPython 執行環境內含的函式庫 {libraries}：各自的授權，全文在 `python/`。
 - 色票 ColorBrewer 2.0，Copyright (c) 2002 Cynthia Brewer, Mark Harrower, and The Pennsylvania State University：Apache-2.0，https://colorbrewer2.org 。
 - 色票 viridis：CC0，https://github.com/BIDS/colormap 。
 
@@ -381,9 +383,10 @@ ADDED_DATA_NAMES = tuple(sorted({Path(name).stem for part in ADDED_PARTS for nam
                                 | {f"{kind}_" for part in ADDED_PARTS for kind in prepare.KINDS_OF_PART[part.id]}))
 
 
-def notice(version: str, python_version: str) -> str:
-    """NOTICE.md for this build; the data sets' numbers are geomaps.packs's."""
-    return NOTICE.format(version=version, python=python_version, numbers={p.id: p.number for p in packs.PARTS.values()})
+def notice(version: str, python_version: str, libraries: str = PYTHON_LIBRARIES) -> str:
+    """NOTICE.md for this build; the data sets' numbers are geomaps.packs's. `libraries`: those in the runtime carried."""
+    return NOTICE.format(version=version, python=python_version, libraries=libraries,
+                         numbers={p.id: p.number for p in packs.PARTS.values()})
 
 
 def shipped_added_data(resources: Path) -> list:

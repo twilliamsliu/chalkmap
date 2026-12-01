@@ -20,8 +20,24 @@ export function mayLeave(action) {
 // differs from the last of its kind; a request (`request` true) is sent every time.
 const told = new Map();
 
+// The shell's ear: the macOS shell's WKWebView message handler, or the Windows shell's WebView2 (shell/windows).
+// Both take the message as a JSON text.
+const shellEar = () => window.webkit?.messageHandlers?.chalkmap ?? window.chrome?.webview ?? null;
+
+/** Hands files the user picked or dropped to the Windows shell, which learns their paths from them (WebView2's
+ * postMessageWithAdditionalObjects): the macOS shell runs its own panels, and a browser has no shell. False when
+ * there is no such shell, for the caller to deal with the files itself.
+ * @param {string} kind "chosen" (a map picked in the page's Open) or "dropped"
+ * @param {File[]} files */
+export function handFiles(kind, files) {
+  const webview = window.chrome?.webview;
+  if (!webview?.postMessageWithAdditionalObjects || !files.length) return false;
+  webview.postMessageWithAdditionalObjects(JSON.stringify({ kind }), files);
+  return true;
+}
+
 export function tellHost(kind, detail, request = false) {
-  const handler = window.webkit?.messageHandlers?.chalkmap;
+  const handler = shellEar();
   const body = JSON.stringify({ kind, ...detail });
   if (!handler || (!request && told.get(kind) === body)) return;
   if (!request) told.set(kind, body);

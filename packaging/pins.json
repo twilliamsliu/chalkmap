@@ -43,5 +43,25 @@
       "entries": 554,
       "checked": "the same value for Resources/python of the 0.18.0 build in dist/"
     }
+  },
+  "windows": {
+    "about": "The Windows program's Python and engine (packaging/build_windows.py): the release archives as downloaded, kept in the workspace's tools/windows. The archives' SHA-256 are the releases' (Python: its SHA256SUMS); the programs inside are recorded once unpacked.",
+    "python": {
+      "x64": {
+        "file": "cpython-3.13.18+20261110-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18%2B20261110-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+        "sha256": "2e0fed09d48989f64c9305da9ff2d37a41c0d13ab2aa6283405b2b620dfbf805",
+        "binary": "277cc80063daad88df858b0b01d0e449495d1feb2e93b3346bb216786fb6171f"
+      }
+    },
+    "engine": {
+      "x64": {
+        "file": "RustGIS-0.6.0-windows-x86_64-portable.zip",
+        "url": "https://github.com/opengeos/RustGIS/releases/download/v0.6.0/RustGIS-0.6.0-windows-x86_64-portable.zip",
+        "sha256": "fd9d6dcb33bc91a81f7514e4e2e6ba3d3b2c1f8e9751f7473c06f77ab0f56b78",
+        "binary": "ea771506edd3b9ca14235d5e975257b3a9d7642a028b09a366213e4206e00b55"
+      }
+    },
+    "checked": "2026-12-01: both archives as downloaded match the SHA-256 above (the same a Windows run printed); binary is the SHA-256 of python.exe and of rustgis-cli.exe inside them"
   }
 }

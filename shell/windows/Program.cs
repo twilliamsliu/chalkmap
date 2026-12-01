@@ -1,0 +1,94 @@
+// Chalkmap 地理出圖 for Windows: a window of its own around the editor page.
+//
+// It starts the editor's local server (editor/server.py --hosted) with Python, shows the page it serves in WebView2,
+// and supplies what a browser would: a menu bar, and dialogs for choosing where to save. Drawing the maps is all on
+// the server's side. As shell/mac does for the Mac.
+//
+//     dotnet run --project shell/windows -- --server editor\server.py --python python
+using System.IO.Pipes;
+using System.Text;
+
+namespace Chalkmap;
+
+static class Program
+{
+    /// <summary>One copy for each user: a second launch hands its files (a map double-clicked, data dropped on the
+    /// program) to the first, over a pipe only this user can reach, and ends.</summary>
+    static string Name => $"Chalkmap-{Environment.UserName}";
+
+    [STAThread]
+    static int Main(string[] arguments)
+    {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Launch launch;
+        try
+        {
+            launch = Launch.Resolve(arguments, AppContext.BaseDirectory, Environment.GetEnvironmentVariables()
+                .Cast<System.Collections.DictionaryEntry>().ToDictionary(e => (string)e.Key, e => (string?)e.Value ?? ""));
+        }
+        catch (LaunchError error)
+        {
+            MessageBox.Show(error.Message, Text.CannotStart, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 1;
+        }
+        var files = FilesIn(arguments);
+        using var single = launch.Testing ? null : new Mutex(true, $@"Local\{Name}", out var first) is var m && first ? m : HandOff(m, files);
+        if (single is null && !launch.Testing) return 0;
+        var editor = new EditorForm(launch, new RecentFiles(Path.Combine(Launch.Own, "recent.json")));
+        if (!launch.Testing) Listen(editor);
+        if (files.Count > 0) editor.Shown += (_, _) => editor.HandOver(files);
+        Application.Run(editor);
+        return 0;
+    }
+
+    /// <summary>The files named on the command line (a map double-clicked, files dropped on the program), not its options.</summary>
+    static List<string> FilesIn(string[] arguments)
+    {
+        var options = new HashSet<string> { "--server", "--python", "--page-test", "--check" };
+        var files = new List<string>();
+        for (var at = 0; at < arguments.Length; at++)
+        {
+            if (options.Contains(arguments[at])) { at++; continue; }
+            if (File.Exists(arguments[at]) || Directory.Exists(arguments[at])) files.Add(Path.GetFullPath(arguments[at]));
+        }
+        return files;
+    }
+
+    /// <summary>Another copy is running: gives it the files and brings it forward. Null, for this copy to end.</summary>
+    static Mutex? HandOff(Mutex mine, List<string> files)
+    {
+        mine.Dispose();
+        try
+        {
+            using var pipe = new NamedPipeClientStream(".", Name, PipeDirection.Out);
+            pipe.Connect(3000);
+            using var writer = new StreamWriter(pipe, new UTF8Encoding(false));
+            writer.WriteLine(files.Count == 0 ? "" : string.Join("\n", files));
+        }
+        catch (Exception error) when (error is IOException or TimeoutException) { }
+        return null;
+    }
+
+    /// <summary>Hears a second launch: the files it was given come to this window, which comes forward.</summary>
+    static void Listen(EditorForm editor)
+    {
+        var thread = new Thread(() =>
+        {
+            while (true)
+            {
+                try
+                {
+                    using var pipe = new NamedPipeServerStream(Name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.CurrentUserOnly);
+                    pipe.WaitForConnection();
+                    using var reader = new StreamReader(pipe, Encoding.UTF8);
+                    var files = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+                    editor.BeginInvoke(() => editor.HandOver(files));
+                }
+                catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { }
+            }
+        }) { IsBackground = true, Name = "second launch" };
+        thread.Start();
+    }
+}

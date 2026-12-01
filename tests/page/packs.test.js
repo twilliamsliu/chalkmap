@@ -165,7 +165,7 @@ test("adding the rivers then draws them on the map held", async () => {
 });
 
 // The active faults are withheld in this version: the agency's layer file is only what its web map reads.
-const FAULTS = `${PAGE_TEST_DATA.raw}/fault/fault_4326_v2.json`;
+const FAULTS = PAGE_TEST_DATA.faults;      // a stand-in for the agency's layer file (tests/page/run.py)
 const faultCard = () => document.querySelector('#controls .layer-card[data-layer="fault"]');
 
 test("while a map is worked on, the data dialog is one press away on the rail", async () => {
