@@ -5,6 +5,23 @@ const BOM = "﻿";
 const FULL_WIDTH_DIGITS = /[０-９．－，]/g;
 const LARGEST = 1e15;                          // as the server takes it (geomaps/recipe.py VALUE_MAX)
 const OLD_NAMES = { "桃園縣": "桃園市" };       // a table made before 2014
+// A township named as it was before the counties it was in merged into 新北市 (2010), 臺中市, 臺南市, 高雄市 (2010) and
+// 桃園市 (2014): the county's old name, and 鄉, 鎮 or 市 where it is now 區 ("臺北縣板橋市" is 新北市板橋區). Only for
+// townships: at county level 臺中縣 is not 臺中市, which a table of that time names beside it.
+const MERGED_COUNTIES = { "臺北縣": "新北市", "桃園縣": "桃園市", "臺中縣": "臺中市", "臺南縣": "臺南市", "高雄縣": "高雄市" };
+// Townships renamed besides. 三民鄉 is 那瑪夏區 (renamed 2008): not 高雄市三民區, which is another place.
+const RENAMED_TOWNS = { "高雄縣三民鄉": "高雄市那瑪夏區", "高雄市三民鄉": "高雄市那瑪夏區", "高雄縣那瑪夏鄉": "高雄市那瑪夏區",
+  "苗栗縣頭份鎮": "苗栗縣頭份市", "彰化縣員林鎮": "彰化縣員林市" };
+
+/** A township's name as it is now, from one it had before the mergers or a renaming; any other name as it is.
+ * @param {string} plain a name without spaces, 臺 for 台
+ * @returns {string} */
+export function currentName(plain) {
+  if (Object.hasOwn(RENAMED_TOWNS, plain)) return RENAMED_TOWNS[plain];
+  const old = Object.keys(MERGED_COUNTIES).find((county) => plain.length > county.length && plain.startsWith(county));
+  return old ? MERGED_COUNTIES[old] + plain.slice(old.length).replace(/[鄉鎮市]$/, "區") : plain;
+}
+const plainOf = (name) => String(name).replace(/[\s　]/g, "").replace(/台/g, "臺");
 
 /** The text of a file's bytes. Spreadsheets on Windows still save CSV in Big5 unless told otherwise.
  * @param {ArrayBuffer} bytes
@@ -67,9 +84,11 @@ export function toNumber(cell) {
  * @param {string[]} counties every county's (or township's) full name
  * @returns {string | null} */
 export function matchCounty(name, counties) {
-  const plain = String(name).replace(/[\s　]/g, "").replace(/台/g, "臺");
+  const plain = plainOf(name);
   if (!plain) return null;
   if (counties.includes(plain)) return plain;
+  const now = currentName(plain);
+  if (now !== plain && counties.includes(now)) return now;
   if (Object.hasOwn(OLD_NAMES, plain) && counties.includes(OLD_NAMES[plain])) return OLD_NAMES[plain];
   const begun = counties.filter((county) => county.length === plain.length + 1 && county.startsWith(plain));
   if (begun.length === 1) return begun[0];
@@ -83,10 +102,13 @@ export function matchCounty(name, counties) {
  * @param {string[]} counties every county's name
  * @param {string[]} towns every township's full name
  * @returns {string[][]} */
+// A county's name in a table of townships: one of today's, or one merged since (its townships are found by currentName).
+const isCounty = (name, counties) => Boolean(matchCounty(name, counties)) || Object.hasOwn(MERGED_COUNTIES, plainOf(name));
+
 export function joinPlaces(rows, counties, towns) {
   const width = Math.max(0, ...rows.map((row) => row.length));
   const pairs = Array.from({ length: Math.max(width - 1, 0) }, (_, column) =>
-    rows.filter((row) => matchCounty(row[column] ?? "", counties) && matchCounty(`${row[column]}${row[column + 1] ?? ""}`, towns)).length);
+    rows.filter((row) => isCounty(row[column] ?? "", counties) && matchCounty(`${row[column]}${row[column + 1] ?? ""}`, towns)).length);
   const most = Math.max(0, ...pairs);
   if (!most) return rows;
   const column = pairs.indexOf(most);

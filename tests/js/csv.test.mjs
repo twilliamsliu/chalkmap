@@ -118,3 +118,19 @@ test("a township named in two cells, its county's and its own, is read as one na
 test("the blank table for townships names them under their own heading", () => {
   assert.ok(blankTable(TOWNS, "鄉鎮市區").startsWith("\ufeff鄉鎮市區,數值\r\n臺北市中正區,\r\n"));
 });
+
+test("a township named as before the 2010 and 2014 mergers, or before it was renamed, is found by its name now", async () => {
+  const { matchCounty, currentName, joinPlaces } = await import("../../editor/static/csv.js");
+  const towns = ["新北市板橋區", "桃園市中壢區", "臺中市豐原區", "臺南市新營區", "高雄市鳳山區", "高雄市三民區", "高雄市那瑪夏區",
+    "苗栗縣頭份市", "彰化縣員林市", "臺北市中正區"];
+  const counties = ["新北市", "桃園市", "臺中市", "臺南市", "高雄市", "苗栗縣", "彰化縣", "臺北市"];
+  const cases = { "臺北縣板橋市": "新北市板橋區", "台北縣 板橋市": "新北市板橋區", "桃園縣中壢市": "桃園市中壢區", "臺中縣豐原市": "臺中市豐原區",
+    "臺南縣新營市": "臺南市新營區", "高雄縣鳳山市": "高雄市鳳山區", "高雄縣三民鄉": "高雄市那瑪夏區", "高雄市三民鄉": "高雄市那瑪夏區",
+    "苗栗縣頭份鎮": "苗栗縣頭份市", "彰化縣員林鎮": "彰化縣員林市" };
+  for (const [old, now] of Object.entries(cases)) assert.equal(matchCounty(old, towns), now, old);
+  assert.equal(matchCounty("高雄市三民區", towns), "高雄市三民區", "三民區 is another place, and stays itself");
+  assert.equal(currentName("臺北市中正區"), "臺北市中正區", "a name of today is left alone");
+  assert.equal(matchCounty("臺中縣", counties), null, "at county level 臺中縣 is not taken for 臺中市");
+  const joined = joinPlaces([["縣市", "鄉鎮", "數量"], ["臺北縣", "板橋市", "1"], ["高雄縣", "三民鄉", "2"]], counties, towns);
+  assert.deepEqual(joined.slice(1).map((row) => matchCounty(row[0], towns)), ["新北市板橋區", "高雄市那瑪夏區"], "in two cells too");
+});
