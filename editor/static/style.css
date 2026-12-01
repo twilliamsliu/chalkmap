@@ -828,6 +828,13 @@ select {
   pointer-events: none;
 }
 .canvas-legend[hidden] { display: none; }
+/* The sources along the foot of the canvas (mode.js): small, but there on a screen shown to a room, in focus mode too. */
+.canvas-sources {
+  position: absolute; right: 1.2rem; bottom: 1.1rem; z-index: var(--layer-float); max-width: min(46rem, 60%); margin: 0;
+  padding: 0.25rem 0.55rem; font-size: 0.68rem; line-height: 1.45; color: var(--muted);
+  background: color-mix(in srgb, var(--panel) 88%, transparent); border-radius: var(--radius-small); pointer-events: none;
+}
+.canvas-sources[hidden] { display: none; }
 /* The alerts above the desk (a note off the sheet, a layer without its data) sit in the same corner: the legend goes below them. */
 .desk:has(.desk-alerts .note-alert:not([hidden])) .canvas-legend { top: 3.8rem; }
 .desk:has(.desk-alerts .note-alert:not([hidden]) + .note-alert:not([hidden])) .canvas-legend { top: 6.4rem; }

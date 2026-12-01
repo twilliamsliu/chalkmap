@@ -9,6 +9,9 @@ test("a map starts on the canvas: the map alone, its legend beside it, no paper"
   equal($("layout-mode").textContent, "排版出圖", "the button");
   check(!document.querySelector("#spots .spot"), "no title, legend or furniture to click");
   check(!$("canvas-legend").hidden && $("canvas-legend").textContent.includes("人口密度"), "the legend for the screen");
+  const credit = $("canvas-sources");
+  check(!credit.hidden && credit.textContent.startsWith("資料來源") && credit.textContent.includes("內政部國土測繪中心")
+    && credit.textContent.includes("data.gov.tw/license"), `the sources at its foot, as the sheet prints them: ${credit.textContent}`);
   check(status().includes("地圖畫面"), status());
 });
 
@@ -44,6 +47,7 @@ test("moving the canvas changes the canvas's view, and the sheet then shows the 
   await until(() => !working() && document.querySelector("#spots .spot"), "the sheet");
   equal($("layout-mode").textContent, "回到地圖", "the button back");
   check($("canvas-legend").hidden, "no screen legend on the sheet");
+  check($("canvas-sources").hidden, "nor the screen's sources: the sheet prints its own");
   check([...$("display-list").querySelectorAll(".sheet-only-tag, .sheet-only-note")].every((tag) => getComputedStyle(tag).display === "none"),
     "on the sheet the Display menu marks nothing");
   const view = (await recipeNow()).view;
@@ -88,6 +92,7 @@ test("in focus mode on the canvas the counties are laid on the canvas, and the o
     equal(document.querySelectorAll(".outlines path.on").length, 1, "a county lit at the middle");
     const last = asked().at(-1);
     check(Array.isArray(last?.canvas), `the canvas's size was sent: ${JSON.stringify(last?.canvas)}`);
+    check(getComputedStyle($("canvas-sources")).display !== "none", "the sources stay in focus mode, before a room");
   } finally {
     press("Escape");
   }

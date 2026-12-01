@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from geomaps import catalog, layout, sheet, translate
+from geomaps import catalog, layout, recipe, sheet, translate
 from geomaps.recipe import RecipeError
 
 
@@ -587,3 +587,16 @@ class FactoryTest(unittest.TestCase):
             self.assertEqual(found.members, (("臺北市大安區",), (), ("臺北市中正區",)))
             county = {**recipe, "counties": {**recipe["counties"], "level": "county"}, "data": {**recipe["data"], "industry": ""}}
             self.assertEqual(translate.classes_of(county, None, [{"properties": {"COUNTYNAME": "臺北市"}}]).title, "登記工廠家數（家）")
+
+
+class CanvasSourcesTest(unittest.TestCase):
+    """A map shown on the canvas credits its data as the printed sheet does: its sources go with the drawing."""
+
+    def test_the_canvas_meta_carries_the_sheets_sources(self):
+        from geomaps import layout
+        cat = catalog.load()
+        given = recipe.normalize({"years": "minguo"}, cat)
+        job = translate.build(given, cat, Path("out.png"), 80, canvas=(200, 150))
+        self.assertEqual(job.meta["sources"], layout.SOURCES_LEAD + "　".join(layout.sources_of(given)))
+        self.assertIn("data.gov.tw/license", job.meta["sources"])
+        self.assertIn("民國 114 年", job.meta["sources"], "in the years the map asks for")

@@ -275,7 +275,8 @@ def compose_canvas(recipe: dict, job: Job, colours: dict, size: tuple, view: she
                    to_page=None, charts=None) -> None:
     """The map alone, filling a canvas of `size` millimetres: no title, legend, furniture or sources, which belong
     to the sheet. The notes held on the map are drawn, those on the paper are not. The legend's title and rows go
-    in the meta, for the page to show beside the canvas."""
+    in the meta, for the page to show beside the canvas, and the sources as the sheet prints them: a map shown on a
+    screen (in class, in focus mode) is made from the open data too, and credits it as a printed one does."""
     width, height = size
     frame = sheet.Rect(0, 0, width, height)
     paper = sheet.Sheet(recipe["font"], width, height)
@@ -287,7 +288,8 @@ def compose_canvas(recipe: dict, job: Job, colours: dict, size: tuple, view: she
     job.commands += paper.commands + cmd("layout.export", {"path": str(out), "dpi": dpi})
     job.meta.update({"page": {"width": width, "height": height}, "frame": {"x": 0, "y": 0, "w": width, "h": height},
                      "view": {"center": view.center, "scale": view.scale}, "fitted": recipe.get("canvas") is None,
-                     "elements": [], "notes": places, "canvas": True, "legend": {"title": legend.title, "rows": legend.rows}})
+                     "elements": [], "notes": places, "canvas": True, "legend": {"title": legend.title, "rows": legend.rows},
+                     "sources": SOURCES_LEAD + "\u3000".join(sources_of(recipe))})
 
 
 def view_from_canvas(recipe: dict, frame: sheet.Rect) -> sheet.View | None:

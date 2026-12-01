@@ -13,6 +13,8 @@ export const PX_PER_MM = 96 / 25.4;         // the canvas is drawn so that a mil
 const DESK_PAD = 48;                        // as page.js leaves round the sheet
 const RESIZE_SETTLE_MS = 400;
 const legend = el("div", { id: "canvas-legend", class: "canvas-legend", hidden: true });
+// The sources as the sheet prints them, along the foot of the canvas: shown on a screen, the map credits its data too.
+const sources = el("p", { id: "canvas-sources", class: "canvas-sources", hidden: true });
 
 /** Whether the map on screen is the canvas. */
 export const onCanvas = () => s.mode === "map";
@@ -55,6 +57,9 @@ function showButton() {
 
 /** The canvas's own legend, beside it: the map's legend is the sheet's, and not drawn on the canvas. */
 export function showCanvasLegend() {
+  const credit = s.meta.canvas ? s.meta.sources ?? "" : "";
+  sources.hidden = !onCanvas() || !s.started || s.browsing || !credit;
+  sources.textContent = credit;
   const rows = s.meta.canvas ? s.meta.legend?.rows ?? [] : [];
   legend.hidden = !onCanvas() || !s.started || s.browsing || !rows.length;
   if (legend.hidden) return;
@@ -108,7 +113,7 @@ export function showMode() {
 on("started", showMode);
 
 export function bindMode() {
-  dom.desk.append(legend);
+  dom.desk.append(legend, sources);
   $("layout-mode").addEventListener("click", () => setMode(onCanvas() ? "sheet" : "map"));
   // A canvas of another size is another picture: drawn again once the desk has settled. The desk changes
   // with the window, and with the panel put away or brought back and focus mode, which the window does not hear of.
