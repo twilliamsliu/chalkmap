@@ -46,10 +46,11 @@ function Fetch($url, $name) {
     return $target
 }
 
-function Unpack($archive, $into) {
+function Unpack($archive, $into, [string[]]$skip = @()) {
     if (Test-Path $into) { Remove-Item -Recurse -Force $into }
     New-Item -ItemType Directory -Force $into | Out-Null
-    tar.exe -xf $archive -C $into
+    $excludes = foreach ($pattern in $skip) { "--exclude"; $pattern }
+    tar.exe -xf $archive -C $into @excludes
     if ($LASTEXITCODE -ne 0) { throw "could not unpack $archive" }
 }
 
@@ -75,12 +76,11 @@ Write-Host "Python matches the release's SHA256SUMS" -ForegroundColor Green
 
 Step "Putting the program together in $root"
 $work = Join-Path $Folder "unpacked"
-Unpack $appZip (Join-Path $work "app")
+# Not the macOS Python and engine (the Python holds symbolic links tar.exe cannot make), nor macOS file attributes.
+Unpack $appZip (Join-Path $work "app") @("Chalkmap.app/Contents/Resources/python", "Chalkmap.app/Contents/Resources/engine", "*/._*", "._*")
 $resources = Join-Path $work "app\Chalkmap.app\Contents\Resources"
 if (Test-Path $root) { Remove-Item -Recurse -Force $root }
 Copy-Item -Recurse $resources $root
-Get-ChildItem -Recurse -Force $root -Filter "._*" | Remove-Item -Force          # macOS file attributes kept by the zip
-Remove-Item -Recurse -Force (Join-Path $root "python"), (Join-Path $root "engine")
 
 # The newest code from main, in place of the release's.
 Unpack $mainZip (Join-Path $work "main")
