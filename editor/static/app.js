@@ -138,9 +138,10 @@ const WINDOWS_KEYS = { n: "new", o: "open", s: "save", S: "saveAs", e: "exportPn
 function bindWindowsKeys() {
   if (!s.options.hosted || !window.chrome?.webview) return;
   window.addEventListener("keydown", (event) => {
-    if (event.key === "F5" || event.key === "F1") {
+    if (event.key === "F5" || event.key === "F1" || event.key === "F11") {
       event.preventDefault();
-      return event.key === "F5" ? window.chalkmapEditor.run("refresh") : tellHost("help", {}, true);
+      if (event.key === "F5") return window.chalkmapEditor.run("refresh");
+      return tellHost(event.key === "F1" ? "help" : "fullScreen", {}, true);    // the window's full screen, not the page's
     }
     if (!event.ctrlKey || event.altKey || event.metaKey) return;
     const command = WINDOWS_KEYS[event.shiftKey ? event.key.toUpperCase() : event.key.toLowerCase()];

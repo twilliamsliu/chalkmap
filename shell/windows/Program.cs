@@ -21,6 +21,9 @@ static class Program
     [STAThread]
     static int Main(string[] arguments)
     {
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => Crashed(e.Exception, ending: false);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Crashed(e.ExceptionObject as Exception, ending: true);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -43,6 +46,22 @@ static class Program
         if (files.Count > 0) editor.Shown += (_, _) => editor.HandOver(files);
         Application.Run(editor);
         return 0;
+    }
+
+    public static string CrashLog => Path.Combine(Launch.Own, "crash.log");
+
+    /// <summary>Something no part of the program expected: written down where the user can find it, and said.</summary>
+    static void Crashed(Exception? error, bool ending)
+    {
+        var report = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} Chalkmap {Application.ProductVersion.Split('+')[0]}\n{error}\n\n";
+        try
+        {
+            Directory.CreateDirectory(Launch.Own);
+            File.AppendAllText(CrashLog, report, new UTF8Encoding(false));
+        }
+        catch (Exception) { }                                           // nowhere to write: the message still says what happened
+        MessageBox.Show(Text.Crashed(error?.Message ?? "?", CrashLog), Text.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        if (!ending) Application.Exit();
     }
 
     /// <summary>The files named on the command line (a map double-clicked, files dropped on the program), not its options.</summary>

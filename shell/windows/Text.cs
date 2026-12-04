@@ -45,6 +45,7 @@ static class Text
     public const string AlreadyRunning = "「地理出圖」已經打開了";
     public static string Unsaved(string? name) => name is null ? "要儲存這張還沒命名的圖嗎？" : $"要儲存對「{name}」所做的更動嗎？";
     public static string LogHint(string path) => $"詳細的紀錄在：\n{path}";
+    public static string Crashed(string what, string log) => $"「地理出圖」發生沒有預料到的錯誤，需要關閉：\n{what}\n\n紀錄在：\n{log}";
     public static string NotStarted(string why) => $"出圖程式無法執行：{why}";
     public const string NoAnswer = "出圖程式啟動後沒有回應。";
     public static string Exited(int code) => $"出圖程式一啟動就結束了（代碼 {code}）。";

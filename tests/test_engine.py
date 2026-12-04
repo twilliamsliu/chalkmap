@@ -3,6 +3,7 @@ import stat
 import tempfile
 import threading
 import time
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -109,3 +110,14 @@ class EnvironmentTest(unittest.TestCase):
         self.assertEqual(env["LOCALAPPDATA"], str(catalog.FONT_HOME))
         self.assertEqual(env["RUSTGIS_APP_DATA_DIR"], str(catalog.CACHE / "engine"))
         self.assertEqual(env["RUSTGIS_CACHE_DIR"], env["RUSTGIS_APP_DATA_DIR"])
+
+
+class PopenOptionsTest(unittest.TestCase):
+    def test_the_engine_never_reads_the_servers_input(self):
+        # Under a shell the server's stdin is a pipe that stays open: an engine reading it would wait for ever.
+        for platform in ("darwin", "win32"):
+            self.assertIs(engine.popen_options(platform)["stdin"], subprocess.DEVNULL)
+
+    def test_no_console_window_on_windows_only(self):
+        self.assertEqual(engine.popen_options("win32")["creationflags"], 0x08000000)
+        self.assertNotIn("creationflags", engine.popen_options("darwin"))

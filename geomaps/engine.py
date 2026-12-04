@@ -119,6 +119,17 @@ def environment(platform: str = sys.platform, base: dict | None = None) -> dict:
     return env
 
 
+def popen_options(platform: str = sys.platform) -> dict:
+    """How the engine is started. Its standard input is empty: otherwise it is the server's, which under an
+    application shell is a pipe that stays open while the program runs, and an engine that reads it waits for ever.
+    On Windows it opens no console window of its own."""
+    options = {"env": environment(platform), "stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
+               "stderr": subprocess.PIPE, "text": True, "encoding": "utf-8", "errors": "replace"}
+    if platform.startswith("win"):
+        options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    return options
+
+
 def run(data: list, commands: list) -> list:
     """Loads the data files, runs the commands, and returns the engine's notes (stderr lines worth keeping).
 
@@ -127,8 +138,7 @@ def run(data: list, commands: list) -> list:
     """
     args = [str(catalog.CLI), "run", *(a for path in data for a in ("--data", str(path))), *commands]
     try:
-        process = subprocess.Popen(args, env=environment(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   text=True, encoding="utf-8", errors="replace")
+        process = subprocess.Popen(args, **popen_options())
     except FileNotFoundError as error:
         raise EngineError(f"找不到出圖引擎：{catalog.CLI}") from error
     with _RUNNING_LOCK:

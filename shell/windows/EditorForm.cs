@@ -287,6 +287,7 @@ sealed class EditorForm : Form
                 break;
             case "unsaved": UnsavedSaid(); break;
             case "help": ShowText(launch.Help, Chalkmap.Text.Help); break;
+            case "fullScreen": ToggleFullScreen(); break;              // F11 in the page (WebView2 keeps the key from the form)
             default: return false;
         }
         return true;
@@ -731,8 +732,8 @@ sealed class EditorForm : Form
         BeginInvoke(() => SendKeys.Send(what switch { "cut" => "^x", "copy" => "^c", "paste" => "^v", _ => "^a" }));    // once the focus has moved
     }
 
-    /// <summary>F11 in and out of full screen, which hides the menu: the only way out once there. The WebView2 control
-    /// passes the keys a browser would take on to the form.</summary>
+    /// <summary>F11 in and out of full screen, which hides the menu: the only way out once there. Heard here when the
+    /// menu has the focus; when the page has it, the page tells (bindWindowsKeys in editor/static/app.js).</summary>
     protected override bool ProcessCmdKey(ref Message message, Keys keys)
     {
         if (keys != Keys.F11) return base.ProcessCmdKey(ref message, keys);
