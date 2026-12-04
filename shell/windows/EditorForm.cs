@@ -29,7 +29,8 @@ sealed class EditorForm : Form
     static readonly TimeSpan LeavingAnswer = TimeSpan.FromSeconds(1);  // how long the page has to say whether it has changes
     static readonly TimeSpan SaveStart = TimeSpan.FromSeconds(3);      // how long a save asked for on closing has to reach its dialog
     static readonly TimeSpan ReadyAnyway = TimeSpan.FromSeconds(4);    // take the splash away even if the page has not spoken
-    const int ReloadsAllowed = 3;
+    const int ReloadsAllowed = 3;                                      // within ReloadsCounted of each other
+    static readonly TimeSpan ReloadsCounted = TimeSpan.FromMinutes(10);
 
     enum Leaving { Close, Replace }
     sealed record Saving(string Temporary, string Destination, bool IsRecipe, Leaving? Then);
@@ -52,6 +53,7 @@ sealed class EditorForm : Form
     CoreWebView2Environment? environment;
     Uri? home;
     int lastOffer, lastAnswer, reloads;
+    DateTime lastReload;
     string? documentFile;                                              // where the recipe on screen was opened from or saved to
     string? chosen;                                                     // the file picked in the page's own Open
     bool saveElsewhere = true;                                          // the next recipe save asks where, even if the file is known
@@ -99,9 +101,14 @@ sealed class EditorForm : Form
             environment = await CoreWebView2Environment.CreateAsync(null, data);
             await web.EnsureCoreWebView2Async(environment);
         }
-        catch (Exception error) when (error is WebView2RuntimeNotFoundException or COMException)
+        catch (WebView2RuntimeNotFoundException)
         {
             GiveUp(Chalkmap.Text.CannotStart, Chalkmap.Text.NoWebView);
+            return;
+        }
+        catch (Exception error)                                         // its folder unwritable, or held by another copy
+        {
+            GiveUp(Chalkmap.Text.CannotStart, $"{error.Message} (0x{error.HResult:X8})");
             return;
         }
         var core = web.CoreWebView2;
@@ -206,20 +213,31 @@ sealed class EditorForm : Form
         return waiting.Task;
     }
 
+    bool FromEditor(string? address) =>
+        home is not null && Uri.TryCreate(address, UriKind.Absolute, out var from)
+        && from.Scheme == home.Scheme && from.Host == home.Host && from.Port == home.Port;
+
+    /// <summary>News from the page. Anything not from the editor's own address, or not shaped as news, is ignored.</summary>
     void Heard(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (!FromEditor(e.Source)) return;
         string text;
         try { text = e.TryGetWebMessageAsString(); } catch (ArgumentException) { return; }
         JsonElement news;
-        try { news = JsonDocument.Parse(text).RootElement; } catch (JsonException) { return; }
-        var kind = news.TryGetProperty("kind", out var k) ? k.GetString() : null;
+        try
+        {
+            using var parsed = JsonDocument.Parse(text);
+            news = parsed.RootElement.Clone();
+        }
+        catch (JsonException) { return; }
+        if (news.ValueKind != JsonValueKind.Object) return;
+        var kind = Str(news, "kind");
         if (kind == "__answer")
         {
-            var id = news.GetProperty("id").GetInt32();
-            if (answers.Remove(id, out var waiting))
+            if (Int(news, "id") is { } id && answers.Remove(id, out var waiting))
             {
-                if (news.GetProperty("ok").GetBoolean()) waiting.SetResult(news.GetProperty("value").Clone());
-                else waiting.SetException(new Exception(news.GetProperty("error").GetString()));
+                if (Bool(news, "ok") == true) waiting.SetResult(news.TryGetProperty("value", out var value) ? value.Clone() : default);
+                else waiting.SetException(new Exception(Str(news, "error") ?? "no answer"));
             }
             return;
         }
@@ -244,7 +262,8 @@ sealed class EditorForm : Form
         switch (kind)
         {
             case "actions":
-                state.Can = news.GetProperty("can").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.ValueKind == JsonValueKind.True);
+                if (news.TryGetProperty("can", out var can) && can.ValueKind == JsonValueKind.Object)
+                    state.Can = can.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.ValueKind == JsonValueKind.True);
                 break;
             case "document":
                 state.DocumentName = Str(news, "name");
@@ -260,7 +279,7 @@ sealed class EditorForm : Form
             case "saving": saveElsewhere = Bool(news, "elsewhere") ?? true; break;
             case "print": PrintSheet(news); break;
             case "copy": CopyPicture(news); break;
-            case "reveal": if (lastExport is not null) Process.Start("explorer.exe", $"/select,\"{lastExport}\""); break;
+            case "reveal": if (lastExport is not null) Reveal(lastExport); break;
             case "chooseData": ChooseData(); break;
             case "quit": mayClose = true; Close(); break;               // the terms were not agreed to: the program closes
             case "openRecent":
@@ -292,7 +311,7 @@ sealed class EditorForm : Form
     {
         var name = Str(news, "name");
         var file = Int(news, "offer") is { } offer ? offers.GetValueOrDefault(offer) : chosen;
-        documentFile = file is not null && Path.GetFileName(file) == name ? file : null;
+        documentFile = file is not null && string.Equals(Path.GetFileName(file), name, StringComparison.OrdinalIgnoreCase) ? file : null;
         offers.Clear();
         chosen = null;
         if (documentFile is not null)
@@ -346,7 +365,7 @@ sealed class EditorForm : Form
             Title = Chalkmap.Text.ChooseData, Multiselect = true,
             Filter = $"{Chalkmap.Text.DataFiles}|*.zip;*.tif;*.tiff|{Chalkmap.Text.AllFiles}|*.*",
         };
-        if (Modal(() => dialog.ShowDialog(this)) == DialogResult.OK) AddData(dialog.FileNames);
+        if (WithDialog(() => dialog.ShowDialog(this)) == DialogResult.OK) AddData(dialog.FileNames);
     }
 
     // MARK: Saving what the page hands over (a recipe, a PNG, a PDF)
@@ -374,7 +393,7 @@ sealed class EditorForm : Form
         if (isRecipe) { afterSaving = null; saveElsewhere = true; }    // these belong to this one save from here on
         string? destination = null;
         // Save, for a map that has a file: written over that file without asking where.
-        if (isRecipe && !elsewhere && documentFile is not null && Path.GetFileName(documentFile) == suggested
+        if (isRecipe && !elsewhere && documentFile is not null && string.Equals(Path.GetFileName(documentFile), suggested, StringComparison.OrdinalIgnoreCase)
             && Path.GetExtension(documentFile).Equals("." + RecipeExtension, StringComparison.OrdinalIgnoreCase))
             destination = documentFile;
         else
@@ -384,7 +403,7 @@ sealed class EditorForm : Form
                 FileName = suggested, AddExtension = true, DefaultExt = extension, OverwritePrompt = true,
                 Filter = $"{(isRecipe ? Chalkmap.Text.RecipeFiles : extension.ToUpperInvariant())}|*.{extension}",
             };
-            if (Modal(() => dialog.ShowDialog(this)) == DialogResult.OK) destination = dialog.FileName;
+            if (WithDialog(() => dialog.ShowDialog(this)) == DialogResult.OK) destination = dialog.FileName;
         }
         if (destination is null)
         {
@@ -421,11 +440,7 @@ sealed class EditorForm : Form
                 Failed(operation.InterruptReason.ToString());
                 return;
             }
-            try
-            {
-                if (File.Exists(saving.Destination)) File.Replace(saving.Temporary, saving.Destination, null);
-                else File.Move(saving.Temporary, saving.Destination);
-            }
+            try { PutInPlace(saving.Temporary, saving.Destination); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 Failed(error.Message);
@@ -452,6 +467,22 @@ sealed class EditorForm : Form
         }
     }
 
+    /// <summary>The finished file over the chosen one. It is first copied beside it, so that the last step is a rename
+    /// on one drive (a USB stick, D:, a network folder as much as C:): the chosen file is whole before and whole after.</summary>
+    static void PutInPlace(string temporary, string destination)
+    {
+        var beside = Path.Combine(Path.GetDirectoryName(destination)!, $".{Path.GetFileName(destination)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.Copy(temporary, beside);
+            File.Move(beside, destination, overwrite: true);
+        }
+        finally
+        {
+            try { File.Delete(beside); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     void Failed(string why)
     {
         Ask("say", Chalkmap.Text.CannotSave);
@@ -474,16 +505,34 @@ sealed class EditorForm : Form
             return;
         }
         var file = Path.Combine(Path.GetTempPath(), $"chalkmap-print-{Guid.NewGuid()}.pdf");
-        File.WriteAllBytes(file, pdf);
+        try { File.WriteAllBytes(file, pdf); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Ask("say", Chalkmap.Text.NotPrinted);
+            Warn(Chalkmap.Text.CannotPrint, error.Message);
+            return;
+        }
         var title = Str(news, "title") ?? Chalkmap.Text.AppName;
         var window = new Form { Text = $"{Chalkmap.Text.PrintTitle}：{title}", Size = new Size(900, 1000), StartPosition = FormStartPosition.CenterParent, Icon = Icon };
         var viewer = new WebView2 { Dock = DockStyle.Fill };
         window.Controls.Add(viewer);
-        window.FormClosed += (_, _) => { try { File.Delete(file); } catch (IOException) { } };
+        window.FormClosed += (_, _) => { try { File.Delete(file); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } };
         window.Shown += async (_, _) =>
         {
-            await viewer.EnsureCoreWebView2Async(environment);
-            viewer.CoreWebView2.NavigationCompleted += (_, _) => viewer.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.System);
+            try { await viewer.EnsureCoreWebView2Async(environment); }
+            catch (Exception error)
+            {
+                window.Close();
+                Warn(Chalkmap.Text.CannotPrint, error.Message);
+                return;
+            }
+            void Loaded(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+            {
+                viewer.CoreWebView2.NavigationCompleted -= Loaded;     // once: the print dialog for this sheet only
+                if (e.IsSuccess) viewer.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.System);
+                else Warn(Chalkmap.Text.CannotPrint, Chalkmap.Text.PrintUnreadable);
+            }
+            viewer.CoreWebView2.NavigationCompleted += Loaded;
             viewer.CoreWebView2.Navigate(new Uri(file).AbsoluteUri);
         };
         window.Show(this);
@@ -516,7 +565,8 @@ sealed class EditorForm : Form
     void NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
         if (home is null || !Uri.TryCreate(e.Uri, UriKind.Absolute, out var to)) { e.Cancel = true; return; }
-        if (to.Scheme == home.Scheme && to.Host == home.Host && to.Port == home.Port) return;
+        if (FromEditor(e.Uri)) return;
+        if (to.Scheme == "blob" && FromEditor(e.Uri["blob:".Length..])) return;    // a file the page hands over to be saved
         e.Cancel = true;
         OpenOutside(e.Uri);
     }
@@ -524,15 +574,32 @@ sealed class EditorForm : Form
     static void OpenOutside(string address)
     {
         if (Uri.TryCreate(address, UriKind.Absolute, out var to) && to.Scheme is "http" or "https")
-            Process.Start(new ProcessStartInfo(to.AbsoluteUri) { UseShellExecute = true });
+            StartQuietly(new ProcessStartInfo(to.AbsoluteUri) { UseShellExecute = true });
     }
 
-    /// <summary>The page's own process died: start it again, but not for ever if it keeps dying.</summary>
+    /// <summary>The file selected in a File Explorer window.</summary>
+    static void Reveal(string file) => StartQuietly(new ProcessStartInfo("explorer.exe", $"/select,\"{file}\""));
+
+    /// <summary>Starts another program for the user; if there is none to start (no browser set), nothing happens.</summary>
+    static void StartQuietly(ProcessStartInfo start)
+    {
+        try { Process.Start(start)?.Dispose(); }
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+
+    /// <summary>The page's own process ended: it is loaded again (what was not saved is gone with it), but not for ever if
+    /// it keeps ending. A page only slow to answer is left to recover. If WebView2 itself ended, the window cannot go on.</summary>
     void ProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
     {
-        if (e.ProcessFailedKind is not (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
-            or CoreWebView2ProcessFailedKind.BrowserProcessExited)) return;
-        if (++reloads > ReloadsAllowed) { Warn(Chalkmap.Text.CannotShow, Chalkmap.Text.Reopen); return; }
+        if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+        {
+            GiveUp(Chalkmap.Text.CannotShow, Chalkmap.Text.Reopen);
+            return;
+        }
+        if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited) return;
+        if (DateTime.UtcNow - lastReload > ReloadsCounted) reloads = 0;
+        lastReload = DateTime.UtcNow;
+        if (++reloads > ReloadsAllowed) { GiveUp(Chalkmap.Text.CannotShow, Chalkmap.Text.Reopen); return; }
         state.Ready = false;
         if (home is not null) web.CoreWebView2?.Navigate(home.AbsoluteUri);
     }
@@ -541,7 +608,8 @@ sealed class EditorForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (!mayClose && !launch.Testing && state.Ready)
+        var forced = e.CloseReason is CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing;
+        if (!mayClose && !forced && !launch.Testing && state.Ready)
         {
             e.Cancel = true;
             RequestClose();
@@ -568,9 +636,13 @@ sealed class EditorForm : Form
     async Task CloseOrAskAsync()
     {
         var edited = state.Edited;
-        var answer = CallPage("return window.chalkmapEditor ? window.chalkmapEditor.leaving() : false");
-        if (await Task.WhenAny(answer, Task.Delay(LeavingAnswer)) == answer && answer.IsCompletedSuccessfully)
-            edited = answer.Result.ValueKind == JsonValueKind.True;
+        try
+        {
+            var answer = CallPage("return window.chalkmapEditor ? window.chalkmapEditor.leaving() : false");
+            if (await Task.WhenAny(answer, Task.Delay(LeavingAnswer)) == answer && answer.IsCompletedSuccessfully)
+                edited = answer.Result.ValueKind == JsonValueKind.True;
+        }
+        catch (Exception error) when (error is InvalidOperationException or COMException) { }    // the page is gone: what it last said stands
         if (edited) AskAboutChanges(Leaving.Close); else CloseNow();
     }
 
@@ -579,7 +651,7 @@ sealed class EditorForm : Form
     void ServerLost()
     {
         if (!state.Ready) { GiveUp(Chalkmap.Text.StoppedUnexpectedly, Chalkmap.Text.Reopen); return; }
-        Modal(() => MessageBox.Show(this, Chalkmap.Text.ReopenAfterSaving, Chalkmap.Text.StoppedUnexpectedly, MessageBoxButtons.OK, MessageBoxIcon.Error));
+        WithDialog(() => MessageBox.Show(this, Chalkmap.Text.ReopenAfterSaving, Chalkmap.Text.StoppedUnexpectedly, MessageBoxButtons.OK, MessageBoxIcon.Error));
         serverGone = true;
         if (asking || mayClose) return;
         asking = true;
@@ -607,7 +679,7 @@ sealed class EditorForm : Form
         page.Buttons.Add(dontSave);
         if (!serverGone) page.Buttons.Add(TaskDialogButton.Cancel);
         Activate();
-        var answer = Modal(() => TaskDialog.ShowDialog(this, page));
+        var answer = WithDialog(() => TaskDialog.ShowDialog(this, page));
         asking = false;
         if (answer == save)
         {
@@ -656,7 +728,16 @@ sealed class EditorForm : Form
     void EditKey(string what)
     {
         web.Focus();
-        SendKeys.Send(what switch { "cut" => "^x", "copy" => "^c", "paste" => "^v", _ => "^a" });
+        BeginInvoke(() => SendKeys.Send(what switch { "cut" => "^x", "copy" => "^c", "paste" => "^v", _ => "^a" }));    // once the focus has moved
+    }
+
+    /// <summary>F11 in and out of full screen, which hides the menu: the only way out once there. The WebView2 control
+    /// passes the keys a browser would take on to the form.</summary>
+    protected override bool ProcessCmdKey(ref Message message, Keys keys)
+    {
+        if (keys != Keys.F11) return base.ProcessCmdKey(ref message, keys);
+        ToggleFullScreen();
+        return true;
     }
 
     void ToggleFullScreen()
@@ -674,15 +755,16 @@ sealed class EditorForm : Form
             FormBorderStyle = FormBorderStyle.None;
             WindowState = FormWindowState.Normal;                      // a maximised window keeps the taskbar: go through normal to cover it
             WindowState = FormWindowState.Maximized;
+            Ask("say", Chalkmap.Text.LeaveFullScreen);
         }
     }
 
     void RevealLicences()
     {
-        if (launch.Notices is { } file && File.Exists(file)) Process.Start("explorer.exe", $"/select,\"{file}\"");
+        if (launch.Notices is { } file && File.Exists(file)) Reveal(file);
     }
 
-    void ShowAbout() => Modal(() => MessageBox.Show(this, $"{Chalkmap.Text.ProductName}\n{Chalkmap.Text.Tagline}\n\nVersion {Application.ProductVersion.Split('+')[0]}",
+    void ShowAbout() => WithDialog(() => MessageBox.Show(this, $"{Chalkmap.Text.ProductName}\n{Chalkmap.Text.Tagline}\n\nVersion {Application.ProductVersion.Split('+')[0]}",
                                                     $"關於「{Chalkmap.Text.AppName}」", MessageBoxButtons.OK, MessageBoxIcon.Information));
 
     void ShowText(string file, string title)
@@ -708,27 +790,28 @@ sealed class EditorForm : Form
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
-    T Modal<T>(Func<T> show)
+    T WithDialog<T>(Func<T> show)
     {
         dialogUp = true;
         try { return show(); } finally { dialogUp = false; }
     }
 
-    void Warn(string title, string detail) => Modal(() => MessageBox.Show(this, detail, title, MessageBoxButtons.OK, MessageBoxIcon.Warning));
+    void Warn(string title, string detail) => WithDialog(() => MessageBox.Show(this, detail, title, MessageBoxButtons.OK, MessageBoxIcon.Warning));
 
     void GiveUp(string title, string detail)
     {
-        Modal(() => MessageBox.Show(this, detail, title, MessageBoxButtons.OK, MessageBoxIcon.Error));
+        WithDialog(() => MessageBox.Show(this, detail, title, MessageBoxButtons.OK, MessageBoxIcon.Error));
         mayClose = true;
         Close();
     }
 
     // MARK: Tests (`--page-test SCRIPT.js`, `--check OUT.png`)
 
+    static readonly Lazy<StreamWriter> Output = new(() => new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
+
     static void Say(string line)
     {
-        using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-        output.WriteLine(line);
+        lock (Output) Output.Value.WriteLine(line);
     }
 
     void Quit(int code)

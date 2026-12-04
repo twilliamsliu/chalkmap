@@ -14,9 +14,11 @@ sealed class EditorServer
 
     public const string ReadyPrefix = "chalkmap-editor ready ";        // editor/host.py READY
     const string TokenCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";   // secrets.token_urlsafe
-    public static readonly TimeSpan Startup = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan Startup = TimeSpan.FromSeconds(60);      // a first start may wait on a virus scan of the whole Python
+    const int ErrorLinesKept = 12;                                      // the end of what the server said went wrong, for the message
 
     readonly Process process = new();
+    readonly Queue<string> errors = new();
     bool answered;
     bool stopping;
 
@@ -43,13 +45,14 @@ sealed class EditorServer
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             StandardOutputEncoding = Encoding.UTF8,
+            RedirectStandardError = true,                               // a program of this kind has none: what goes wrong before logging starts is kept
+            StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var option in launch.PythonOptions) start.ArgumentList.Add(option);
         start.ArgumentList.Add(launch.Server);
         start.ArgumentList.Add("--hosted");
         start.Environment.Clear();
         foreach (var (name, value) in launch.Environment) start.Environment[name] = value;
-        start.Environment["PYTHONIOENCODING"] = "utf-8";
         process.StartInfo = start;
         process.EnableRaisingEvents = true;
 
@@ -64,15 +67,29 @@ sealed class EditorServer
         {
             if (line.Data is { } text && ReadyIn(text) is { } told) Answer(told, null);
         };
-        process.Exited += (_, _) => ui.Post(_ =>
+        process.ErrorDataReceived += (_, line) =>
         {
-            if (stopping) return;
-            if (answered) lost(); else Answer(null, Text.Exited(SafeExitCode()));
-        }, null);
+            if (line.Data is not { } text) return;
+            lock (errors)
+            {
+                errors.Enqueue(text);
+                while (errors.Count > ErrorLinesKept) errors.Dequeue();
+            }
+        };
+        process.Exited += (_, _) =>
+        {
+            try { process.WaitForExit(); } catch (InvalidOperationException) { }   // what it last wrote is read before it is reported
+            ui.Post(_ =>
+            {
+                if (stopping) return;
+                if (answered) lost(); else Answer(null, Text.Exited(SafeExitCode()) + Said());
+            }, null);
+        };
         try
         {
             process.Start();
             process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
         }
         catch (Exception error)
         {
@@ -85,6 +102,11 @@ sealed class EditorServer
             Stop();                                                     // a server that never answered must not linger, or report later
             Answer(null, Text.NoAnswer);
         }, null));
+    }
+
+    string Said()
+    {
+        lock (errors) return errors.Count == 0 ? "" : "\n\n" + string.Join("\n", errors);
     }
 
     int SafeExitCode()

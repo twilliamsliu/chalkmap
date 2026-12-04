@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The build's inputs that are not in this repository, packed into one archive, and unpacked from it.
 
-    python3 packaging/build_inputs.py pack [--out DIST]          one zip, from this workspace
+    python3 packaging/build_inputs.py pack --label 2026.12 [--out DIST]     one zip, from this workspace
     python3 packaging/build_inputs.py unpack ZIP [--into WORKSPACE] [--sha256 HEX]
 
 The program needs data made from the agencies' downloads (prep/), the agencies' river zips it carries, and its fonts.
@@ -27,7 +27,7 @@ import build_mac as mac
 from build_mac import REPO, WORKSPACE
 
 LIST = "chalkmap-build-inputs.json"
-ARCHIVE_NAME = "chalkmap-build-inputs-{version}.zip"
+ARCHIVE_NAME = "chalkmap-build-inputs-{label}.zip"      # published as the release build-inputs-{label}
 
 
 def inputs(workspace: Path = WORKSPACE) -> list:
@@ -49,17 +49,17 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def pack(out: Path, workspace: Path = WORKSPACE) -> Path:
+def pack(out: Path, label: str, workspace: Path = WORKSPACE) -> Path:
     files = inputs(workspace)
     missing = [str(path) for path in files if not (workspace / path).is_file()]
     if missing:
         sys.exit("missing from the workspace:\n  " + "\n  ".join(missing))
     listed = {path.as_posix(): {"sha256": sha256_of(workspace / path), "size": (workspace / path).stat().st_size} for path in files}
     version = (REPO / "VERSION").read_text(encoding="utf-8").strip()
-    target = out / ARCHIVE_NAME.format(version=version)
+    target = out / ARCHIVE_NAME.format(label=label)
     target.unlink(missing_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-        archive.writestr(LIST, json.dumps({"format": 1, "program": version, "files": listed}, ensure_ascii=False, indent=1))
+        archive.writestr(LIST, json.dumps({"format": 1, "label": label, "program": version, "files": listed}, ensure_ascii=False, indent=1))
         for name in listed:
             archive.write(workspace / name, name)
     return target
@@ -95,6 +95,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
     packing = commands.add_parser("pack")
+    packing.add_argument("--label", required=True, help="year.month, as the release it goes to")
     packing.add_argument("--out", type=Path, default=WORKSPACE / "dist")
     unpacking = commands.add_parser("unpack")
     unpacking.add_argument("archive", type=Path)
@@ -103,7 +104,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "pack":
         args.out.mkdir(parents=True, exist_ok=True)
-        sys.stdout.write(f"{pack(args.out.resolve())}\n")
+        sys.stdout.write(f"{pack(args.out.resolve(), args.label)}\n")
     else:
         sys.stdout.write(f"{unpack(args.archive, args.into.resolve(), args.sha256)} files into {args.into}\n")
 

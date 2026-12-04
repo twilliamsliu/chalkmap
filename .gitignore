@@ -4,3 +4,7 @@ __pycache__/
 dist/
 *.zip
 .claude/settings.local.json
+
+# .NET build output (shell/windows)
+shell/windows/bin/
+shell/windows/obj/

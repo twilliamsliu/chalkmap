@@ -12,6 +12,7 @@ static class Text
     public const string ReopenAfterSaving = "請重新打開「地理出圖」。有還沒儲存的更動的話，按「確定」之後可以先存起來。";
     public const string CannotSave = "檔案沒有存成功";
     public const string CannotShow = "編輯畫面沒有辦法顯示";
+    public const string LeaveFullScreen = "按 F11 離開全螢幕";
     public const string NoWebView = "這台電腦缺少 Microsoft Edge WebView2 執行環境。Windows 11 都已內建；Windows 10 請到 Windows Update 更新，或向微軟下載「WebView2 Runtime」安裝後再打開。";
     public const string NotSaved = "沒有儲存";
     public const string Save = "儲存";

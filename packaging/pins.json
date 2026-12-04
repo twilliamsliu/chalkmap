@@ -63,5 +63,13 @@
       }
     },
     "checked": "2026-12-01: both archives as downloaded match the SHA-256 above (the same a Windows run printed); binary is the SHA-256 of python.exe and of rustgis-cli.exe inside them"
+  },
+  "inputs": {
+    "label": "2026.12",
+    "release": "https://github.com/twilliamsliu/chalkmap/releases/tag/build-inputs-2026.12",
+    "file": "chalkmap-build-inputs-2026.12.zip",
+    "url": "https://github.com/twilliamsliu/chalkmap/releases/download/build-inputs-2026.12/chalkmap-build-inputs-2026.12.zip",
+    "sha256": "ba653adef1432abfdf4511ad0f74749e48bd9b3ad7243fe5c1a54feb9cf89916",
+    "made": "2026-12-04: python3 packaging/build_inputs.py pack --label 2026.12"
   }
 }

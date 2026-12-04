@@ -48,7 +48,8 @@ sealed record Launch(string Python, string Server, string[] PythonOptions, Dicti
         return new Launch(developmentPython, server, Isolated, settings, false) { PageTest = pageTest, Snapshot = snapshot };
     }
 
-    static readonly string[] Isolated = ["-I"];                         // no user site-packages, no PYTHON* variables
+    // No user site-packages, no PYTHON* variables; and UTF-8 for its pipes and files whatever the system's code page (-X is not a variable).
+    static readonly string[] Isolated = ["-I", "-X", "utf8"];
 
     /// <summary>Python's compiled copies of its modules go to the user's cache, not beside them inside the program's
     /// folder, which may be read-only (as shell/mac does).</summary>

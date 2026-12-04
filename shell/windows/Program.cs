@@ -14,7 +14,9 @@ static class Program
 {
     /// <summary>One copy for each user: a second launch hands its files (a map double-clicked, data dropped on the
     /// program) to the first, over a pipe only this user can reach, and ends.</summary>
-    static string Name => $"Chalkmap-{Environment.UserName}";
+    static string Name => $"Chalkmap-{Environment.UserName}-{System.Diagnostics.Process.GetCurrentProcess().SessionId}";   // per sign-in, as Local\ is
+
+    static readonly TimeSpan ListenAgain = TimeSpan.FromSeconds(1);
 
     [STAThread]
     static int Main(string[] arguments)
@@ -37,7 +39,7 @@ static class Program
         using var single = launch.Testing ? null : new Mutex(true, $@"Local\{Name}", out var first) is var m && first ? m : HandOff(m, files);
         if (single is null && !launch.Testing) return 0;
         var editor = new EditorForm(launch, new RecentFiles(Path.Combine(Launch.Own, "recent.json")));
-        if (!launch.Testing) Listen(editor);
+        if (!launch.Testing) editor.Shown += (_, _) => Listen(editor);       // once the window can be handed to
         if (files.Count > 0) editor.Shown += (_, _) => editor.HandOver(files);
         Application.Run(editor);
         return 0;
@@ -86,7 +88,10 @@ static class Program
                     var files = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
                     editor.BeginInvoke(() => editor.HandOver(files));
                 }
-                catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { }
+                catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(ListenAgain);                               // not a busy loop if the pipe cannot be made
+                }
             }
         }) { IsBackground = true, Name = "second launch" };
         thread.Start();

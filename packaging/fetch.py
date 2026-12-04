@@ -7,7 +7,7 @@ builds and tests look (the workspace around this repository, docs/DEVELOPMENT.md
     engine    RustGIS rustgis-cli for macOS             -> tools/<its folder>/
     python    CPython for macOS (python-build-standalone) -> tools/python-build-standalone/unpacked/python/
     windows   CPython and RustGIS for Windows (x64)     -> tools/windows/ (as downloaded: build_windows.py unpacks them)
-    inputs    the data and fonts the builds read        -> data/, fonts/ (packaging/build_inputs.py)
+    inputs    the data and fonts the builds read        -> data/, fonts/ (packaging/build_inputs.py), and fonts/home/
 
 Every download is checked against its SHA-256 in pins.json before anything is unpacked; one that differs stops here.
 Something already in place and right is not downloaded again. Uses nothing but Python's standard library.
@@ -116,6 +116,23 @@ def fetch_inputs() -> None:
     import build_inputs                                     # noqa: E402  only now: it reads the workspace's paths
     count = build_inputs.unpack(archive, WORKSPACE, pins["sha256"])
     sys.stdout.write(f"{count} files of {archive.name} into {WORKSPACE}\n")
+    font_home()
+
+
+FONT_SUFFIXES = (".otf", ".ttf")
+
+
+def font_home() -> None:
+    """The fonts copied where the engine looks for them during development: fonts/home/ standing in for the user's
+    home, laid out as on this system (geomaps/paths.py FONT_FOLDERS)."""
+    sys.path.insert(0, str(REPO))
+    from geomaps import paths                               # noqa: E402
+    system = "win32" if sys.platform.startswith("win") else "darwin"
+    folder = WORKSPACE.joinpath("fonts", "home", *paths.FONT_FOLDERS[system])
+    folder.mkdir(parents=True, exist_ok=True)
+    for font in sorted((WORKSPACE / "fonts" / "src").rglob("*")):
+        if font.suffix in FONT_SUFFIXES and not (folder / font.name).is_file():
+            shutil.copy2(font, folder / font.name)
 
 
 FETCHES = {"engine": fetch_engine, "python": fetch_python, "windows": fetch_windows, "inputs": fetch_inputs}

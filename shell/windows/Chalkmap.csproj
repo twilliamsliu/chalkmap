@@ -25,6 +25,8 @@
     <!-- Packages restore only as the lock file records them, checksums included. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The WebView2 package also brings its WPF control, which this Windows Forms program never loads: its WindowsBase is not ours to match. -->
+    <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
   </PropertyGroup>
 
   <ItemGroup>
