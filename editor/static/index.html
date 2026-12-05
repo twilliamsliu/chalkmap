@@ -176,15 +176,22 @@
 
   <dialog id="settings" class="settings" aria-labelledby="settings-title">
     <h2 id="settings-title" class="settings-title">設定</h2>
-    <div class="field"><span class="field-label">外觀</span><div id="pref-theme" class="segments" role="group" aria-label="外觀"></div></div>
-    <div class="field"><span class="field-label">設定面板的位置</span><div id="pref-side" class="segments" role="group" aria-label="設定面板的位置"></div></div>
-    <div class="field"><span class="field-label">專注模式的游標</span><div id="pref-pointer" class="segments" role="group" aria-label="專注模式的游標"></div></div>
-    <div class="field"><span class="field-label">介面的文字大小</span><div id="pref-text" class="segments" role="group" aria-label="介面的文字大小"></div></div>
+    <div class="pref-rows">
+      <div class="pref-row"><span class="pref-label" id="pref-theme-label">外觀</span><div id="pref-theme" class="segments" role="group" aria-labelledby="pref-theme-label"></div></div>
+      <div class="pref-row"><span class="pref-label" id="pref-side-label">設定面板的位置</span><div id="pref-side" class="segments" role="group" aria-labelledby="pref-side-label"></div></div>
+      <div class="pref-row"><span class="pref-label" id="pref-pointer-label">專注模式的游標</span><div id="pref-pointer" class="segments" role="group" aria-labelledby="pref-pointer-label"></div></div>
+      <div class="pref-row"><span class="pref-label" id="pref-text-label">介面的文字大小</span><div id="pref-text" class="segments" role="group" aria-labelledby="pref-text-label"></div></div>
+    </div>
     <p class="settings-note">這些只記在這台電腦上，不會存進地圖檔。</p>
+    <section class="pref-help" aria-labelledby="pref-help-title">
+      <h3 id="pref-help-title" class="pref-help-title">說明與導覽</h3>
+      <div class="pref-help-list">
+        <button type="button" id="settings-help" class="pref-link" hidden><span>使用說明</span></button>
+        <button type="button" id="settings-shortcuts" class="pref-link"><span>快速鍵</span><kbd>?</kbd></button>
+        <button type="button" id="settings-tour" class="pref-link"><span>重看導覽</span></button>
+      </div>
+    </section>
     <div class="settings-foot">
-      <button type="button" id="settings-tour" class="plain-button">重看導覽</button>
-      <button type="button" id="settings-shortcuts" class="plain-button">快速鍵（?）</button>
-      <button type="button" id="settings-help" class="plain-button" hidden>使用說明</button>
       <button type="button" id="close-settings" class="primary settings-done">關閉</button>
     </div>
     <button type="button" class="dialog-x" data-closes="close-settings" aria-label="關閉" title="關閉（Esc）">✕</button>

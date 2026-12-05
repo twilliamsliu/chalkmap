@@ -259,8 +259,25 @@ svg { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentColo
 .settings-done { justify-self: end; margin-left: auto; padding-inline: 1.6rem; }      /* on the right, alone or not */
 .settings-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); }
 .settings-foot button { white-space: nowrap; }                           /* a button too long moves down whole, its words together */
-/* Four buttons at its foot in the program (使用說明 too), in Microsoft JhengHei as much as PingFang. */
-#settings { width: 28rem; }
+/* 設定: each preference a row, its name beside its choices; the help a list of its own; only 關閉 at the foot.
+   When the names and choices no longer fit side by side (a large text size), each name goes above its choices. */
+#settings { width: 34rem; container-type: inline-size; }
+.pref-rows { display: grid; gap: 0.7rem; }
+.pref-row { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.pref-label { font-size: var(--text-sm); color: var(--soft-text); }
+.pref-row .segments { flex-wrap: wrap; justify-self: start; max-width: 100%; }
+@container (max-width: 30rem) { .pref-row { grid-template-columns: 1fr; gap: 0.3rem; } }
+.pref-help { display: grid; gap: 0.35rem; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.pref-help-title { margin: 0; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
+.pref-help-list { display: grid; }
+.pref-link {
+  cursor: pointer; display: flex; align-items: center; gap: var(--space-2); padding: 0.55rem 0.6rem; font: inherit; font-size: var(--text-sm);
+  text-align: left; color: var(--text); background: none; border: 0; border-radius: var(--radius-small);
+}
+.pref-link::after { content: "›"; margin-left: auto; font-size: 1.15em; color: var(--muted); }
+.pref-link:hover, .pref-link:focus-visible { background: var(--sunken); }
+.pref-link kbd { padding: 0.05rem 0.4rem; font: 600 var(--text-xs) var(--font-ui); color: var(--muted); background: var(--sunken); border: 1px solid var(--line); border-radius: 4px; }
+.pref-link:hover kbd { background: var(--panel); }
 
 /* The first time: the terms, then the offer of a tour. */
 .welcome { width: 34rem; max-width: calc(100vw - 2rem); max-height: calc(100vh - 3rem); padding: 1.5rem 1.6rem 1.3rem; color: var(--text);
