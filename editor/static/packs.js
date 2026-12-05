@@ -17,7 +17,7 @@ import { openGuide } from "./pack-guide.js";
 const ADD_PATIENCE_MS = 15 * 60 * 1000;     // the elevation model takes about a quarter of a minute; a slow disk, more
 const REMOVE_PATIENCE_MS = 15 * 60 * 1000;  // removing waits for a drawing or an export under way to finish
 const CONFIRM_MS = 4000;                    // how long "確定移除？" waits for the second press
-const STATE_WORDS = { ok: "已加裝", missing: "還沒加裝", broken: "有問題" };
+const STATE_WORDS = { ok: "已安裝", missing: "還沒安裝", broken: "有問題" };
 const DRAWS = { elevation: "等高線與地形暈渲", rivers: "河川", faults: "活動斷層" };     // what is not drawn without each
 
 const packsNow = () => s.options?.packs ?? [];
@@ -37,57 +37,83 @@ export const namesOf = (ids) => ids.map(nameOf).join("和");
 // The data sets a template needs that are not added. Its picture is not drawn without them.
 export const lockedOf = (template) => (template?.needs ?? []).filter((pack) => !available(pack));
 
+// Which data set the dialog shows on its right: the one last picked, or the first one that is not there yet.
+let shown = null;
+
 function whatPack(pack) {
   const parts = pack.parts;
-  if (pack.available && pack.carried) return ["carried", "程式內附"];
-  if (pack.available) return ["ok", "已加裝"];
+  if (pack.offered === false) return ["withheld", "本版不提供"];
+  if (pack.available) return ["ok", "已安裝"];
   if (parts.some((p) => p.state === "broken")) return ["broken", "有問題"];
   if (parts.some((p) => p.state === "ok")) return ["partial", `還差${parts.filter((p) => p.state !== "ok").map((p) => p.title).join("、")}`];
-  return ["missing", "還沒加裝"];
+  return ["missing", "還沒安裝"];
 }
 
-// What a part's state says. One the program carries cannot be added again: if it is damaged, the program is.
+// What a part's state says.
 function partState(part) {
-  if (part.carried) return part.state === "ok" ? `程式附上（${part.edition}）` : "程式附上的檔案有問題，請重新安裝地理出圖";
-  if (part.state === "ok") return `已加裝（${part.edition}${part.verified ? "" : "，程式沒有驗證過這個版本"}）`;
-  return part.state === "broken" ? `有問題：${part.problem}，請重新加裝` : STATE_WORDS[part.state];
+  if (part.state === "ok") return `${part.edition}${part.verified ? "" : "（程式沒有驗證過這個版本）"}`;
+  return part.state === "broken" ? `有問題：${part.problem}，請重新安裝` : STATE_WORDS[part.state];
 }
 
-// Where to get a part: the agency and the data set by name, its number when it is on data.gov.tw, which file to
-// download, and more when there is more to say. Never a link: the user looks it up by name.
-function whereFrom(part) {
-  const number = part.number ? ["，資料集編號 ", el("b", { text: part.number })] : [];
-  const download = part.carried ? "。" : `。下載${part.download}。`;
-  return el("p", { class: "pack-where" }, [`${part.agency}「`, el("b", { text: part.dataset }), "」", ...number, download,
-    ...(part.note && !part.carried ? [part.note] : [])]);
+// The left of the dialog: every data set, its state at a glance. A list of buttons; the one shown is pressed.
+function packTab(pack) {
+  const [state, words] = whatPack(pack);
+  const button = el("button", { type: "button", class: "pack-tab", "data-pack": pack.id, "data-state": state,
+    "aria-pressed": String(pack.id === shown) }, [
+    el("span", { class: "pack-dot", "aria-hidden": "true" }),
+    el("span", { class: "pack-tab-name", text: pack.name }),
+    el("span", { class: "pack-tab-state", text: words }),
+  ]);
+  button.addEventListener("click", () => { shown = pack.id; fillDialog(); dom.packsList.querySelector(`[data-pack="${pack.id}"]`)?.focus(); });
+  return button;
 }
 
-function keywords(part) {
-  if (part.carried) return null;
-  return el("div", { class: "pack-keywords" }, [
-    el("span", { class: "pack-keywords-label", text: part.number ? "到「政府資料開放平臺」搜尋：" : "搜尋：" }),
-    copyButton(part.dataset, "資料集名稱"), ...(part.number ? [copyButton(part.number, "資料集編號")] : []),
+// A numbered step of getting a data set.
+const step = (n, body) => el("li", { class: "pack-step" }, [el("span", { class: "pack-step-n", text: String(n), "aria-hidden": "true" }), el("div", { class: "pack-step-body" }, body)]);
+
+// The steps from an address to an installed data set: copy it, paste it in a browser, drag the zip in.
+// The address is text in a button that copies it, never a link: nothing here opens a site.
+function addressSteps(address, what, size) {
+  return el("ol", { class: "pack-steps" }, [
+    step(1, [el("p", { text: `複製${what}的下載網址` }), copyButton(address, "下載網址", "pack-address")]),
+    step(2, [el("p", {}, ["貼到瀏覽器的", el("b", { text: "網址列" }), `，就會開始下載 zip（${size}）`])]),
+    step(3, [el("p", {}, ["把下載的 zip ", el("b", { text: "拖進這個視窗" }), "，或按下面的「選擇檔案⋯」。不用解壓縮"])]),
   ]);
 }
 
-// The file's own address, for a data set whose page offers only a list of addresses: copied, never a link, so that it
-// is pasted where a browser downloads it. With the way to find it on the agency's site, for when it has moved.
-function directLine(part) {
-  if (part.carried || !part.direct) return null;
-  const guide = el("button", { type: "button", class: "quiet pack-guide-open", text: "下載不了？看怎麼在政府網站找到這個檔案" });
-  guide.addEventListener("click", () => openGuide(part));
-  return el("div", { class: "pack-direct" }, [
-    el("p", { class: "pack-direct-lead" }, [`或直接下載檔案（${part.directEdition}）：複製下面的網址，`, el("b", { text: "貼到瀏覽器的網址列" }), "，就會開始下載 zip。"]),
-    copyButton(part.direct, "下載網址", "pack-direct-address"),
-    guide,
+// Where a part comes from at the agency: the data set by name and number, each a button that copies it.
+function agencyLine(part) {
+  return el("div", { class: "pack-source" }, [
+    el("p", { class: "pack-source-text" }, [`${part.title}：${part.agency}「`, el("b", { text: part.dataset }), "」",
+      ...(part.number ? [`，資料集 ${part.number}`] : []), `。下載${part.download}。`, ...(part.note ? [part.note] : [])]),
+    el("div", { class: "pack-keywords" }, [
+      el("span", { class: "pack-keywords-label", text: part.number ? "到「政府資料開放平臺」搜尋：" : "搜尋：" }),
+      copyButton(part.dataset, "資料集名稱"), ...(part.number ? [copyButton(part.number, "資料集編號")] : []),
+    ]),
   ]);
 }
 
-function partLine(part) {
-  return el("li", { class: "pack-part", "data-state": part.state }, [
-    el("div", { class: "pack-part-head" }, [el("span", { class: "pack-part-name", text: part.title }), el("span", { class: "pack-part-state", text: partState(part) })]),
-    whereFrom(part), keywords(part), directLine(part),
-  ].filter(Boolean));
+// How to get a data set: a Chalkmap data pack when there is one, the file's own address when the program knows
+// it, and always the agency's data set, for when either has moved.
+function howToGet(pack) {
+  const guided = pack.parts.find((part) => part.direct);
+  const ways = [];
+  if (pack.bundle) {
+    ways.push(el("section", { class: "pack-way", "data-way": "bundle" }, [
+      el("h4", { text: "安裝 Chalkmap 整理好的圖資包" }),
+      el("p", { class: "pack-way-note", text: "機關的檔案原樣放在一個 zip 裡，一次裝好。" }),
+      addressSteps(pack.bundle, "圖資包", pack.bundleSize)]));
+  } else if (guided) {
+    const guide = el("button", { type: "button", class: "quiet pack-guide-open", text: "下載不了？看怎麼在政府網站找到這個檔案" });
+    guide.addEventListener("click", () => openGuide(guided));
+    ways.push(el("section", { class: "pack-way", "data-way": "direct" }, [
+      el("h4", { text: `從機關下載（${guided.directEdition}）` }),
+      addressSteps(guided.direct, guided.title, "約 250 MB"), guide]));
+  }
+  ways.push(el("section", { class: "pack-way", "data-way": "agency" }, [
+    el("h4", { text: ways.length ? "或自己到機關網站下載" : "到機關網站下載" }),
+    ...pack.parts.map(agencyLine)]));
+  return ways;
 }
 
 function removeButton(pack) {
@@ -106,45 +132,56 @@ function removeButton(pack) {
   return button;
 }
 
-// A data set this version does not offer, still in the folder from an earlier version: listed only to be removed.
-function withheldSection(pack) {
-  return el("section", { class: "pack", "data-pack": pack.id, "data-state": "withheld" }, [
-    el("header", { class: "pack-head" }, [
-      el("h3", { class: "pack-name", text: pack.name }), el("span", { class: "pack-badge", text: "本版不提供" }),
-      ...(!s.adding && s.options.canAddData ? [removeButton(pack)] : [])]),
-    el("p", { class: "pack-where", text: `之前加裝的${pack.name}圖資還在這台電腦上，這個版本不會用到它，可以移除。` }),
-  ]);
-}
-
-function packSection(pack) {
-  if (pack.offered === false) return withheldSection(pack);
+// The right of the dialog: one data set, what is installed of it, and how to get, update or remove it.
+function packDetail(pack) {
   const [state, words] = whatPack(pack);
-  const held = !pack.carried && pack.parts.some((part) => part.state !== "missing");
-  return el("section", { class: "pack", "data-pack": pack.id, "data-state": state }, [
-    el("header", { class: "pack-head" }, [
-      el("h3", { class: "pack-name", text: pack.name }), el("span", { class: "pack-use", text: `畫${pack.usedFor}用` }),
-      el("span", { class: "pack-badge", text: words }), ...(held && !s.adding && s.options.canAddData ? [removeButton(pack)] : [])]),
-    el("ul", { class: "pack-parts" }, pack.parts.map(partLine)),
-  ]);
+  const held = pack.parts.some((part) => part.state !== "missing");
+  const canChange = !s.adding && s.options.canAddData;
+  const head = el("header", { class: "pack-head" }, [
+    el("div", {}, [el("h3", { class: "pack-name", text: pack.name }), el("p", { class: "pack-use", text: `畫${pack.usedFor}用` })]),
+    el("span", { class: "pack-badge", text: words }), ...(held && canChange ? [removeButton(pack)] : [])]);
+  const body = [head];
+  if (state === "withheld") {
+    body.push(el("p", { class: "pack-note", text: `之前加裝的${pack.name}圖資還在這台電腦上，這個版本不會用到它，可以移除。` }));
+  } else {
+    if (held) {
+      body.push(el("ul", { class: "pack-parts" }, pack.parts.map((part) => el("li", { class: "pack-part", "data-state": part.state }, [
+        el("span", { class: "pack-part-name", text: part.title }), el("span", { class: "pack-part-state", text: partState(part) })]))));
+    }
+    if (state === "ok") {
+      body.push(el("details", { class: "pack-update" }, [
+        el("summary", { text: "更新：換成機關的新版" }),
+        el("p", { class: "pack-note", text: "照下面的方式取得新版後拖進來，會取代現在這一份；不認得的版本會先問你。" }),
+        ...howToGet(pack)]));
+    } else {
+      body.push(...howToGet(pack));
+    }
+  }
+  return el("section", { class: "pack-detail", "data-pack-detail": pack.id, "data-state": state }, body);
 }
 
 function fillDialog() {
-  const listed = (pack) => pack.offered !== false || pack.parts.some((part) => part.state !== "missing");
-  dom.packsList.replaceChildren(...packsNow().filter(listed).map(packSection));
+  const listed = packsNow().filter((pack) => pack.offered !== false || pack.parts.some((part) => part.state !== "missing"));
+  if (!listed.some((pack) => pack.id === shown)) shown = (listed.find((pack) => !pack.available) ?? listed[0])?.id ?? null;
+  dom.packsList.replaceChildren(...listed.map(packTab));
+  const pack = listed.find((one) => one.id === shown);
+  dom.packsDetail.replaceChildren(...(pack ? [packDetail(pack)] : []));
   dom.packsChoose.hidden = !s.options.canAddData;
   dom.packsChoose.disabled = s.adding;
   if (!s.options.canAddData) {
-    dom.packsList.append(el("p", { class: "settings-note packs-browser",
-      text: "在瀏覽器裡沒辦法加裝。請用「地理出圖」app，或在終端機執行 python3 prep/packs.py add 檔案。" }));
+    dom.packsDetail.append(el("p", { class: "settings-note packs-browser",
+      text: "在瀏覽器裡沒辦法安裝。請用「地理出圖」app，或在終端機執行 python3 prep/packs.py add 檔案。" }));
   }
 }
 
 // Opens the dialog. `wanted` names the data sets the user came for, to say so at the top. What the server
 // says now is asked for as it opens: a data set may have been found damaged since, or added from elsewhere.
 export function openPacks(wanted = []) {
+  const toShow = wanted.find(offered);
+  if (toShow) shown = toShow;
   fillDialog();
   const toAdd = wanted.filter(offered);
-  if (toAdd.length) say([{ kind: "info", text: `要先加裝${namesOf(toAdd)}的圖資。照下面寫的取得，再拖進這個視窗。` }]);
+  if (toAdd.length) say([{ kind: "info", text: `要先加裝${namesOf(toAdd)}的圖資。照右邊的步驟取得，再拖進這個視窗。` }]);
   else if (!s.adding && !dom.packs.open) say([]);
   if (!dom.packs.open) dom.packs.showModal();
   syncActions();

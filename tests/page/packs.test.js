@@ -8,6 +8,7 @@ const RIVERS_DRAWN_PATIENCE_MS = 150000;      // the whole island's rivers are c
 const card = (id) => document.querySelector(`[data-template="${id}"]`);
 const packState = (id) => $("packs").querySelector(`[data-pack="${id}"]`)?.dataset.state;
 const result = () => $("packs-result").textContent;
+const showPack = (id) => $("packs-list").querySelector(`[data-pack="${id}"]`).click();
 
 test("templates of data not added are locked, with no picture of it", async () => {
   await until(() => window.chalkmapEditor && card("density"), "the first screen");
@@ -28,21 +29,27 @@ test("a locked template's Start shows where to get its data, and starts nothing"
   check(onGallery() && $("work").hidden, "nothing was started");
   equal([packState("elevation"), packState("rivers")], ["missing", "missing"], "both missing");
   const text = $("packs").textContent;
-  for (const number of ["178729", "25781", "25780"]) check(text.includes(number), `data set ${number} is named`);
+  for (const number of ["25781", "25780"]) check(text.includes(number), `data set ${number} is named`);
   check(result().includes("河川"), `says what was come for: ${result()}`);
+  // The rivers came for are shown: our data pack's address first, then the agency's data sets.
+  equal($("packs").querySelector(".pack-tab[aria-pressed=true]")?.dataset.pack, "rivers", "the rivers shown");
+  const bundle = $("packs-detail").querySelector('[data-way="bundle"] .pack-address');
+  check(bundle?.tagName === "BUTTON" && bundle.textContent.includes("chalkmap-pack-rivers"), "the data pack's address to copy");
   // The words to search for are buttons that copy them: the data set's name, and its number.
-  const words = [...$("packs").querySelectorAll('[data-pack="elevation"] .pack-keywords .pack-keyword')];
+  showPack("elevation");
+  check($("packs-detail").textContent.includes("178729"), "the elevation model's data set is named");
+  const words = [...$("packs-detail").querySelectorAll('[data-pack-detail="elevation"] .pack-keywords .pack-keyword')];
   equal(words.map((w) => w.querySelector(".pack-keyword-text").textContent), ["全臺灣20公尺網格數值地形模型DTM資料", "178729"], "the elevation model's words");
   words[1].click();
   await until(() => words[1].dataset.copied, "the copy");
   equal([words[1].dataset.copied, words[1].querySelector(".pack-keyword-mark").textContent], ["true", "已複製"], "said copied");
   // The elevation model's file has its own address: a button that copies it, never a link; and a guide for when it moved.
-  const direct = $("packs").querySelector('[data-pack="elevation"] .pack-direct-address');
+  const direct = $("packs-detail").querySelector('[data-way="direct"] .pack-address');
   check(direct && direct.tagName === "BUTTON" && direct.textContent.includes("不分幅"), "the file's address is a copy button");
-  check(!$("packs").querySelector('[data-pack="elevation"] a[href]'), "no link to a site");
+  check(!$("packs").querySelector("a[href]"), "no link to a site");
   direct.click();
   await until(() => direct.dataset.copied, "the address copied");
-  $("packs").querySelector('[data-pack="elevation"] .pack-guide-open').click();
+  $("packs-detail").querySelector(".pack-guide-open").click();
   await until(() => $("pack-guide").open, "the guide");
   const search = [...$("pack-guide-search").querySelectorAll(".pack-keyword-text")].map((b) => b.textContent);
   equal(search, ["https://data.gov.tw/dataset/178729", "全臺灣20公尺網格數值地形模型DTM資料", "178729"], "what to search for, to copy");
@@ -111,7 +118,8 @@ test("an edition not verified is asked about with No in focus, and Use sends eve
 });
 
 test("removing asks for a second press, and locks the template again", async () => {
-  const remove = $("packs").querySelector('[data-pack="rivers"] .pack-remove');
+  showPack("rivers");
+  const remove = $("packs-detail").querySelector('[data-pack-detail="rivers"] .pack-remove');
   check(remove, "a way to remove the rivers");
   remove.click();
   equal(remove.textContent, "確定移除？", "the first press asks");
