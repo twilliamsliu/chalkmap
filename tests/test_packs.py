@@ -587,23 +587,43 @@ class CarriedTest(unittest.TestCase):
         self.assertTrue(packs.source_line(self.packs, "rivers", self.carried).startswith("河川：經濟部水利署（"))
         self.assertEqual([p["id"] for p in packs.statuses(self.packs, self.carried)], ["elevation", "rivers", "faults"])
 
-    def test_rivers_dropped_on_the_program_are_not_added_again(self):
+    def rivers(self) -> dict:
+        return packs.pack_status(self.packs, "rivers", self.carried)
+
+    def test_removing_the_carried_rivers_sets_them_aside_and_leaves_the_application_alone(self):
+        changed = packs.remove(self.packs, "rivers", self.carried)
+        self.assertEqual(sorted(changed), ["river-channels", "river-tributaries"])     # prepared from them: forgotten
+        status = self.rivers()
+        self.assertEqual((status["available"], status["carried"], status["setAside"], status["comesWith"]), (False, False, True, True))
+        self.assertTrue(all(part["state"] == "missing" for part in status["parts"]))
+        self.assertFalse(packs.available(self.packs, "rivers", self.carried))
+        self.assertTrue((self.carried / "river-channels" / "riverpoly.shp").exists())
+        self.assertEqual(packs.remove(self.packs, "rivers", self.carried), [])       # twice is once
+
+    def test_rivers_added_again_after_removing_are_the_users_own(self):
+        packs.remove(self.packs, "rivers", self.carried)
         outcome = packs.add(self.sources, self.packs, lambda what: None, "test", True, self.carried)
-        self.assertEqual(outcome.added, [])
-        self.assertEqual(len(outcome.problems), 2)
-        self.assertTrue(all("程式已經附上" in p["error"] for p in outcome.problems), outcome.problems)
+        self.assertEqual(len(outcome.added), 2, outcome.problems)
+        status = self.rivers()
+        self.assertEqual((status["available"], status["carried"], status["own"]), (True, False, True))
+        self.assertEqual(packs.shelf_of(self.packs, "river-channels", self.carried), self.packs)
+
+    def test_rivers_the_user_adds_are_read_before_the_carried(self):
+        packs.add(self.sources, self.packs, lambda what: None, "test", True, self.carried)
+        status = self.rivers()
+        self.assertEqual((status["available"], status["carried"], status["own"], status["setAside"]), (True, False, True, False))
+
+    def test_restoring_goes_back_to_the_carried_rivers(self):
+        packs.add(self.sources, self.packs, lambda what: None, "test", True, self.carried)
+        packs.remove(self.packs, "rivers", self.carried)
+        self.assertEqual(sorted(packs.restore(self.packs, "rivers", self.carried)), ["river-channels", "river-tributaries"])
+        status = self.rivers()
+        self.assertEqual((status["available"], status["carried"], status["own"], status["setAside"]), (True, True, False, False))
         self.assertFalse((self.packs / "river-channels").exists())
 
-    def test_rivers_the_user_added_before_give_way_to_the_carried(self):
-        packs.add(self.sources, self.packs, lambda what: None, "earlier", True)
-        status = packs.pack_status(self.packs, "rivers", self.carried)
-        self.assertTrue(status["carried"])
-        self.assertEqual(packs.shelf_of(self.packs, "river-channels", self.carried), self.carried)
-
-    def test_the_carried_rivers_cannot_be_removed(self):
+    def test_a_pack_not_carried_has_nothing_to_restore(self):
         with self.assertRaises(intake.IntakeError):
-            packs.remove(self.packs, "rivers", self.carried)
-        self.assertTrue((self.carried / "river-channels" / "riverpoly.shp").exists())
+            packs.restore(self.packs, "elevation", self.carried)
 
 
 class DamagedAndOddTest(unittest.TestCase):

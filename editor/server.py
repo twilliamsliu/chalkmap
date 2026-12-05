@@ -59,7 +59,7 @@ EXPORTS = {"png": "image/png", "pdf": "application/pdf"}
 MAX_BODY = 40 * 1024 * 1024                    # a recipe is a few kilobytes, but may carry the user's own layers (userdata)
 OUTLINES = threading.Lock()                    # one request at a time prepares an area's outlines
 ADDING = threading.Lock()                      # one data set added at a time (geomaps.packs)
-HOSTED_ONLY = ("/api/packs/add", "/api/packs/remove")     # a browser has no shell to hand over files
+HOSTED_ONLY = ("/api/packs/add", "/api/packs/remove", "/api/packs/restore")     # a browser has no shell to hand over files
 # Asked without the token: by a second launch of the editor, to know whether this very copy runs here (already_running).
 # It says only which program and copy this is.
 OPEN_API = ("/api/version",)
@@ -256,7 +256,7 @@ class Handler(BaseHTTPRequestHandler):
             # Only an application shell hands over files; the page in a browser says so and offers no way to add (canAddData).
             return self._json(HTTPStatus.FORBIDDEN, {"error": "在瀏覽器裡沒辦法加裝或移除圖資，請用「Chalkmap 地理出圖」app"})
         answer = {"/api/cancel": self._cancel, "/api/outlines": self._outlines, "/api/terms": self._agree,
-                  "/api/packs/add": self._add_data, "/api/packs/remove": self._remove_data,
+                  "/api/packs/add": self._add_data, "/api/packs/remove": self._remove_data, "/api/packs/restore": self._restore_data,
                   "/api/render": self._picture, "/api/export": self._picture, "/api/layer-file": self._layer_file}.get(path)
         if answer is None:
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
@@ -420,7 +420,14 @@ class Handler(BaseHTTPRequestHandler):
                 JOBS.close(watch)
 
     def _remove_data(self) -> None:
-        """Removes an added data set, and what was prepared from it."""
+        """Removes a data set (one the application carries is set aside), and what was prepared from it."""
+        self._change_pack(packs.remove, "removed")
+
+    def _restore_data(self) -> None:
+        """Goes back to the copy of a data set the application comes with, forgetting what was prepared from another."""
+        self._change_pack(packs.restore, "restored")
+
+    def _change_pack(self, change, said: str) -> None:
         try:
             pack = self._body().get("pack")
             if not isinstance(pack, str) or pack not in packs.PACKS:
@@ -430,16 +437,16 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 take_turn(engine.Watch())
                 try:
-                    prepare.forget(packs.remove(catalog.PACKS_FOLDER, pack, catalog.CARRIED_FOLDER))
+                    prepare.forget(change(catalog.PACKS_FOLDER, pack, catalog.CARRIED_FOLDER))
                 finally:
                     ENGINE.release()
             finally:
                 ADDING.release()
-            log.info("removed data: %s", pack)
+            log.info("%s data: %s", said, pack)
             return self._json(HTTPStatus.OK, pack_report())
         except packs.Busy as error:
             return self._json(HTTPStatus.CONFLICT, {"error": str(error), **pack_report()})
-        except packs.IntakeError as error:          # one the application carries
+        except packs.IntakeError as error:          # nothing to go back to
             return self._json(HTTPStatus.FORBIDDEN, {"error": str(error), **pack_report()})
         except (ValueError, json.JSONDecodeError) as error:
             return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})

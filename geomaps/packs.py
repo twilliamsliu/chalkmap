@@ -12,8 +12,10 @@ day the agency publishes the lines; until then a map that asks for them is drawn
 and a file of them is not taken.
 
 The rivers are put in the same way when the application is built, into a folder of its own inside it
-(`carried`): read like an added pack, never added to or removed. Without a carried folder (in
-development) they are added like the elevation model.
+(`carried`), and read like an added pack: installed already, as it were. The user may still remove them
+(a mark in the user's folder sets the carried copy aside; the application itself is never written to),
+add them again or a newer edition (the user's copy is read before the carried one), and go back to the
+carried copy. Without a carried folder (in development) they are added like the elevation model.
 
 Adding is all or nothing: the files are put together in a staging folder beside the real one and take
 its place only when every check has passed, so a run that is called off, fails or is cut short by the
@@ -178,18 +180,31 @@ def is_carried(pack_id: str, carried: Path | None) -> bool:
     return carried is not None and pack_id in CARRIED_PACKS
 
 
+SET_ASIDE = ".set-aside-{pack}"                # in the user's folder: the carried copy of that pack is not used
+
+
+def is_set_aside(folder: Path, pack_id: str) -> bool:
+    return (folder / SET_ASIDE.format(pack=pack_id)).exists()
+
+
 def shelf_of(folder: Path, part_id: str, carried: Path | None = None) -> Path:
-    """The folder a part is read from: the application's own for a part it carries, else the user's."""
-    return carried if is_carried(PACK_OF_PART[part_id], carried) else folder
+    """The folder a part is read from: the user's when the user added it; else the application's own for a part it
+    carries, unless the user set that aside; else the user's (where it is missing)."""
+    pack_id = PACK_OF_PART[part_id]
+    if (folder / part_id).exists() or not is_carried(pack_id, carried) or is_set_aside(folder, pack_id):
+        return folder
+    return carried
 
 
 def part_status(folder: Path, part_id: str, carried: Path | None = None) -> dict:
     """{"id", "state": "missing" | "ok" | "broken", "carried", "edition", "verified", "added", "problem"} of one part."""
     part = PARTS[part_id]
-    folder = shelf_of(folder, part_id, carried)
+    shelf = shelf_of(folder, part_id, carried)
+    from_carried = carried is not None and shelf == carried
+    folder = shelf
     here = folder / part_id
     base = {"id": part_id, "title": part.title, "dataset": part.dataset, "number": part.number, "agency": part.agency,
-            "download": part.download, "note": part.note, "carried": is_carried(PACK_OF_PART[part_id], carried),
+            "download": part.download, "note": part.note, "carried": from_carried,
             "direct": part.direct, "directEdition": part.direct_edition}
     if not here.exists():
         return {**base, "state": "missing"}
@@ -240,8 +255,14 @@ def pack_status(folder: Path, pack_id: str, carried: Path | None = None) -> dict
     pack = PACKS[pack_id]
     parts = [part_status(folder, part_id, carried) for part_id in pack.parts]
     offered = not is_withheld(pack_id)
+    comes = is_carried(pack_id, carried)
     return {"id": pack_id, "name": pack.name, "usedFor": pack.used_for, "offered": offered,
-            "available": offered and all(p["state"] == "ok" for p in parts), "carried": is_carried(pack_id, carried), "parts": parts}
+            "available": offered and all(p["state"] == "ok" for p in parts),
+            "carried": comes and all(p["carried"] for p in parts),           # what is read is the application's own
+            "comesWith": comes,                                             # the application has a copy to go back to
+            "setAside": comes and is_set_aside(folder, pack_id),
+            "own": any((folder / part_id).exists() for part_id in pack.parts),   # the user added some of it
+            "parts": parts}
 
 
 def statuses(folder: Path, carried: Path | None = None) -> list:
@@ -642,9 +663,6 @@ def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_versi
                 if is_withheld(PACK_OF_PART[part.id]):
                     outcome.problems.append({"source": path.name, "error": f"這個版本不提供{part.title}的圖資，沒有加裝。"})
                     continue
-                if is_carried(PACK_OF_PART[part.id], carried):
-                    outcome.problems.append({"source": path.name, "error": f"{part.title}程式已經附上了，不用加裝。"})
-                    continue
                 if part.id in taken:            # the other parts in this source still go in
                     outcome.problems.append({"source": path.name, "error": f"{part.title}這次給了兩份，只用了第一份。"})
                     continue
@@ -661,23 +679,44 @@ def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_versi
         outcome.problems.append({"source": path.name, "error": f"讀「{path.name}」時出了問題，可能是檔案損壞，請重新下載。（{type(error).__name__}）"})
 
 
-def remove(folder: Path, pack_id: str, carried: Path | None = None) -> list:
-    """Removes a pack's parts. Gives the parts that were there. Raises Busy when another copy is adding, and
-    IntakeError for a pack the application carries."""
-    if is_carried(pack_id, carried):
-        raise IntakeError(f"{PACKS[pack_id].name}是程式附上的圖資，不能移除。")
+def _remove_own(folder: Path, pack_id: str) -> list:
+    """The user's own parts of a pack, gone. Gives which were there. Under the lock."""
     removed = []
-    if not folder.exists():
-        return removed
-    with _locked(folder):
-        for part_id in PACKS[pack_id].parts:
-            here = folder / part_id
-            if here.exists():
-                aside = Path(tempfile.mkdtemp(prefix=f"{STAGING}{part_id}-", dir=folder))
-                here.rename(aside / part_id)   # out of the way at once; a stopped run's leftover is a staging folder
-                shutil.rmtree(aside, ignore_errors=True)
-                removed.append(part_id)
+    for part_id in PACKS[pack_id].parts:
+        here = folder / part_id
+        if here.exists():
+            aside = Path(tempfile.mkdtemp(prefix=f"{STAGING}{part_id}-", dir=folder))
+            here.rename(aside / part_id)       # out of the way at once; a stopped run's leftover is a staging folder
+            shutil.rmtree(aside, ignore_errors=True)
+            removed.append(part_id)
     return removed
+
+
+def remove(folder: Path, pack_id: str, carried: Path | None = None) -> list:
+    """Removes a pack: the user's own parts, and for one the application carries, its copy is set aside too, so the
+    pack is as if never added. Gives the parts no longer read as they were. Raises Busy when another copy is adding."""
+    comes = is_carried(pack_id, carried)
+    if not comes and not folder.exists():
+        return []
+    folder.mkdir(parents=True, exist_ok=True)
+    with _locked(folder):
+        removed = _remove_own(folder, pack_id)
+        if comes and not is_set_aside(folder, pack_id):
+            (folder / SET_ASIDE.format(pack=pack_id)).write_text("", encoding="utf-8")
+            removed = list(PACKS[pack_id].parts)
+    return removed
+
+
+def restore(folder: Path, pack_id: str, carried: Path | None = None) -> list:
+    """Back to the copy the application comes with: the user's own parts removed, the carried copy no longer set
+    aside. Gives the parts read anew. Raises IntakeError for a pack the application does not carry, Busy as `remove`."""
+    if not is_carried(pack_id, carried):
+        raise IntakeError(f"{PACKS[pack_id].name}沒有程式附上的版本可以恢復。")
+    folder.mkdir(parents=True, exist_ok=True)
+    with _locked(folder):
+        _remove_own(folder, pack_id)
+        (folder / SET_ASIDE.format(pack=pack_id)).unlink(missing_ok=True)
+    return list(PACKS[pack_id].parts)
 
 
 def tidy_if_free(folder: Path) -> None:
