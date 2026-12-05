@@ -177,7 +177,6 @@ def build(arch: str, out: Path) -> Path:
     mac.add_fonts(resources)                          # where the engine looks on macOS; add_drawn moves them for Windows
     for source, folder in mac.DATA.items():
         copy(WORK / source, resources / "data" / folder / Path(source).name)
-    mac.add_carried(resources)
     add_drawn(resources, version)
     if mac.shipped_added_data(resources):
         sys.exit(f"the program would carry data the user adds: {mac.shipped_added_data(resources)}")

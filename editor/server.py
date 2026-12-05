@@ -83,8 +83,8 @@ def world_codes() -> list:
 
 
 def pack_report() -> dict:
-    """The data sets beyond the core (added by the user, or carried), and how each stands, for the page."""
-    return {"packs": packs.statuses(catalog.PACKS_FOLDER, catalog.CARRIED_FOLDER)}
+    """The data sets beyond the core (installed by the user), and how each stands, for the page."""
+    return {"packs": packs.statuses(catalog.PACKS_FOLDER)}
 
 
 def source_paths(given) -> list:
@@ -395,8 +395,7 @@ class Handler(BaseHTTPRequestHandler):
                         if watch.cancelled:
                             raise Cancelled()
                     try:
-                        outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True,
-                                            catalog.CARRIED_FOLDER)
+                        outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True)
                     except BaseException as error:      # called off or failed: the parts finished before stay added, what they replaced is stale
                         if getattr(error, "partial", None):
                             prepare.forget(error.partial.changed)
@@ -430,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 take_turn(engine.Watch())
                 try:
-                    prepare.forget(packs.remove(catalog.PACKS_FOLDER, pack, catalog.CARRIED_FOLDER))
+                    prepare.forget(packs.remove(catalog.PACKS_FOLDER, pack))
                 finally:
                     ENGINE.release()
             finally:

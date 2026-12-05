@@ -42,7 +42,7 @@ def render(given: dict, out: Path, dpi: int, cat: catalog.Catalog | None = None,
     normalized = recipes.normalize(given, cat, catalog.load_world().codes if catalog.WORLD_FILE.exists() else [])
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
-    drawn, missing = packs.drawable(normalized, catalog.PACKS_FOLDER, catalog.CARRIED_FOLDER)
+    drawn, missing = packs.drawable(normalized, catalog.PACKS_FOLDER)
     job = translate.build(drawn, cat, out, dpi, canvas)
     job.meta["missingPacks"] = missing
     engine.stage(STAGE_DRAWING)

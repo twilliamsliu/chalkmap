@@ -26,13 +26,6 @@ class DevelopmentTest(unittest.TestCase):
         p = paths.resolve({paths.PACKS_VARIABLE: "/tmp/none"}, HOME, WORKSPACE, "darwin")
         self.assertEqual((p.packs, p.elevation.parents[1]), (Path("/tmp/none"), Path("/tmp/none")))
 
-    def test_nothing_is_carried_unless_said(self):
-        # In development the rivers are added like the elevation model; the page tests may give a carried folder.
-        self.assertIsNone(paths.resolve({}, HOME, WORKSPACE, "darwin").carried)
-        p = paths.resolve({paths.CARRIED_VARIABLE: "/tmp/carried"}, HOME, WORKSPACE, "darwin")
-        self.assertEqual(p.carried, Path("/tmp/carried"))
-        self.assertEqual(p.river_channels, Path("/tmp/carried/river-channels/riverpoly.shp"))
-        self.assertEqual(p.elevation, p.packs / "elevation" / "dem_20m.tif")
 
     def test_the_state_folder_can_be_put_elsewhere(self):
         # The page tests give each file a folder of its own, so each starts as a first launch would.
@@ -58,19 +51,16 @@ class InstalledTest(unittest.TestCase):
         self.assertNotIn(p.cache, p.packs.parents)                 # emptying the cache keeps them
 
     def test_the_faults_are_never_the_applications(self):
-        # Their licence does not allow the program to carry them, even with a carried folder named.
-        p = paths.resolve({**self.ENV, paths.CARRIED_VARIABLE: "/tmp/c"}, HOME, WORKSPACE, "darwin")
+        # Their licence does not allow the program to carry them.
+        p = paths.resolve(self.ENV, HOME, WORKSPACE, "darwin")
         self.assertEqual(p.faults, p.packs / "faults" / "fault_lines.geojson")
         self.assertNotIn(Path(self.ENV[paths.RESOURCES_VARIABLE]), p.faults.parents)
 
-    def test_the_rivers_come_with_the_application(self):
+    def test_the_rivers_are_the_users_to_install(self):
         p = paths.resolve(self.ENV, HOME, WORKSPACE, "darwin")
-        root = Path(self.ENV[paths.RESOURCES_VARIABLE])
-        self.assertEqual(p.carried, root / "data" / "packs")
-        self.assertEqual(p.river_channels, p.carried / "river-channels" / "riverpoly.shp")
-        self.assertEqual(p.river_tributaries, p.carried / "river-tributaries" / "riverlin.shp")
-        # Not to be put elsewhere: what the application carries is what it was built with.
-        self.assertEqual(paths.resolve({**self.ENV, paths.CARRIED_VARIABLE: "/tmp/c"}, HOME, WORKSPACE, "darwin").carried, p.carried)
+        self.assertEqual(p.river_channels, p.packs / "river-channels" / "riverpoly.shp")
+        self.assertEqual(p.river_tributaries, p.packs / "river-tributaries" / "riverlin.shp")
+        self.assertNotIn(Path(self.ENV[paths.RESOURCES_VARIABLE]), p.river_channels.parents)
 
     def test_nothing_is_written_inside_the_application(self):
         # The application may be read-only, and replacing it for an update must not lose anything.

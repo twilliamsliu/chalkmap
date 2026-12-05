@@ -11,9 +11,8 @@ The active faults are withheld (`WITHHELD_PACKS`): their layer file is only what
 day the agency publishes the lines; until then a map that asks for them is drawn without them and says so,
 and a file of them is not taken.
 
-The rivers are put in the same way when the application is built, into a folder of its own inside it
-(`carried`): read like an added pack, never added to or removed. Without a carried folder (in
-development) they are added like the elevation model.
+The rivers are added in the same way, from the agency's zips or from a Chalkmap data pack (`geomaps.datapack`).
+Nothing beyond the core comes inside the application: every data set is the user's to install, update and remove.
 
 Adding is all or nothing: the files are put together in a staging folder beside the real one and take
 its place only when every check has passed, so a run that is called off, fails or is cut short by the
@@ -136,9 +135,8 @@ PACKS = {p.id: p for p in (
 LAYER_PACKS = (("contours", "elevation"), ("relief", "elevation"), ("rivers", "rivers"))      # a recipe's section -> the pack it needs
 OVERLAY_PACKS = (("fault", "faults"),)         # an overlay (catalog.OVERLAYS, with those it brings along) -> the pack it needs
 PACK_OF_PART = {part_id: pack.id for pack in PACKS.values() for part_id in pack.parts}
-# The packs the application comes with. The Water Resources Agency answered on 27 November 2026 (case
-# 11511017) that its river data sets are under the open licence, whatever their description said.
-CARRIED_PACKS = ("rivers",)
+# The Water Resources Agency answered on 27 November 2026 (case 11511017) that its river data sets are under the
+# open licence, whatever their description said: they may be passed on, as a Chalkmap data pack among others.
 # The packs this version does not offer: never drawn, never added, not shown where data is added (module docstring).
 WITHHELD_PACKS = ("faults",)
 
@@ -173,23 +171,12 @@ def _looks(folder: Path, part_id: str, manifest: dict) -> tuple | None:
     return tuple(looks)
 
 
-def is_carried(pack_id: str, carried: Path | None) -> bool:
-    """Whether the application comes with the pack: it is one it carries, and there is a carried folder."""
-    return carried is not None and pack_id in CARRIED_PACKS
-
-
-def shelf_of(folder: Path, part_id: str, carried: Path | None = None) -> Path:
-    """The folder a part is read from: the application's own for a part it carries, else the user's."""
-    return carried if is_carried(PACK_OF_PART[part_id], carried) else folder
-
-
-def part_status(folder: Path, part_id: str, carried: Path | None = None) -> dict:
-    """{"id", "state": "missing" | "ok" | "broken", "carried", "edition", "verified", "added", "problem"} of one part."""
+def part_status(folder: Path, part_id: str) -> dict:
+    """{"id", "state": "missing" | "ok" | "broken", "edition", "verified", "added", "problem"} of one part."""
     part = PARTS[part_id]
-    folder = shelf_of(folder, part_id, carried)
     here = folder / part_id
     base = {"id": part_id, "title": part.title, "dataset": part.dataset, "number": part.number, "agency": part.agency,
-            "download": part.download, "note": part.note, "carried": is_carried(PACK_OF_PART[part_id], carried),
+            "download": part.download, "note": part.note,
             "direct": part.direct, "directEdition": part.direct_edition}
     if not here.exists():
         return {**base, "state": "missing"}
@@ -235,27 +222,27 @@ def is_withheld(pack_id: str) -> bool:
     return pack_id in WITHHELD_PACKS
 
 
-def pack_status(folder: Path, pack_id: str, carried: Path | None = None) -> dict:
+def pack_status(folder: Path, pack_id: str) -> dict:
     """What the program says of a pack. A withheld one is not available, whatever its folder holds."""
     pack = PACKS[pack_id]
-    parts = [part_status(folder, part_id, carried) for part_id in pack.parts]
+    parts = [part_status(folder, part_id) for part_id in pack.parts]
     offered = not is_withheld(pack_id)
     return {"id": pack_id, "name": pack.name, "usedFor": pack.used_for, "offered": offered,
-            "available": offered and all(p["state"] == "ok" for p in parts), "carried": is_carried(pack_id, carried), "parts": parts}
+            "available": offered and all(p["state"] == "ok" for p in parts), "parts": parts}
 
 
-def statuses(folder: Path, carried: Path | None = None) -> list:
-    return [pack_status(folder, pack_id, carried) for pack_id in PACKS]
+def statuses(folder: Path) -> list:
+    return [pack_status(folder, pack_id) for pack_id in PACKS]
 
 
-def available(folder: Path, pack_id: str, carried: Path | None = None) -> bool:
-    return not is_withheld(pack_id) and all(part_status(folder, part_id, carried)["state"] == "ok" for part_id in PACKS[pack_id].parts)
+def available(folder: Path, pack_id: str) -> bool:
+    return not is_withheld(pack_id) and all(part_status(folder, part_id)["state"] == "ok" for part_id in PACKS[pack_id].parts)
 
 
-def source_line(folder: Path, pack_id: str, carried: Path | None = None) -> str:
-    """What a map credits for a pack: the agency, and the edition of what was added or carried."""
+def source_line(folder: Path, pack_id: str) -> str:
+    """What a map credits for a pack: the agency, and the edition of what was added."""
     pack = PACKS[pack_id]
-    editions = [(PARTS[p].title, (manifest_of(shelf_of(folder, p, carried), p) or {}).get("edition")) for p in pack.parts]
+    editions = [(PARTS[p].title, (manifest_of(folder, p) or {}).get("edition")) for p in pack.parts]
     labels = [label for _, label in editions if label]
     if not labels:
         return f"{pack.source}（{pack.default_edition}）"
@@ -273,10 +260,10 @@ def needs(recipe: dict) -> list:
                                *(pack for key, pack in OVERLAY_PACKS if key in overlays)]))
 
 
-def drawable(recipe: dict, folder: Path, carried: Path | None = None) -> tuple:
+def drawable(recipe: dict, folder: Path) -> tuple:
     """(the recipe as it can be drawn here, the packs it needs that are not added). A layer whose pack is
     missing is left out of the drawing; the recipe itself keeps it, so it comes back once the pack is added."""
-    missing = [pack for pack in needs(recipe) if not available(folder, pack, carried)]
+    missing = [pack for pack in needs(recipe) if not available(folder, pack)]
     drawn = dict(recipe)
     for layer, pack in LAYER_PACKS:
         if pack in missing:
@@ -607,7 +594,7 @@ SOURCE_FAULTS = (OSError, zlib.error, NotImplementedError, struct.error, ValueEr
 
 
 def add(sources: list, folder: Path, step: Callable[[str], None], app_version: str,
-        accept_unverified: bool = False, carried: Path | None = None) -> Outcome:
+        accept_unverified: bool = False) -> Outcome:
     """Adds the data sets found in `sources` (paths to zips, .tifs or folders), each source on its own:
     one that cannot be used is a problem in the outcome and does not stop the others.
 
@@ -615,14 +602,13 @@ def add(sources: list, folder: Path, step: Callable[[str], None], app_version: s
     nothing half-done is left. Parts finished before then stay added: the error raised carries the outcome
     so far as `partial`, so the caller can say so and forget what those parts replaced. Editions the program
     does not know are not added unless `accept_unverified`: they come back in `unverified`, for the user to be asked.
-    A part of a pack the application carries (`carried`) is not added: the user is told it is there already.
     """
     outcome, taken = Outcome(), set()
     try:
         with _locked(folder):
             tidy(folder)
             for path in sources:
-                _add_source(Path(path), folder, step, app_version, accept_unverified, outcome, taken, carried)
+                _add_source(Path(path), folder, step, app_version, accept_unverified, outcome, taken)
     except Busy as error:
         outcome.problems.append({"source": "", "error": str(error)})
     except BaseException as error:
@@ -632,7 +618,7 @@ def add(sources: list, folder: Path, step: Callable[[str], None], app_version: s
 
 
 def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_version: str, accept_unverified: bool,
-                outcome: Outcome, taken: set, carried: Path | None = None) -> None:
+                outcome: Outcome, taken: set) -> None:
     lists = {"added": outcome.added, "already": outcome.already, "unverified": outcome.unverified}
     try:
         with intake.open_source(path) as source:
@@ -641,9 +627,6 @@ def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_versi
                 part = PART_OF_KIND[found.kind]
                 if is_withheld(PACK_OF_PART[part.id]):
                     outcome.problems.append({"source": path.name, "error": f"這個版本不提供{part.title}的圖資，沒有加裝。"})
-                    continue
-                if is_carried(PACK_OF_PART[part.id], carried):
-                    outcome.problems.append({"source": path.name, "error": f"{part.title}程式已經附上了，不用加裝。"})
                     continue
                 if part.id in taken:            # the other parts in this source still go in
                     outcome.problems.append({"source": path.name, "error": f"{part.title}這次給了兩份，只用了第一份。"})
@@ -661,11 +644,8 @@ def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_versi
         outcome.problems.append({"source": path.name, "error": f"讀「{path.name}」時出了問題，可能是檔案損壞，請重新下載。（{type(error).__name__}）"})
 
 
-def remove(folder: Path, pack_id: str, carried: Path | None = None) -> list:
-    """Removes a pack's parts. Gives the parts that were there. Raises Busy when another copy is adding, and
-    IntakeError for a pack the application carries."""
-    if is_carried(pack_id, carried):
-        raise IntakeError(f"{PACKS[pack_id].name}是程式附上的圖資，不能移除。")
+def remove(folder: Path, pack_id: str) -> list:
+    """Removes a pack's parts. Gives the parts that were there. Raises Busy when another copy is adding."""
     removed = []
     if not folder.exists():
         return removed

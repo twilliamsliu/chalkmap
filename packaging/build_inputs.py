@@ -4,13 +4,13 @@
     python3 packaging/build_inputs.py pack --label 2026.12 [--out DIST]     one zip, from this workspace
     python3 packaging/build_inputs.py unpack ZIP [--into WORKSPACE] [--sha256 HEX]
 
-The program needs data made from the agencies' downloads (prep/), the agencies' river zips it carries, and its fonts.
+The program needs data made from the agencies' downloads (prep/), the agencies' river zips its data pack holds, and its fonts.
 None of them is in the repository; the workspace around it holds them (docs/DEVELOPMENT.md). This puts exactly what
 packaging/build_mac.py and build_windows.py read from the workspace into one zip, with a list of every file and its
 SHA-256 inside, so that anyone (and an automatic build) can build the program from the repository and that archive
 alone. Unpacking checks every file against the list, and the archive against a checksum when one is given.
 
-Everything in it is already carried by the program, under the same terms: the government's open data under OGDL 1.0
+Everything in it is passed on by the program or its data packs, under the same terms: the government's open data under OGDL 1.0
 with its sources in DATA-SOURCES.md, Natural Earth in the public domain, the fonts under the SIL Open Font License with
 their licence files. Nothing a user adds (the elevation model) or nothing withheld (the faults) is in it.
 """
@@ -33,7 +33,7 @@ ARCHIVE_NAME = "chalkmap-build-inputs-{label}.zip"      # published as the relea
 def inputs(workspace: Path = WORKSPACE) -> list:
     """The workspace's files the builds read, as paths relative to the workspace."""
     found = [Path("data/work") / source for source in mac.DATA]
-    found += [source.relative_to(WORKSPACE) for source in mac.CARRIED_SOURCES]
+    found += [source.relative_to(WORKSPACE) for source in mac.RIVER_SOURCES]
     fonts = mac.FONTS.relative_to(WORKSPACE)
     for folder in mac.FONT_FOLDERS:
         found += [fonts / folder / file.name for file in sorted((workspace / fonts / folder).iterdir())

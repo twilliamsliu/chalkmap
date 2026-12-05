@@ -555,57 +555,6 @@ class OverlayPackTest(unittest.TestCase):
             self.assertEqual(overlay.pack, named.get(owner, ""), overlay.key)
 
 
-class CarriedTest(unittest.TestCase):
-    """The rivers as the application carries them: in a folder of its own, read-only, beside the user's."""
-
-    def setUp(self):
-        self.here = folder()
-        self.addCleanup(shutil.rmtree, self.here, ignore_errors=True)
-        self.packs, self.carried = self.here / "packs", self.here / "carried"
-        channels = pf.shapefile(self.here / "src" / "riverpoly", "riverpoly", "channels")
-        tributaries = pf.shapefile(self.here / "src" / "riverlin", "riverlin", "tributaries")
-        self.sources = [channels, tributaries]
-        packs.add(self.sources, self.carried, lambda what: None, "build", True)     # as the build puts them in
-
-    def test_the_rivers_carried_are_available_with_nothing_added(self):
-        status = packs.pack_status(self.packs, "rivers", self.carried)
-        self.assertTrue(status["available"])
-        self.assertTrue(status["carried"])
-        self.assertTrue(all(part["state"] == "ok" and part["carried"] for part in status["parts"]))
-        self.assertTrue(packs.available(self.packs, "rivers", self.carried))
-        self.assertFalse(packs.pack_status(self.packs, "elevation", self.carried)["carried"])
-        self.assertFalse(packs.available(self.packs, "elevation", self.carried))
-
-    def test_without_a_carried_folder_nothing_is_carried(self):
-        self.assertFalse(packs.pack_status(self.packs, "rivers")["carried"])
-        self.assertFalse(packs.available(self.packs, "rivers"))
-
-    def test_a_map_with_rivers_draws_them_and_credits_the_carried_files(self):
-        recipe = {"base": "taiwan", "rivers": {"show": True}, "contours": {"show": False}}
-        drawn, missing = packs.drawable(recipe, self.packs, self.carried)
-        self.assertEqual((drawn["rivers"]["show"], missing), (True, []))
-        self.assertTrue(packs.source_line(self.packs, "rivers", self.carried).startswith("河川：經濟部水利署（"))
-        self.assertEqual([p["id"] for p in packs.statuses(self.packs, self.carried)], ["elevation", "rivers", "faults"])
-
-    def test_rivers_dropped_on_the_program_are_not_added_again(self):
-        outcome = packs.add(self.sources, self.packs, lambda what: None, "test", True, self.carried)
-        self.assertEqual(outcome.added, [])
-        self.assertEqual(len(outcome.problems), 2)
-        self.assertTrue(all("程式已經附上" in p["error"] for p in outcome.problems), outcome.problems)
-        self.assertFalse((self.packs / "river-channels").exists())
-
-    def test_rivers_the_user_added_before_give_way_to_the_carried(self):
-        packs.add(self.sources, self.packs, lambda what: None, "earlier", True)
-        status = packs.pack_status(self.packs, "rivers", self.carried)
-        self.assertTrue(status["carried"])
-        self.assertEqual(packs.shelf_of(self.packs, "river-channels", self.carried), self.carried)
-
-    def test_the_carried_rivers_cannot_be_removed(self):
-        with self.assertRaises(intake.IntakeError):
-            packs.remove(self.packs, "rivers", self.carried)
-        self.assertTrue((self.carried / "river-channels" / "riverpoly.shp").exists())
-
-
 class DamagedAndOddTest(unittest.TestCase):
     """What a damaged download, an odd folder or a hostile archive does: always a message, never a fault."""
 

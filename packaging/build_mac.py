@@ -34,7 +34,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 from geomaps import packs, prepare                 # noqa: E402  what the added data sets' files and prepared layers are called
 from geomaps.catalog import OVERLAYS                 # noqa: E402  the overlay files the application carries
-from geomaps.paths import CHANNELS_AT, FAULTS_AT, TRIBUTARIES_AT       # noqa: E402
+from geomaps.paths import FAULTS_AT       # noqa: E402
 WORKSPACE = REPO.parent
 # The application is Chalkmap.app, as the project is named; what the Finder, the Dock and the menus show is its
 # Traditional Chinese name, from its only localisation (LSHasLocalizedDisplayName, zh-Hant.lproj/InfoPlist.strings).
@@ -77,8 +77,7 @@ for template in templates.offered(cat, world):
         pass
 """
 # Not names_ (they depend on the view), nor anything of the elevation model. The rivers are cut for their templates.
-PREPARED_KINDS = ("area_", "towns_", "overlay_", "climate_", "world_", "graticule_", *(f"{kind}_" for part in (CHANNELS_AT[0], TRIBUTARIES_AT[0])
-                                                     for kind in prepare.KINDS_OF_PART[part]))
+PREPARED_KINDS = ("area_", "towns_", "overlay_", "climate_", "world_", "graticule_")
 # Overlays the application does not carry. The active faults are withheld in this version (geomaps/packs.py):
 # their file is not licensed to be passed on (DATA-SOURCES.md).
 NOT_CARRIED = (FAULTS_AT[1],)
@@ -91,9 +90,9 @@ DATA = {"territory/county_regions.geojson": "territory", "territory/town_regions
         "world/countries.geojson": "world", "climate/climate_normals.json": "climate",
         "stations/station_normals.json": "stations",
         **{f"overlays/{name}": "overlays" for name in dict.fromkeys(overlay.file for overlay in OVERLAYS) if name not in NOT_CARRIED}}
-# The agency's own downloads of the rivers, put in as a user would add them (geomaps/packs.py), into the
-# application's carried folder (Resources/data/packs, as geomaps.paths has it). Each must be a known edition.
-CARRIED_SOURCES = [WORKSPACE / "data/raw/rivers/riverpoly.zip", WORKSPACE / "data/raw/rivers/rivertrib.zip"]
+# The agency's own downloads of the rivers: not in the application, but made into a data pack beside it
+# (packaging/build_packs.py). Each must be a known edition.
+RIVER_SOURCES = [WORKSPACE / "data/raw/rivers/riverpoly.zip", WORKSPACE / "data/raw/rivers/rivertrib.zip"]
 # Parts of the Python runtime the editor never imports: its test suite, Tk, IDLE, pip, C headers.
 PYTHON_UNUSED = ["include", "share", "bin/idle3*", "bin/pip*", "bin/pydoc3*", "bin/python3*-config",
                  "lib/python3.*/test", "lib/python3.*/idlelib", "lib/python3.*/tkinter", "lib/python3.*/turtledemo",
@@ -161,8 +160,6 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 - 交通部中央氣象署 [2026] [月平均-地面測站資料（C-B0027-001）；氣象測站基本資料（C-B0074-001），2026 年 11 月下載]（有人氣象站 1991–2020 年月平均）
 - 國家科學及技術委員會 [2026] [網格化觀測溫度月資料、網格化觀測雨量月資料]（由國家災害防救科技中心開放資料服務下載；算成 1991–2020 年平均）
 - 外交部 [2026] [外交部全球資訊網地區與國家中英文名稱對照表，2026 年 11 月下載]
-- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 {numbers[river-channels]}，見下方「河川圖資的授權」）
-- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（資料集 {numbers[river-tributaries]}，見下方「河川圖資的授權」）
 
 此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。
 
@@ -171,12 +168,15 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 本程式畫出的每一張地圖，下方都印有所用圖資的提供機關與版本，以及「依政府資料開放授權條款第 1 版利用」的字樣。
 這一行不能關掉：條款要求由開放資料做成的衍生物也要標示來源。把地圖再放進講義、簡報或網頁時，請保留這一行。
 
-### 使用者自己加裝的資料（不隨程式散布）
+### 使用者自己安裝的圖資（不包含在這個應用程式裡）
 
-地形（數值地形模型）的圖資**不包含在這個應用程式裡**。使用者自行向機關取得後，在「圖資管理」加裝；
-本程式只在使用者的電腦上讀取、檢查與轉換，不會散布這些資料，也不會連上網路下載。
+地形與河川的圖資**不包含在這個應用程式裡**。使用者在「圖資管理」自行安裝、更新或移除：
+可以自己向機關下載後加裝；河川也可以安裝本程式另外提供的「河川圖資包」（機關檔案原樣封裝，附自己的授權說明）。
+本程式只在使用者的電腦上讀取、檢查與轉換，不會連上網路下載。
 
 - 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]（資料集 {numbers[elevation]}）
+- 經濟部水利署 [2020] [河川河道，檔案日期 2020 年 10 月]（資料集 {numbers[river-channels]}，見下方「河川圖資的授權」）
+- 經濟部水利署 [2020] [河川支流，檔案日期 2020 年 10 月]（資料集 {numbers[river-tributaries]}，見下方「河川圖資的授權」）
 
 活動斷層（經濟部地質調查及礦業管理中心）這個版本不提供：機關的斷層線資料沒有提供下載，授權也沒有明確涵蓋再散布。
 
@@ -202,7 +202,7 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 「用以提供各政府機關及受政府機關委託計畫之民間機構、團體或學術單位使用」，兩者不一致。
 作者於 2026 年 11 月 16 日去函經濟部水利署詢問，水利署於 2026 年 11 月 27 日回覆（案件編號 11511017）：
 這兩項圖資都依「政府資料開放授權條款－第 1 版」開放，使用者可依該條款使用，不限目的、時間及地域；
-資料集說明的不一致之處，水利署將調整。本程式因此附上這兩份河川資料。
+資料集說明的不一致之處，水利署將調整。本程式因此另外提供這兩份河川資料的圖資包。
 
 ### 其他
 
@@ -212,12 +212,12 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 
 - 縣市界線：依地區（臺灣本島、澎湖、金門、馬祖等）拆開，並加上人口數與人口密度欄位。
 - 數值地形模型（使用者加裝時，在使用者的電腦上）：高度四捨五入為整數公尺，格網與範圍不變。
-- 河川河道、河川支流：檔案原樣附上，未修改；出圖時才裁切，並把同名的河道合併。
+- 河川河道、河川支流：圖資包裡是機關檔案原樣，未修改；出圖時才裁切，並把同名的河道合併。
 - 世界各國：加上中文國名與所屬洲別。國名依外交部對照表，表中沒有的沿用 Natural Earth 的中文名。
   下列六個是本程式自行設定的課堂慣用稱呼，不是外交部對照表或 Natural Earth 的用語：臺灣（TWN）、中國（CHN）、南韓（KOR）、北韓（PRK）、美國（USA）、英國（GBR）。
   錫亞琴冰川（KAS，爭議地區）不標名稱。國界依 Natural Earth 的畫法，它以各地實際管轄的現況為準。
-- 為了加快第一次出圖，應用程式裡附有幾個範本預先算好的行政區圖層、河川圖層與範本縮圖，都是由上列隨程式附上的圖資依上述方式做出來的衍生物。
-  需要地形的範本，縮圖是在使用者加裝後才在使用者的電腦上畫出來的。
+- 為了加快第一次出圖，應用程式裡附有幾個範本預先算好的行政區圖層與範本縮圖，都是由上列隨程式附上的圖資依上述方式做出來的衍生物。
+  需要地形或河川的範本，縮圖是在使用者安裝圖資後才在使用者的電腦上畫出來的。
 
 ## 聲明
 
@@ -342,21 +342,6 @@ def add_fonts(resources: Path) -> None:
             copy(file, resources / "licenses/fonts" / folder / file.name)     # what the program says of the font's own licence
 
 
-def add_carried(resources: Path) -> None:
-    """Puts the rivers in, from the agency's own zips, as the program adds data: checked, with their manifests.
-    Stops the build unless both parts go in as editions the program knows."""
-    carried = resources / "data/packs"
-    outcome = packs.add(CARRIED_SOURCES, carried, lambda what: None, "build")
-    added = {entry["part"]: entry["verified"] for entry in outcome.added}
-    wanted = {part for pack in packs.CARRIED_PACKS for part in packs.PACKS[pack].parts}
-    if outcome.problems or outcome.unverified or set(added) != wanted or not all(added.values()):
-        sys.exit(f"the rivers did not go in as known editions: {outcome.as_json()}")
-    (carried / packs.LOCK).unlink(missing_ok=True)       # nothing is added inside the application: no lock to keep
-    # Adding keeps a user's own folders to the user; the application's are read by every account on the Mac.
-    for path in [carried, *carried.rglob("*")]:
-        path.chmod(0o755 if path.is_dir() else 0o644)
-
-
 def add_drawn(resources: Path, version: str) -> None:
     """Draws each template once with the bundle's own data, and keeps what that leaves behind.
 
@@ -366,8 +351,7 @@ def add_drawn(resources: Path, version: str) -> None:
     installed program will name them (geomaps.templates, geomaps.prepare): it runs here as if installed.
     """
     with tempfile.TemporaryDirectory(prefix="chalkmap-build-") as cache:
-        # A packs folder of its own, empty: the builder's own added data must not end up in the application.
-        # The rivers are read from the application's carried folder, put in before (add_carried).
+        # A packs folder of its own, empty: the builder's own installed data must not end up in the application.
         subprocess.run([sys.executable, "-c", DRAW_TEMPLATES, str(REPO), str(resources / "data/thumbnails"), version], check=True, timeout=DRAW_SECONDS,
                        env={**os.environ, "CHALKMAP_RESOURCES": str(resources), "CHALKMAP_CACHE": cache,
                             "CHALKMAP_PACKS": str(Path(cache) / "no-packs")})
@@ -376,9 +360,9 @@ def add_drawn(resources: Path, version: str) -> None:
                 copy(file, resources / "data/prepared" / file.name)
 
 
-# Names of files made from the data sets a user adds (the elevation model), which must never be in the
-# application. Taken from geomaps.packs (the files) and geomaps.prepare (the layers cut from them), which say what they are.
-ADDED_PARTS = [part for part in packs.PARTS.values() if packs.PACK_OF_PART[part.id] not in packs.CARRIED_PACKS]
+# Names of files made from the data sets a user installs (the elevation model, the rivers), which must never be in
+# the application. Taken from geomaps.packs (the files) and geomaps.prepare (the layers cut from them), which say what they are.
+ADDED_PARTS = list(packs.PARTS.values())
 ADDED_DATA_NAMES = tuple(sorted({Path(name).stem for part in ADDED_PARTS for name in part.files}
                                 | {f"{kind}_" for part in ADDED_PARTS for kind in prepare.KINDS_OF_PART[part.id]}))
 
@@ -486,7 +470,6 @@ def build(runtime: Path, out: Path) -> Path:
     add_fonts(resources)
     for source, folder in DATA.items():
         copy(WORK / source, resources / "data" / folder / Path(source).name)
-    add_carried(resources)
     add_drawn(resources, version)
     if shipped_added_data(resources):
         sys.exit(f"the application would carry data the user adds: {shipped_added_data(resources)}")

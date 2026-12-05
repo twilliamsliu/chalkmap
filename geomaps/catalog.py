@@ -22,9 +22,8 @@ ELEVATION_FILE = PATHS.elevation
 RIVER_CHANNELS_FILE = PATHS.river_channels
 RIVER_TRIBUTARIES_FILE = PATHS.river_tributaries
 PACKS_FOLDER = PATHS.packs                    # the data sets the user has added (geomaps.packs)
-CARRIED_FOLDER = PATHS.carried               # the data sets the application comes with, laid out the same way
 OVERLAYS_FOLDER = PATHS.overlays
-FAULTS_FILE = PATHS.faults                    # the active faults' pack: withheld in this version (geomaps.packs), never carried
+FAULTS_FILE = PATHS.faults                    # the active faults' pack: withheld in this version (geomaps.packs)
 CLIMATE_FILE = PATHS.overlays.parent / "climate" / "climate_normals.json"   # prep/climate.py
 STATIONS_FILE = PATHS.overlays.parent / "stations" / "station_normals.json"  # prep/stations.py
 SOURCE_STATIONS = "測站氣候：中央氣象署（各站 1991–2020 年月平均，部分測站較晚設站）"
@@ -95,18 +94,18 @@ def factories() -> dict:
 
 def source_elevation() -> str:
     """The elevation model's source line, with the edition of the one the user added."""
-    return packs.source_line(PACKS_FOLDER, "elevation", CARRIED_FOLDER)
+    return packs.source_line(PACKS_FOLDER, "elevation")
 
 
 def source_rivers() -> str:
     """The rivers' source line. The agency gives the river files no edition and no year of survey: the date
     is that of the files it serves."""
-    return packs.source_line(PACKS_FOLDER, "rivers", CARRIED_FOLDER)
+    return packs.source_line(PACKS_FOLDER, "rivers")
 
 
 def source_faults() -> str:
     """The active faults' source line, with the edition of the layer file added. Withheld in this version: never drawn."""
-    return packs.source_line(PACKS_FOLDER, "faults", CARRIED_FOLDER)
+    return packs.source_line(PACKS_FOLDER, "faults")
 
 
 # Layers drawn over a map of Taiwan, each from a file in the overlays folder that the program carries
@@ -132,7 +131,7 @@ class Overlay:
     @property
     def source(self) -> str:
         """The line of sources it adds: one drawn from an added data set names the edition added."""
-        return packs.source_line(PACKS_FOLDER, self.pack, CARRIED_FOLDER) if self.pack else self.credit
+        return packs.source_line(PACKS_FOLDER, self.pack) if self.pack else self.credit
 
 
 SOURCE_TRANSPORT = "道路、軌道：內政部國土測繪中心（2024–2026 年版）"
