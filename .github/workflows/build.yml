@@ -1,6 +1,8 @@
 # Builds and tests Chalkmap on macOS and Windows from this repository alone: what is not in it (the engine, Python,
 # the data and fonts) is downloaded and checked against packaging/pins.json (packaging/fetch.py).
-# A tag v* also publishes both programs to that tag's release, with their SHA-256 and a provenance attestation.
+# A tag v* also publishes both programs, plain and full (with the data packs), to that tag's release, with their
+# SHA-256 and a provenance attestation. The packs themselves are published once in a release of their own
+# (geomaps/packs.py PACKS_RELEASE), not with every version.
 #
 # Only GitHub's own actions are used, each pinned to a commit.
 name: build
@@ -42,11 +44,18 @@ jobs:
         run: python3 packaging/build_mac.py --python ../tools/python-build-standalone/unpacked/python --out ../dist
       - name: Check the built program
         run: dist/Chalkmap.app/Contents/MacOS/Chalkmap --check dist/check-mac.png
+      - name: Data packs, and the full download
+        working-directory: repo
+        run: |
+          python3 packaging/build_packs.py --out ../dist/packs
+          python3 packaging/build_full.py ../dist/chalkmap-*-mac-arm64.zip ../dist/packs/*.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: chalkmap-mac
           path: |
             dist/chalkmap-*-mac-arm64.zip
+            dist/chalkmap-*-mac-arm64-full.zip
+            dist/packs/chalkmap-pack-*.zip
             dist/check-mac.png
 
   windows:
@@ -73,11 +82,18 @@ jobs:
           $check = Start-Process -FilePath dist\Chalkmap\Chalkmap.exe -ArgumentList '--check', "$PWD\dist\check-windows.png" -PassThru -Wait -RedirectStandardOutput dist\check-windows.txt
           Get-Content dist\check-windows.txt
           if ($check.ExitCode -ne 0) { throw "the check ended with $($check.ExitCode)" }
+      - name: The full download
+        working-directory: repo
+        shell: pwsh
+        run: |
+          python packaging/build_packs.py --out ../dist/packs
+          python packaging/build_full.py (Get-Item ../dist/chalkmap-*-windows-x64.zip).FullName (Get-Item ../dist/packs/*.zip).FullName
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: chalkmap-windows
           path: |
             dist/chalkmap-*-windows-x64.zip
+            dist/chalkmap-*-windows-x64-full.zip
             dist/check-windows.png
             dist/check-windows.txt
 

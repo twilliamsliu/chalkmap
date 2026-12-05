@@ -83,18 +83,19 @@ The step-by-step guide in Traditional Chinese, with updating and removing the ap
 
 ## Add data packs
 
-The elevation data is not bundled, and the program never downloads anything. For contours or shaded
-relief, get it from the agency once and add it in the program (**圖資管理**, the data manager on the left of the
-template wall, or **檔案 → 加裝圖資⋯**). Drag the downloaded file into the window; a zip does not need
+The rivers and the elevation data are not part of the program: you install, update and remove them,
+and the program never downloads anything. The data manager (**圖資管理**, on the left of the template
+wall, or **檔案 → 加裝圖資⋯**) shows each one's download address to copy. Drag the downloaded file into the window; a zip does not need
 to be unpacked. The program checks and converts it on your Mac and keeps it in
 `~/Library/Application Support/Chalkmap/packs`, where updates leave it alone.
 
 | For | Agency | What to look for |
 |---|---|---|
+| Rivers and their names | 經濟部水利署 (Water Resources Agency) | The Chalkmap river pack on the releases page (about 43 MB, the agency's files unchanged), or data sets **25781** and **25780** on data.gov.tw |
 | Contours and shaded relief | 內政部地政司 (Department of Land Administration, Ministry of the Interior) | 全臺灣20公尺網格數值地形模型DTM資料, data set **178729** on data.gov.tw: the whole-island file (不分幅), a zip of about 250 MB |
 
-Search for the data set's number or name yourself (the data manager copies either with a click); this
-project does not link to downloads. An edition the program does not know is accepted after a warning
+To download once, the releases page also has a full download: the program and the data packs that may be
+passed on; unpack it and drag the packs into the data manager. An edition the program does not know is accepted after a warning
 if it passes the checks, and the map's source line then names the edition you added.
 
 **Active faults are not offered in this version.** The Geological Survey and Mining Management Agency's
@@ -143,9 +144,9 @@ python3 editor/server.py          # then open the address it prints (it carries 
 
 It listens on 127.0.0.1 only, port 8765 or the next free one.
 
-The elevation model is not part of the program: a user gets it from the agency and adds it (圖資管理,
-`geomaps/packs.py`). The rivers come with the application, but in development they are added the same
-way. The active faults are withheld in this version (`WITHHELD_PACKS` in `geomaps/packs.py`): their
+The elevation model and the rivers are not part of the program: the user installs, updates and removes
+them (圖資管理, `geomaps/packs.py`), the rivers from a Chalkmap data pack (`packaging/build_packs.py`) or
+the agency's own zips. The active faults are withheld in this version (`WITHHELD_PACKS` in `geomaps/packs.py`): their
 file is refused, and a map that asks for them is drawn without them. For a development workspace, add
 the downloads kept in `data/raw/` once:
 

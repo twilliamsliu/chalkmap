@@ -1,6 +1,6 @@
-// The data sets beyond the core (geomaps/packs.py): the elevation model, which a user gets and adds, the rivers,
-// which the application comes with, and the active faults, which this version does not offer. The dialog that says
-// where to get one and adds it, and what the rest of the page asks of them: which are there, which a recipe needs,
+// The data sets beyond the core (geomaps/packs.py), each the user's to install, update and remove: the elevation
+// model and the rivers; and the active faults, which this version does not offer. The dialog that says
+// where to get one and installs it, and what the rest of the page asks of them: which are there, which a recipe needs,
 // and the note beside the sheet when a map draws one not added.
 import { el } from "./elements.js";
 import { $, dom, s } from "./state.js";

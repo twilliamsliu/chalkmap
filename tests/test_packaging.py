@@ -15,6 +15,9 @@ spec = importlib.util.spec_from_file_location("build_mac", REPO / "packaging/bui
 build_mac = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_mac)
 sys.modules["build_mac"] = build_mac                    # as the other build scripts import it
+spec = importlib.util.spec_from_file_location("build_full", REPO / "packaging/build_full.py")
+build_full = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build_full)
 spec = importlib.util.spec_from_file_location("build_packs", REPO / "packaging/build_packs.py")
 build_packs = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_packs)
@@ -249,3 +252,28 @@ class PinsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FullDownloadTest(unittest.TestCase):
+    def test_the_program_goes_in_as_it_is_and_the_packs_beside_it(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as folder:
+            here = Path(folder)
+            program = here / "chalkmap-1.0.0-mac-arm64.zip"
+            with zipfile.ZipFile(program, "w") as z:
+                z.writestr("Chalkmap.app/Contents/MacOS/Chalkmap", b"program")
+                link = zipfile.ZipInfo("Chalkmap.app/Contents/Frameworks/Current")
+                link.external_attr = (0o120755 << 16)                    # a symbolic link, as ditto stores it
+                z.writestr(link, b"A")
+            pack = here / "chalkmap-pack-rivers-2020.10.zip"
+            pack.write_bytes(b"PK pack")
+            (here / "out").mkdir()
+            full = build_full.build(program, [pack], here / "out")
+            self.assertEqual(full.name, "chalkmap-1.0.0-mac-arm64-full.zip")
+            with zipfile.ZipFile(full) as z:
+                names = z.namelist()
+                self.assertIn(f"{build_full.PACKS_FOLDER}/chalkmap-pack-rivers-2020.10.zip", names)
+                self.assertIn(f"{build_full.PACKS_FOLDER}/{build_full.NOTE_NAME}", names)
+                self.assertEqual(z.read(f"{build_full.PACKS_FOLDER}/chalkmap-pack-rivers-2020.10.zip"), b"PK pack")
+                self.assertEqual(z.getinfo("Chalkmap.app/Contents/Frameworks/Current").external_attr >> 16, 0o120755)
+                self.assertEqual(z.read("Chalkmap.app/Contents/MacOS/Chalkmap"), b"program")

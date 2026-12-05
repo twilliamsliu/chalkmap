@@ -40,7 +40,7 @@ const GALLERY = [
   { id: "templates", target: () => firstRow($("template-grid")), title: "選一張範本開始",
     text: "每一張都是一種常用的地圖。選最接近你要的那一張，進去以後每一項都可以再改。" },
   { id: "packs", target: () => $("open-packs-gallery"), title: "地形要自己加裝",
-    text: "畫等高線用的地形圖資不隨程式附上（河川已經附上了）。這裡會寫要去哪個機關的網站下載，下載後把檔案拖進視窗就能用，程式不會連上網路。" },
+    text: "河川、地形這些圖資由你自己安裝。這裡有每一份的下載網址可以複製，下載後把檔案拖進視窗就能用；程式不會連上網路。" },
   { id: "paper", target: () => document.querySelector(".gallery-foot"), title: "選好紙張，按「開始」",
     text: "先選紙張大小與方向，再按「開始」。接下來用「臺灣人口密度」示範，按「下一步」就幫你打開。" },
 ];

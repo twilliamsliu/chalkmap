@@ -1,5 +1,5 @@
-"""The data sets beyond the core: the elevation model, which a user adds, the rivers, which come with the
-program, and the active faults, which this version does not offer.
+"""The data sets beyond the core, each the user's to install, update and remove: the elevation model and the
+rivers; and the active faults, which this version does not offer.
 
 The program does not download anything. A user downloads the elevation model from the agency (the
 data set's name and number are below, and shown in the program) and gives the program the zip, the .tif
