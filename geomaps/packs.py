@@ -100,6 +100,10 @@ class Pack:
     parts: tuple
     source: str                                # the source line, before the edition
     default_edition: str                       # printed when nothing is added (a test, or a map not drawn)
+    # A Chalkmap data pack of it (packaging/build_packs.py), where the program's releases are: its address to copy,
+    # never a link, and its size. Empty for a data set whose terms leave passing it on to the agency.
+    bundle: str = ""
+    bundle_size: str = ""
 
 
 def _files(at: tuple, extensions: tuple) -> tuple:
@@ -127,9 +131,12 @@ PARTS = {p.id: p for p in (
          "這份資料的授權沒有明確開放再散布，所以程式不內附，要自己取得後加裝。"),
 )}
 PART_OF_KIND = {p.kind: p for p in PARTS.values()}
+# Where the Chalkmap data packs are published: a release of the program's own repository, apart from its versions.
+PACKS_RELEASE = "https://github.com/twilliamsliu/chalkmap/releases/download/packs-2026.12"
 PACKS = {p.id: p for p in (
     Pack("elevation", "地形", "等高線", ("elevation",), "高程：內政部地政司 20 公尺網格數值地形模型", "2026 年版"),
-    Pack("rivers", "河川", "河川與河名", ("river-channels", "river-tributaries"), "河川：經濟部水利署", "2020 年 10 月檔"),
+    Pack("rivers", "河川", "河川與河名", ("river-channels", "river-tributaries"), "河川：經濟部水利署", "2020 年 10 月檔",
+         bundle=f"{PACKS_RELEASE}/chalkmap-pack-rivers-2020.10.zip", bundle_size="約 43 MB"),
     Pack("faults", "活動斷層", "活動斷層圖層", ("faults",), "活動斷層：經濟部地質調查及礦業管理中心 臺灣活動斷層 GIS 查詢系統", "2021 年版"),
 )}
 LAYER_PACKS = (("contours", "elevation"), ("relief", "elevation"), ("rivers", "rivers"))      # a recipe's section -> the pack it needs
@@ -228,6 +235,7 @@ def pack_status(folder: Path, pack_id: str) -> dict:
     parts = [part_status(folder, part_id) for part_id in pack.parts]
     offered = not is_withheld(pack_id)
     return {"id": pack_id, "name": pack.name, "usedFor": pack.used_for, "offered": offered,
+            "bundle": pack.bundle, "bundleSize": pack.bundle_size,
             "available": offered and all(p["state"] == "ok" for p in parts), "parts": parts}
 
 

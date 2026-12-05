@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import re
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -13,6 +14,10 @@ REPO = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("build_mac", REPO / "packaging/build_mac.py")
 build_mac = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_mac)
+sys.modules["build_mac"] = build_mac                    # as the other build scripts import it
+spec = importlib.util.spec_from_file_location("build_packs", REPO / "packaging/build_packs.py")
+build_packs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build_packs)
 
 
 class InfoPlistTest(unittest.TestCase):
@@ -113,6 +118,22 @@ class AddedDataTest(unittest.TestCase):
             (resources / "data/prepared/channels_1.geojson").write_text("{}")         # the rivers: the user's to install
             (resources / "data/prepared/contours_1.geojson").write_text("{}")
             self.assertEqual(build_mac.shipped_added_data(resources), ["data/prepared/channels_1.geojson", "data/prepared/contours_1.geojson"])
+
+    @unittest.skipUnless(all(source.exists() for source in build_mac.RIVER_SOURCES), "needs the agencies' river zips in data/raw")
+    def test_the_river_pack_is_the_agencys_files_and_installs_as_the_edition_known(self):
+        import tempfile
+        import zipfile
+        from geomaps import packs
+        with tempfile.TemporaryDirectory() as folder:
+            pack = build_packs.build_rivers(Path(folder))          # checks itself by installing
+            self.assertEqual(pack.name, Path(packs.PACKS["rivers"].bundle).name)
+            with zipfile.ZipFile(pack) as packed:
+                for source in build_mac.RIVER_SOURCES:
+                    with zipfile.ZipFile(source) as agency:
+                        for member in agency.infolist():
+                            if not member.is_dir():
+                                self.assertEqual(packed.read(member.filename), agency.read(member), member.filename)
+                self.assertIn(build_packs.NOTE_NAME, packed.namelist())
 
     def test_takes_data_dropped_on_its_icon_without_claiming_it(self):
         data = build_mac.info_plist("1.0")["CFBundleDocumentTypes"][1]

@@ -766,3 +766,14 @@ class DirectAddressTest(unittest.TestCase):
 
     def test_the_rivers_have_none(self):
         self.assertEqual(packs.part_status(folder(), "river-channels")["direct"], "")
+
+
+class DataPackAddressTest(unittest.TestCase):
+    def test_the_rivers_have_a_data_pack_to_copy_the_address_of(self):
+        status = packs.pack_status(folder(), "rivers")
+        self.assertTrue(status["bundle"].startswith("https://github.com/twilliamsliu/chalkmap/releases/download/"))
+        self.assertTrue(status["bundle"].endswith(".zip"))
+        self.assertTrue(status["bundleSize"])
+
+    def test_the_elevation_model_is_left_to_the_agency(self):
+        self.assertEqual(packs.pack_status(folder(), "elevation")["bundle"], "")
