@@ -150,7 +150,7 @@ class NotHostedTest(unittest.TestCase):
 
 
 class CarriedServerTest(unittest.TestCase):
-    """The rivers as the application carries them: there from the start; removed, added again, restored."""
+    """The rivers as the application carries them: there from the start, never added again or removed."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -182,17 +182,15 @@ class CarriedServerTest(unittest.TestCase):
         elevation = next(p for p in report["packs"] if p["id"] == "elevation")
         self.assertEqual((elevation["available"], elevation["carried"]), (False, False))
 
-    def test_the_rivers_are_removed_added_again_and_restored(self) -> None:
-        # One run, in order: the server's packs folder is shared by this class's tests.
-        status, answer = self.ask("POST", "/api/packs/remove", {"pack": "rivers"})
-        self.assertEqual(status, 200)
-        self.assertEqual((self.rivers(answer)["available"], self.rivers(answer)["setAside"]), (False, True))
-        self.assertTrue((self.carried / "river-channels" / "riverpoly.shp").exists())
+    def test_rivers_dropped_on_the_window_are_not_added(self) -> None:
         status, answer = self.ask("POST", "/api/packs/add", {"job": "carried-add", "paths": [str(s) for s in self.sources], "accept": True})
-        self.assertEqual((status, len(answer["added"])), (200, 2), answer.get("problems"))
-        self.assertEqual((self.rivers(answer)["available"], self.rivers(answer)["own"]), (True, True))
-        status, answer = self.ask("POST", "/api/packs/restore", {"pack": "rivers"})
-        self.assertEqual(status, 200)
-        self.assertEqual((self.rivers(answer)["carried"], self.rivers(answer)["own"], self.rivers(answer)["setAside"]), (True, False, False))
-        status, answer = self.ask("POST", "/api/packs/restore", {"pack": "elevation"})
+        self.assertEqual((status, answer["added"]), (200, []))
+        self.assertTrue(all("程式已經附上" in p["error"] for p in answer["problems"]))
+        self.assertFalse((self.here / "packs" / "river-channels").exists())
+
+    def test_the_rivers_cannot_be_removed(self) -> None:
+        status, answer = self.ask("POST", "/api/packs/remove", {"pack": "rivers"})
         self.assertEqual(status, 403)
+        self.assertIn("程式附上", answer["error"])
+        self.assertTrue(self.rivers(answer)["available"])
+        self.assertTrue((self.carried / "river-channels" / "riverpoly.shp").exists())
