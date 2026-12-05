@@ -24,7 +24,8 @@ sealed class EditorForm : Form
 {
     public const string RecipeExtension = "chalkmap";
     static readonly string[] RecipeExtensions = [RecipeExtension, "geomap", "json"];   // .geomap: recipe files saved until 0.18.0
-    static readonly string[] DataExtensions = ["zip", "tif", "tiff"];                     // and folders (geomaps/intake.py)
+    // And folders (geomaps/intake.py). A .csv is the list of addresses some data sets' pages offer: added, it is told for what it is.
+    static readonly string[] DataExtensions = ["zip", "tif", "tiff", "csv"];
     const long LargestRecipeBytes = 200_000;                           // the server takes a request of at most 256 KB
     static readonly TimeSpan LeavingAnswer = TimeSpan.FromSeconds(1);  // how long the page has to say whether it has changes
     static readonly TimeSpan SaveStart = TimeSpan.FromSeconds(3);      // how long a save asked for on closing has to reach its dialog

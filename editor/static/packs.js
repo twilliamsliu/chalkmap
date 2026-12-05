@@ -11,6 +11,8 @@ import { tell } from "./store.js";
 import { post } from "./wait.js";
 import { getFromServer, postJson } from "./api.js";
 import { packsDrawn } from "./layers-controls.js";
+import { copyButton } from "./copy.js";
+import { openGuide } from "./pack-guide.js";
 
 const ADD_PATIENCE_MS = 15 * 60 * 1000;     // the elevation model takes about a quarter of a minute; a slow disk, more
 const REMOVE_PATIENCE_MS = 15 * 60 * 1000;  // removing waits for a drawing or an export under way to finish
@@ -18,7 +20,6 @@ const CONFIRM_MS = 4000;                    // how long "確定移除？" waits 
 const STATE_WORDS = { ok: "已加裝", missing: "還沒加裝", broken: "有問題" };
 const DRAWS = { elevation: "等高線與地形暈渲", rivers: "河川", faults: "活動斷層" };     // what is not drawn without each
 
-const COPIED_MS = 2000;                     // how long a keyword button says it was copied
 const packsNow = () => s.options?.packs ?? [];
 export const packNamed = (id) => packsNow().find((pack) => pack.id === id);
 export const available = (id) => packNamed(id)?.available === true;
@@ -61,55 +62,31 @@ function whereFrom(part) {
     ...(part.note && !part.carried ? [part.note] : [])]);
 }
 
-// Puts text on the clipboard. The web view lets a page do so on a click; failing that, the old way, from a field.
-// The field goes beside `from`, in its dialog: outside a modal dialog the page cannot be selected. Focus comes back to `from`.
-export async function copyText(text, from = null) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const field = el("textarea", { class: "copy-field", "aria-hidden": "true", readonly: true });
-    field.value = text;
-    (from?.closest("dialog") ?? document.body).append(field);
-    field.select();
-    let done = false;
-    try { done = document.execCommand("copy"); } catch { done = false; }
-    field.remove();
-    from?.focus();
-    return done;
-  }
-}
-
-// A word to search for, as a button that copies it: the data set's name, and its number on data.gov.tw.
-function keyword(text, what) {
-  const label = el("span", { class: "pack-keyword-text", text });
-  const mark = el("span", { class: "pack-keyword-mark", text: "複製" });
-  const asks = `複製${what}：${text}`;
-  const button = el("button", { type: "button", class: "pack-keyword", title: `複製${what}，貼到搜尋欄`, "aria-label": asks }, [label, mark]);
-  let timer = null;
-  button.addEventListener("click", async () => {
-    const done = await copyText(text, button);
-    mark.textContent = done ? "已複製" : "沒有複製";
-    button.setAttribute("aria-label", `${mark.textContent}：${text}`);
-    button.dataset.copied = String(done);
-    clearTimeout(timer);
-    timer = setTimeout(() => { mark.textContent = "複製"; button.setAttribute("aria-label", asks); delete button.dataset.copied; }, COPIED_MS);
-  });
-  return button;
-}
-
 function keywords(part) {
   if (part.carried) return null;
   return el("div", { class: "pack-keywords" }, [
     el("span", { class: "pack-keywords-label", text: part.number ? "到「政府資料開放平臺」搜尋：" : "搜尋：" }),
-    keyword(part.dataset, "資料集名稱"), ...(part.number ? [keyword(part.number, "資料集編號")] : []),
+    copyButton(part.dataset, "資料集名稱"), ...(part.number ? [copyButton(part.number, "資料集編號")] : []),
+  ]);
+}
+
+// The file's own address, for a data set whose page offers only a list of addresses: copied, never a link, so that it
+// is pasted where a browser downloads it. With the way to find it on the agency's site, for when it has moved.
+function directLine(part) {
+  if (part.carried || !part.direct) return null;
+  const guide = el("button", { type: "button", class: "quiet pack-guide-open", text: "下載不了？看怎麼在政府網站找到這個檔案" });
+  guide.addEventListener("click", () => openGuide(part));
+  return el("div", { class: "pack-direct" }, [
+    el("p", { class: "pack-direct-lead" }, [`或直接下載檔案（${part.directEdition}）：複製下面的網址，`, el("b", { text: "貼到瀏覽器的網址列" }), "，就會開始下載 zip。"]),
+    copyButton(part.direct, "下載網址", "pack-direct-address"),
+    guide,
   ]);
 }
 
 function partLine(part) {
   return el("li", { class: "pack-part", "data-state": part.state }, [
     el("div", { class: "pack-part-head" }, [el("span", { class: "pack-part-name", text: part.title }), el("span", { class: "pack-part-state", text: partState(part) })]),
-    whereFrom(part), keywords(part),
+    whereFrom(part), keywords(part), directLine(part),
   ].filter(Boolean));
 }
 

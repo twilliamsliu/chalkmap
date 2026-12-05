@@ -383,6 +383,38 @@ select {
 .pack-keyword-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .pack-keyword-mark { padding: 0.05rem 0.35rem; font-size: 0.92em; color: var(--on-accent); background: var(--accent); border-radius: calc(var(--radius-small) - 2px); }
 .pack-keyword[data-copied="false"] .pack-keyword-mark { background: var(--warn); }
+/* The file's own address (packs.js directLine): long, so it wraps within its button instead of being cut. */
+.pack-direct { display: grid; gap: 0.35rem; margin-top: 0.45rem; padding: 0.6rem 0.7rem; background: var(--sunken); border-radius: var(--radius-small); }
+.pack-direct-lead { margin: 0; font-size: var(--text-xs); line-height: 1.55; color: var(--soft-text); }
+.pack-direct-lead b { color: var(--text); }
+.pack-direct-address { justify-self: start; font-size: var(--text-xs); }
+.pack-direct-address .pack-keyword-text { white-space: normal; overflow-wrap: anywhere; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-weight: 500; text-align: left; }
+.pack-guide-open { justify-self: start; font-size: var(--text-xs); text-decoration: underline; text-underline-offset: 0.2em; }
+/* The guide to finding a file on the agency's site (pack-guide.js): a step's words beside a sketch of what to look for. */
+#pack-guide { width: 44rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+.guide-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-4); }
+.guide-step { display: grid; grid-template-columns: 1fr 15rem; gap: 1rem; align-items: center; padding-top: var(--space-2); border-top: 1px dashed var(--line); }
+.guide-step:first-child { border-top: 0; padding-top: 0; }
+.guide-text h3 { margin: 0 0 0.3rem; font-size: var(--text-sm); font-weight: 650; }
+.guide-text p { margin: 0 0 0.4rem; font-size: var(--text-xs); line-height: 1.6; color: var(--soft-text); }
+.guide-text b { color: var(--text); }
+.guide-picture { width: 100%; height: auto; stroke: none; }      /* not the icons' outline (svg, above): each shape says its own */
+.guide-picture text { font: 600 9px var(--font-ui); stroke: none; }
+.g-frame { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+.g-fold, .g-grid { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.g-bar, .g-head { fill: var(--sunken); }
+.g-field, .g-line { fill: var(--line); }
+.g-row { fill: var(--sunken); }
+.g-row-hi { fill: var(--accent-soft); }
+.g-chip { fill: var(--muted); }
+.g-hi { fill: var(--accent); }
+.guide-picture .g-title { font-size: 10px; fill: var(--text); }
+.g-small, .g-strong { fill: var(--text); }
+.g-faint { fill: var(--muted); }
+.g-chip-text, .g-hi-text { fill: var(--on-accent); }
+.g-chip-text-dark { fill: var(--text); }
+.g-arrow { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 720px) { .guide-step { grid-template-columns: 1fr; } }
 .copy-field { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; -webkit-user-select: text; user-select: text; }
 .packs-result { display: grid; gap: 0.3rem; }
 .packs-result:empty { display: none; }

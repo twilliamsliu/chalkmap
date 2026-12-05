@@ -69,7 +69,9 @@ final class EditorWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownlo
     static let recipeExtension = "chalkmap"
     static let recipeExtensions = [recipeExtension, "geomap", "json"]       // .geomap: recipe files saved until 0.18.0
     static let layerExtensions = ["kml", "kmz", "gpx", "geojson", "json", "csv", "txt", "tsv", "zip"]   // a layer of the user's own (geomaps/userdata.py)
-    static let dataExtensions = ["zip", "tif", "tiff"]          // and folders: what the agencies' downloads come as (geomaps/intake.py)
+    // And folders: what the agencies' downloads come as (geomaps/intake.py). A .csv is the list of addresses some data
+    // sets' pages offer instead: added, it is told for what it is.
+    static let dataExtensions = ["zip", "tif", "tiff", "csv"]
     static let largestRecipeBytes = 200_000                     // the server takes a request of at most 256 KB
     static let leavingAnswerSeconds = 1.0                       // how long the page has to say whether it has changes
     static let saveStartSeconds = 3.0                           // how long a save asked for on closing has to reach its panel

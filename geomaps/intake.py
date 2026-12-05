@@ -183,6 +183,24 @@ def open_source(path: Path) -> Source:
         raise IntakeError(f"讀不到「{path.name}」：{error.strerror or error}") from error
 
 
+# A data set's page on data.gov.tw may offer only a CSV listing its files and their addresses (the elevation model's
+# does): what a user downloads first. Said for what it is, and what to do with it.
+ADDRESS_LIST_COLUMNS = ("圖資名稱", "連結網址")
+ADDRESS_LIST_PEEK = 4096                        # bytes read to tell: the header row is all it takes
+ADDRESS_LIST = ("「{name}」是政府資料開放平臺上的下載清單，不是圖資本身。用 Excel 或記事本打開它，"
+                "複製「不分幅」那一列的「連結網址」，貼到瀏覽器的網址列下載 zip，再把那個 zip 加裝進來。")
+
+
+def _is_address_list(path: Path) -> bool:
+    try:
+        with open(path, "rb") as f:
+            head = f.read(ADDRESS_LIST_PEEK).decode("utf-8-sig", errors="replace")
+    except OSError:
+        return False
+    first = head.splitlines()[0] if head else ""
+    return all(column in first for column in ADDRESS_LIST_COLUMNS)
+
+
 def _open_source(path: Path) -> Source:
     if not path.exists():
         raise IntakeError(f"找不到「{path.name}」，可能已經被移走或刪除。")
@@ -196,6 +214,8 @@ def _open_source(path: Path) -> Source:
         return Source(path, _tif_members(path))
     if suffix in GEOJSON_EXTENSIONS:
         return Source(path, [_file_member(path, path.name)])
+    if suffix == ".csv" and _is_address_list(path):
+        raise IntakeError(ADDRESS_LIST.format(name=path.name))
     if suffix in SHAPEFILE_EXTENSIONS:
         raise IntakeError(f"「{path.name}」是一組檔案中的一個。請把下載的 zip，或解壓縮後的整個資料夾拖進來。")
     raise IntakeError(f"「{path.name}」不是能加裝的圖資。可以加裝的是機關網站下載的 zip、.tif、.json，或解壓縮後的資料夾。")

@@ -104,6 +104,19 @@ class IntakeTest(unittest.TestCase):
         (self.here / "stuff" / "readme.txt").write_text("hi")
         self.assertIn("認不出", self.refused(self.here / "stuff"))
 
+    def test_the_platforms_list_of_addresses_is_told_for_what_it_is(self):
+        # data.gov.tw offers the elevation model as a small CSV of its files' addresses, not the data.
+        listing = self.here / "全臺灣20公尺網格數值地形模型DTM資料.csv"
+        listing.write_text("\ufeff圖資名稱,製作說明,圖資類型,圖資坐標系統,年度,連結網址\n"
+                           "不分幅_台灣20MDEM(2026),航空攝影測量,數值高程模型資料,TWD97,2026年,https://example.invalid/x.zip\n", encoding="utf-8")
+        said = self.refused(listing)
+        self.assertIn("下載清單", said)
+        self.assertIn("不分幅", said)
+        self.assertNotIn("example.invalid", said)                      # what a file says is never shown as an address to go to
+        other = self.here / "towns.csv"
+        other.write_text("鄉鎮,人口\n大安區,300000\n", encoding="utf-8")
+        self.assertIn("不是能加裝的圖資", self.refused(other))
+
     def test_the_ministrys_map_sheets_are_told_apart_from_the_whole_island(self):
         (self.here / "sheets").mkdir()
         (self.here / "sheets" / "96232030dem.grd").write_bytes(b"x")
@@ -792,3 +805,15 @@ class StatusTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DirectAddressTest(unittest.TestCase):
+    def test_the_elevation_model_has_its_files_address_to_copy(self):
+        status = packs.part_status(folder(), "elevation")
+        self.assertTrue(status["direct"].startswith("https://www.tgos.tw/"))
+        self.assertIn("不分幅", status["direct"])
+        self.assertTrue(status["direct"].endswith(".zip"))
+        self.assertEqual(status["directEdition"], "2026 年版")
+
+    def test_the_rivers_have_none(self):
+        self.assertEqual(packs.part_status(folder(), "river-channels")["direct"], "")

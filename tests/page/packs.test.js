@@ -31,11 +31,24 @@ test("a locked template's Start shows where to get its data, and starts nothing"
   for (const number of ["178729", "25781", "25780"]) check(text.includes(number), `data set ${number} is named`);
   check(result().includes("河川"), `says what was come for: ${result()}`);
   // The words to search for are buttons that copy them: the data set's name, and its number.
-  const words = [...$("packs").querySelectorAll('[data-pack="elevation"] .pack-keyword')];
+  const words = [...$("packs").querySelectorAll('[data-pack="elevation"] .pack-keywords .pack-keyword')];
   equal(words.map((w) => w.querySelector(".pack-keyword-text").textContent), ["全臺灣20公尺網格數值地形模型DTM資料", "178729"], "the elevation model's words");
   words[1].click();
   await until(() => words[1].dataset.copied, "the copy");
   equal([words[1].dataset.copied, words[1].querySelector(".pack-keyword-mark").textContent], ["true", "已複製"], "said copied");
+  // The elevation model's file has its own address: a button that copies it, never a link; and a guide for when it moved.
+  const direct = $("packs").querySelector('[data-pack="elevation"] .pack-direct-address');
+  check(direct && direct.tagName === "BUTTON" && direct.textContent.includes("不分幅"), "the file's address is a copy button");
+  check(!$("packs").querySelector('[data-pack="elevation"] a[href]'), "no link to a site");
+  direct.click();
+  await until(() => direct.dataset.copied, "the address copied");
+  $("packs").querySelector('[data-pack="elevation"] .pack-guide-open').click();
+  await until(() => $("pack-guide").open, "the guide");
+  const search = [...$("pack-guide-search").querySelectorAll(".pack-keyword-text")].map((b) => b.textContent);
+  equal(search, ["https://data.gov.tw/dataset/178729", "全臺灣20公尺網格數值地形模型DTM資料", "178729"], "what to search for, to copy");
+  check(!$("pack-guide").querySelector("a[href]") && $("pack-guide").querySelectorAll("svg.guide-picture").length === 4, "four sketches, no links");
+  $("pack-guide-done").click();
+  check(!$("pack-guide").open && $("packs").open, "closing the guide leaves the data dialog open");
   check(!$("packs").querySelector('[data-pack="faults"]') && !text.includes("活動斷層"), "the faults are not offered");
   card("density").click();
   equal($("start-template").textContent, "開始", "a template with its data starts as before");

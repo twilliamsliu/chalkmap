@@ -87,6 +87,10 @@ class Part:
     limit: int                                 # bytes its largest file may be
     known: dict                                # checksum of the downloaded file that says the edition -> the edition
     note: str = ""                             # said with where to get it, when there is more to say
+    # The file's own address, for a data set whose page offers only a list of addresses (a CSV): shown to be copied,
+    # never as a link, with the edition it is. When the agency moves it, the guide to finding it (pack-guide.js) is left.
+    direct: str = ""
+    direct_edition: str = ""
 
 
 @dataclass(frozen=True)
@@ -109,7 +113,9 @@ SHAPEFILE = ("shp", "shx", "dbf", "prj", "cpg")
 PARTS = {p.id: p for p in (
     Part(paths.ELEVATION_AT[0], "elevation", "數值地形模型", "全臺灣20公尺網格數值地形模型DTM資料", "178729", "內政部地政司",
          "「不分幅」全臺的 GeoTIFF（zip，約 250 MB）", _files(paths.ELEVATION_AT, ("tif", "tfw")), 2 * GB,
-         {"f05912e2233b40497c1b9d7f469893f668823f72005a949e9634ce69303d0e3f": "2026 年版"}),
+         {"f05912e2233b40497c1b9d7f469893f668823f72005a949e9634ce69303d0e3f": "2026 年版"},
+         direct="https://www.tgos.tw/MDE/VirtualDir_TC/Product/915aa7e9-d952-4cec-8bf3-aca264254e9b/不分幅_全台20MDEM(2026).zip",
+         direct_edition="2026 年版"),
     Part(paths.CHANNELS_AT[0], "channels", "河道", "河川河道", "25781", "經濟部水利署", "SHP 格式（zip，約 20 MB）",
          _files(paths.CHANNELS_AT, SHAPEFILE), 512 << 20,
          {"15b0393ec4d565b53de68538ec2a7842cb187bab856129f015902c3120e9497d": "2020 年 10 月檔"}),
@@ -183,7 +189,8 @@ def part_status(folder: Path, part_id: str, carried: Path | None = None) -> dict
     folder = shelf_of(folder, part_id, carried)
     here = folder / part_id
     base = {"id": part_id, "title": part.title, "dataset": part.dataset, "number": part.number, "agency": part.agency,
-            "download": part.download, "note": part.note, "carried": is_carried(PACK_OF_PART[part_id], carried)}
+            "download": part.download, "note": part.note, "carried": is_carried(PACK_OF_PART[part_id], carried),
+            "direct": part.direct, "directEdition": part.direct_edition}
     if not here.exists():
         return {**base, "state": "missing"}
     manifest = manifest_of(folder, part_id)

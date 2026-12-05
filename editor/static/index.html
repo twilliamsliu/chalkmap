@@ -235,7 +235,7 @@
   <!-- The data sets a user downloads and adds: the elevation model; the rivers come with the program (geomaps/packs.py). -->
   <dialog id="packs" class="settings packs" aria-labelledby="packs-title">
     <h2 id="packs-title" class="settings-title">圖資管理</h2>
-    <p class="settings-note packs-lead">河川的圖資程式已經附上。地形的圖資不隨程式附上，要自己到「政府資料開放平臺」取得；程式不會連上網路。按下面的資料集名稱或編號就會複製，貼到搜尋欄找，下載後把檔案<b>拖進這個視窗</b>，或按「選擇檔案⋯」。zip 不用先解壓縮。</p>
+    <p class="settings-note packs-lead">河川的圖資程式已經附上。地形的圖資不隨程式附上，要自己下載一次；程式不會連上網路。複製下面的下載網址貼到瀏覽器，下載後把檔案<b>拖進這個視窗</b>，或按「選擇檔案⋯」。zip 不用先解壓縮。</p>
     <div id="packs-list" class="packs-list"></div>
     <div id="packs-result" class="packs-result" role="status" aria-live="polite"></div>
     <div class="settings-foot">
@@ -243,6 +243,90 @@
       <button type="button" id="packs-done" class="primary settings-done">關閉</button>
     </div>
     <button type="button" class="dialog-x" data-closes="packs-done" aria-label="關閉" title="關閉（Esc）">✕</button>
+  </dialog>
+
+  <!-- How to find the elevation model's file on the agency's site (pack-guide.js). The pictures are sketches, not
+       copies of the site: they stay true when its look changes, as long as what to look for stays the same. -->
+  <dialog id="pack-guide" class="settings pack-guide" aria-labelledby="pack-guide-title">
+    <h2 id="pack-guide-title" class="settings-title">在政府網站找到地形的檔案</h2>
+    <p class="settings-note">政府的網站改版時，畫面可能跟這裡畫的不一樣，但要找的東西相同：資料集裡的下載清單，以及清單裡名稱有「不分幅」的那一列。</p>
+    <ol class="guide-steps">
+      <li class="guide-step">
+        <div class="guide-text">
+          <h3>1. 打開資料集的頁面</h3>
+          <p>複製下面的網址貼到瀏覽器；或到「政府資料開放平臺」搜尋資料集名稱、編號。</p>
+          <div id="pack-guide-search" class="pack-keywords"></div>
+        </div>
+        <svg class="guide-picture" viewBox="0 0 240 130" role="img" aria-label="資料集頁面的示意圖：標題下方有一列 CSV 的下載按鈕">
+          <rect class="g-frame" x="1" y="1" width="238" height="128" rx="6"/>
+          <rect class="g-bar" x="1" y="1" width="238" height="16" rx="6"/>
+          <rect class="g-field" x="40" y="5" width="160" height="8" rx="4"/>
+          <text class="g-title" x="14" y="38">全臺灣20公尺網格數值地形模型…</text>
+          <rect class="g-line" x="14" y="46" width="150" height="5" rx="2"/>
+          <rect class="g-line" x="14" y="56" width="120" height="5" rx="2"/>
+          <rect class="g-row" x="14" y="74" width="212" height="26" rx="4"/>
+          <text class="g-small" x="22" y="91">下載清單</text>
+          <rect class="g-chip" x="120" y="80" width="30" height="14" rx="3"/>
+          <text class="g-chip-text" x="126" y="91">CSV</text>
+          <rect class="g-hi" x="160" y="78" width="58" height="18" rx="4"/>
+          <text class="g-hi-text" x="176" y="91">下載</text>
+        </svg>
+      </li>
+      <li class="guide-step">
+        <div class="guide-text">
+          <h3>2. 下載那份 CSV</h3>
+          <p>只有幾 KB，是一份<b>下載清單</b>，不是地形資料本身，不能直接加裝。</p>
+        </div>
+        <svg class="guide-picture" viewBox="0 0 240 130" role="img" aria-label="一個很小的 CSV 檔案的示意圖">
+          <path class="g-frame" d="M86 14h52l20 20v82H86z"/>
+          <path class="g-fold" d="M138 14v20h20"/>
+          <rect class="g-chip" x="98" y="70" width="48" height="18" rx="3"/>
+          <text class="g-chip-text" x="111" y="83">CSV</text>
+          <text class="g-small" x="104" y="106">約 5 KB</text>
+        </svg>
+      </li>
+      <li class="guide-step">
+        <div class="guide-text">
+          <h3>3. 打開清單，複製「不分幅」那一列的網址</h3>
+          <p>用 Excel 或記事本打開。名稱寫著「<b>不分幅</b>」的那一列（通常在最後）就是全臺一個檔案的版本，複製它「<b>連結網址</b>」那一欄。其他列是各縣市分開的檔案，不要用。</p>
+        </div>
+        <svg class="guide-picture" viewBox="0 0 240 130" role="img" aria-label="清單的示意圖：最後一列不分幅的連結網址被標出來">
+          <rect class="g-frame" x="1" y="1" width="238" height="128" rx="4"/>
+          <rect class="g-head" x="1" y="1" width="238" height="20" rx="4"/>
+          <text class="g-small" x="8" y="15">圖資名稱</text>
+          <text class="g-small" x="150" y="15">連結網址</text>
+          <line class="g-grid" x1="140" y1="1" x2="140" y2="129"/>
+          <text class="g-faint" x="8" y="38">分幅_臺南市20MDEM</text>
+          <text class="g-faint" x="8" y="58">分幅_臺東縣20MDEM</text>
+          <text class="g-faint" x="8" y="78">⋯</text>
+          <rect class="g-line" x="150" y="32" width="80" height="5" rx="2"/>
+          <rect class="g-line" x="150" y="52" width="80" height="5" rx="2"/>
+          <rect class="g-row-hi" x="3" y="96" width="234" height="24" rx="3"/>
+          <text class="g-strong" x="8" y="112">不分幅_台灣20MDEM</text>
+          <rect class="g-hi" x="146" y="100" width="88" height="16" rx="3"/>
+          <text class="g-hi-text" x="160" y="112">複製這一格</text>
+        </svg>
+      </li>
+      <li class="guide-step">
+        <div class="guide-text">
+          <h3>4. 貼到瀏覽器的網址列，下載 zip，再加裝</h3>
+          <p>會下載一個約 250 MB 的 zip。回到「圖資管理」把它拖進視窗，或按「選擇檔案⋯」。zip 不用先解壓縮。</p>
+        </div>
+        <svg class="guide-picture" viewBox="0 0 240 130" role="img" aria-label="把網址貼到瀏覽器網址列、下載得到 zip 的示意圖">
+          <rect class="g-frame" x="1" y="1" width="238" height="60" rx="6"/>
+          <rect class="g-hi" x="14" y="16" width="212" height="22" rx="11"/>
+          <text class="g-hi-text" x="28" y="31">貼上：https://www.tgos.tw/⋯/不分幅⋯.zip</text>
+          <path class="g-arrow" d="M120 66v22m-7-7 7 7 7-7"/>
+          <path class="g-frame" d="M98 92h34l12 12v24H98z"/>
+          <text class="g-chip-text-dark" x="108" y="120">zip</text>
+          <text class="g-small" x="152" y="116">約 250 MB</text>
+        </svg>
+      </li>
+    </ol>
+    <div class="settings-foot">
+      <button type="button" id="pack-guide-done" class="primary settings-done">回到圖資管理</button>
+    </div>
+    <button type="button" class="dialog-x" data-closes="pack-guide-done" aria-label="關閉" title="關閉（Esc）">✕</button>
   </dialog>
 
   <dialog id="shortcuts" class="settings shortcuts" aria-labelledby="shortcuts-title">
