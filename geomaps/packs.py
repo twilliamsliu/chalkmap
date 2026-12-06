@@ -458,7 +458,7 @@ def _write_manifest(staging: Path, part: Part, source: intake.Source, found: int
 def _swap(staging: Path, final: Path) -> None:
     """Puts the staging folder in the part's place; what was there is kept aside until the new one is in."""
     for file in staging.iterdir():            # on the disk before the folder takes the part's place
-        with open(file, "rb") as f:
+        with open(file, "r+b") as f:          # writable: Windows flushes only a handle that may write (macOS takes either)
             os.fsync(f.fileno())
     old = final.with_name(OLD + final.name)
     shutil.rmtree(old, ignore_errors=True)
@@ -648,6 +648,9 @@ def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_versi
                 lists[what].append(entry)
     except IntakeError as error:
         outcome.problems.append({"source": path.name, "error": str(error)})
+    except OSError as error:                  # the computer's own refusal (a disk, a permission): said as it is, not as a bad file
+        outcome.problems.append({"source": path.name, "error": f"處理「{path.name}」時，電腦回報錯誤：{error.strerror or error}（{type(error).__name__}"
+                                                               f"{f' {error.errno}' if error.errno else ''}）"})
     except SOURCE_FAULTS as error:
         outcome.problems.append({"source": path.name, "error": f"讀「{path.name}」時出了問題，可能是檔案損壞，請重新下載。（{type(error).__name__}）"})
 

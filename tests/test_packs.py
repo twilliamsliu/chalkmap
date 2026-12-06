@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -626,6 +627,28 @@ class DamagedAndOddTest(unittest.TestCase):
         pf.shapefile(self.here / "both" / "riverlin", "riverlin", "tributaries")
         outcome = self.add(first, self.here / "both")
         self.assertEqual(sorted(a["part"] for a in outcome.added), ["river-channels", "river-tributaries"])
+
+    def test_files_are_flushed_through_a_handle_that_may_write(self):
+        # Windows refuses to flush a file opened only for reading (FlushFileBuffers needs write access): as it does here.
+        import fcntl
+        real = os.fsync
+
+        def windows_like(fd):
+            if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY:
+                raise OSError(9, "Bad file descriptor")
+            return real(fd)
+        first, _ = self.rivers("flush")
+        with mock.patch.object(packs.os, "fsync", windows_like):
+            outcome = self.add(first)
+        self.assertEqual(([a["part"] for a in outcome.added], outcome.problems), (["river-channels"], []))
+
+    def test_a_refusal_of_the_computer_is_said_as_it_is_not_as_a_damaged_file(self):
+        first, _ = self.rivers("refused")
+        with mock.patch.object(packs.os, "fsync", side_effect=OSError(13, "Permission denied")):
+            outcome = self.add(first)
+        said = outcome.problems[0]["error"]
+        self.assertIn("Permission denied", said)
+        self.assertNotIn("損壞", said)
 
     def test_the_old_part_comes_back_if_the_new_cannot_be_put_in(self):
         first, _ = self.rivers("one")
