@@ -40,7 +40,8 @@ sealed class EditorForm : Form
     readonly RecentFiles recent;
     readonly EditorServer server = new();
     readonly WebView2 web = new() { Dock = DockStyle.Fill };
-    readonly Label splash;
+    readonly Splash splash;
+    readonly Image? programIcon = Splash.ProgramIcon();
     readonly MenuStrip menu;
     readonly SynchronizationContext ui;
     readonly PageState state = new();
@@ -74,11 +75,8 @@ sealed class EditorForm : Form
         Size = new Size(1360, 860);
         MinimumSize = new Size(1100, 680);
         StartPosition = FormStartPosition.CenterScreen;
-        splash = new Label
-        {
-            Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Microsoft JhengHei UI", 14f),
-            Text = $"{Chalkmap.Text.AppName}\n{Chalkmap.Text.Tagline}\n\n{Chalkmap.Text.StartingEngine}",
-        };
+        splash = new Splash(Chalkmap.Text.AppName, Chalkmap.Text.Tagline, programIcon, Dark(RememberedTheme()));
+        splash.Say(Chalkmap.Text.StartingEngine);
         menu = AppMenu.Build(new AppMenu.Actions(Run, ChooseData, file => Open(file), recent.Clear, () => ShowText(launch.Help, Chalkmap.Text.Help),
                                                  () => ShowText(launch.Terms, Chalkmap.Text.Terms), () => { if (launch.Notices is { } n) ShowText(n, Chalkmap.Text.Notices); },
                                                  RevealLicences, ShowAbout, Close, ToggleFullScreen, EditKey),
@@ -131,7 +129,7 @@ sealed class EditorForm : Form
             // Only what makes sense in a program: no Reload, no Inspect, no Save As of the page.
             foreach (var item in e.MenuItems.Where(i => i.Name is not ("cut" or "copy" or "paste" or "selectAll")).ToList()) e.MenuItems.Remove(item);
         };
-        splash.Text = $"{Chalkmap.Text.AppName}\n{Chalkmap.Text.Tagline}\n\n{Chalkmap.Text.StartingEngine}";
+        splash.Say(Chalkmap.Text.StartingEngine);
         server.Start(launch, ui, ServerAnswered, ServerLost);
     }
 
@@ -143,7 +141,7 @@ sealed class EditorForm : Form
             GiveUp(Chalkmap.Text.CannotStart, why + hint);
             return;
         }
-        splash.Text = $"{Chalkmap.Text.AppName}\n{Chalkmap.Text.Tagline}\n\n{Chalkmap.Text.PreparingWindow}";
+        splash.Say(Chalkmap.Text.PreparingWindow);
         // The token is the server's for this run: the page reads it from its address and sends it with every request (editor/static/api.js).
         var fragment = launch.Snapshot is not null && launch.PageTest is null ? "#taiwan" : "";
         home = new Uri($"http://127.0.0.1:{told.Port}/?token={told.Token}{fragment}");
@@ -156,6 +154,11 @@ sealed class EditorForm : Form
     void Reveal()
     {
         if (!splash.Visible) return;
+        if (splash.Remaining > TimeSpan.Zero)                           // up its shortest time first, as on the Mac
+        {
+            _ = Task.Delay(splash.Remaining).ContinueWith(_ => ui.Post(_ => Reveal(), null));
+            return;
+        }
         splash.Visible = false;
         web.Focus();
     }
@@ -675,7 +678,8 @@ sealed class EditorForm : Form
         var page = new TaskDialogPage
         {
             Caption = Chalkmap.Text.AppName, Heading = Chalkmap.Text.Unsaved(state.DocumentName), Text = Chalkmap.Text.UnsavedDetail,
-            Icon = TaskDialogIcon.Warning, AllowCancel = !serverGone,
+            Icon = Icon is { } own ? new TaskDialogIcon(own) : TaskDialogIcon.Warning,      // the program's own, as on the Mac
+            AllowCancel = !serverGone,
         };
         page.Buttons.Add(save);
         page.Buttons.Add(dontSave);
@@ -778,9 +782,32 @@ sealed class EditorForm : Form
     /// <summary>Dresses the title bar as the page is: "light", "dark", or anything else to follow the system.</summary>
     void WearTheme(string? theme)
     {
-        var dark = theme switch { "dark" => true, "light" => false, _ => SystemUsesDarkMode() };
+        RememberTheme(theme);
+        var dark = Dark(theme);
         var value = dark ? 1 : 0;
         _ = DwmSetWindowAttribute(Handle, 20, ref value, sizeof(int));  // DWMWA_USE_IMMERSIVE_DARK_MODE (Windows 10 2004 and later)
+    }
+
+    static bool Dark(string? theme) => theme switch { "dark" => true, "light" => false, _ => SystemUsesDarkMode() };
+
+    /// <summary>The page's theme is kept for the next launch, so that the splash is light or dark as the editor will be.</summary>
+    static string ThemeFile => Path.Combine(Launch.Own, "theme.txt");
+
+    static string? RememberedTheme()
+    {
+        try { return File.ReadAllText(ThemeFile).Trim(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    static void RememberTheme(string? theme)
+    {
+        if (theme is null || theme == RememberedTheme()) return;
+        try
+        {
+            Directory.CreateDirectory(Launch.Own);
+            File.WriteAllText(ThemeFile, theme);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
     static bool SystemUsesDarkMode()

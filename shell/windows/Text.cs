@@ -36,11 +36,11 @@ static class Text
     public const string Notices = "資料來源與授權";
     public const string Terms = "使用條款";
     public const string CannotShowText = "這份說明打不開";
-    public const string ChooseData = "選擇從機關網站下載的圖資（zip 或 .tif）";
+    public const string ChooseData = "選擇要安裝的圖資：圖資包，或從機關網站下載的 zip、.tif（可以一次選好幾個）";
     public const string ChooseDataFolder = "或選擇解壓縮後的資料夾";
     public const string ChooseRecipe = "打開地圖檔";
     public const string RecipeFiles = "地理出圖的地圖檔";
-    public const string DataFiles = "圖資（zip、tif）";
+    public const string DataFiles = "圖資（圖資包、zip、tif）";
     public const string AllFiles = "所有檔案";
     public const string AlreadyRunning = "「地理出圖」已經打開了";
     public static string Unsaved(string? name) => name is null ? "要儲存這張還沒命名的圖嗎？" : $"要儲存對「{name}」所做的更動嗎？";
