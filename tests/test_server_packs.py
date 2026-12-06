@@ -149,3 +149,21 @@ class NotHostedTest(unittest.TestCase):
                 self.assertIn("app", answer["error"])
 
 
+
+
+class SourcePathsTest(unittest.TestCase):
+    """What a shell hands over is an absolute path as its own system writes one."""
+
+    def test_windows_paths_are_taken_on_windows(self):
+        given = ["C:\\Users\\老師\\Downloads\\不分幅_全台20MDEM(2026).zip", "\\\\server\\share\\riverpoly.zip"]
+        self.assertEqual(server.source_paths(given, "win32"), [Path(p) for p in given])
+
+    def test_relative_paths_are_refused_on_windows(self):
+        for bad in (["Downloads\\x.zip"], ["C:x.zip"], ["\\x.zip"], ["x.zip"]):     # no drive, or no root
+            with self.assertRaises(ValueError):
+                server.source_paths(bad, "win32")
+
+    def test_posix_paths_are_taken_on_a_mac_and_windows_ones_are_not(self):
+        self.assertEqual(len(server.source_paths(["/Users/a/x.zip"], "darwin")), 1)
+        with self.assertRaises(ValueError):
+            server.source_paths(["C:\\Users\\x.zip"], "darwin")

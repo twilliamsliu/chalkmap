@@ -32,7 +32,7 @@ import urllib.request
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -87,11 +87,13 @@ def pack_report() -> dict:
     return {"packs": packs.statuses(catalog.PACKS_FOLDER)}
 
 
-def source_paths(given) -> list:
-    """The files and folders the shell handed over to add data from: absolute paths, a few at a time."""
+def source_paths(given, platform: str = sys.platform) -> list:
+    """The files and folders the shell handed over to add data from: absolute paths, a few at a time.
+    Absolute as this system has it: /Users/… on macOS, C:\\Users\\… or \\\\server\\share\\… on Windows."""
     if not isinstance(given, list) or not 0 < len(given) <= MAX_SOURCES:
         raise ValueError(f"paths must list 1 to {MAX_SOURCES} files or folders")
-    if not all(isinstance(p, str) and p.startswith("/") and "\0" not in p and len(p) < 4096 for p in given):
+    absolute = PureWindowsPath if platform.startswith("win") else PurePosixPath
+    if not all(isinstance(p, str) and "\0" not in p and len(p) < 4096 and absolute(p).is_absolute() for p in given):
         raise ValueError("paths must be absolute")
     return [Path(p) for p in given]
 
