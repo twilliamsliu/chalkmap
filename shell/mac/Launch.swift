@@ -40,7 +40,7 @@ enum Text {
     static let cannotShowText = "這份說明打不開"
     static let notText = "檔案的內容不是文字。"
     static let chooseData = "選擇從機關網站下載的圖資：zip、.tif，或解壓縮後的資料夾。可以一次選好幾個。"
-    static let addDataButton = "加裝"
+    static let addDataButton = "安裝"
     static func unsaved(_ name: String?) -> String { name.map { "要儲存對「\($0)」所做的更動嗎？" } ?? "要儲存這張還沒命名的圖嗎？" }
     static func logHint(_ path: String) -> String { "詳細的紀錄在：\n\(path)" }
 }

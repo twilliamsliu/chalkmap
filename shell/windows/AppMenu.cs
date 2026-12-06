@@ -58,7 +58,7 @@ static class AppMenu
         };
         recent.DropDownItems.Add(new ToolStripMenuItem("（沒有）") { Enabled = false });   // so the arrow shows before it is first opened
 
-        var addData = Item("加裝圖資⋯", act.AddData);
+        var addData = Item("安裝圖資⋯", act.AddData);
         var file = Menu("檔案(&F)",
             Command("新增", EditorCommand.New, "Ctrl+N"), Command("打開⋯", EditorCommand.Open, "Ctrl+O"), recent,
             new ToolStripSeparator(), addData, Command("圖資管理⋯", EditorCommand.Packs),

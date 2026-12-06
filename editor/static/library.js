@@ -44,7 +44,7 @@ function item(id, name, note, taken) {
   return el("button", { type: "button", class: "library-item", "data-layer": id, "data-locked": String(Boolean(needs)), disabled: taken,
     onclick: () => (needs ? addDataFirst(id) : add(id)) }, [
     el("span", { class: "library-name", text: name }),
-    el("span", { class: "library-note", text: taken ? "已在地圖上" : needs ? `${needs}的圖資，點一下看怎麼加裝` : note }),
+    el("span", { class: "library-note", text: taken ? "已在地圖上" : needs ? `${needs}的圖資，點一下看怎麼安裝` : note }),
   ]);
 }
 

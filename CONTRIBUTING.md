@@ -50,4 +50,4 @@ by looking at the output, so say in the pull request what you looked at.
 - 測試：`python3 -m unittest discover -s tests -t .`、`node --test tests/js/*.test.mjs`；頁面測試 `python3 tests/page/run.py` 需要 macOS、Swift 編譯器與開發用的工作區。
 - 程式只用 Python 標準函式庫與原生 ES modules，請不要加相依套件。使用者會看到的文字用臺灣慣用的繁體中文。
 - commit 訊息用 Conventional Commits（`feat:`、`fix:`、`docs:`⋯），英文撰寫。
-- repo 裡**不放圖資與二進位檔**（圖資、字型、引擎、app、zip）。要內附的新圖資，授權必須允許再散布，並把機關、正式名稱、資料集編號、版本、授權、檢查碼與加工方式寫進 DATA-SOURCES.md。不能再散布的圖資只能做成「使用者自己加裝」，說明裡只寫機關、資料集名稱與編號，不放下載連結。
+- repo 裡**不放圖資與二進位檔**（圖資、字型、引擎、app、zip）。要內附的新圖資，授權必須允許再散布，並把機關、正式名稱、資料集編號、版本、授權、檢查碼與加工方式寫進 DATA-SOURCES.md。不能再散布的圖資只能做成「使用者自己安裝」，說明裡只寫機關、資料集名稱與編號，不放下載連結。

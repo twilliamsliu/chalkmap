@@ -60,7 +60,7 @@ def smallest_interval(step: int, pixel: float = 20.0) -> int:
     return next((i for i in INTERVALS if i >= spacing / 10 * 5), INTERVALS[-1])
 
 
-DAMAGED = "高程資料讀不出來，可能損壞了；請到「圖資管理」重新加裝地形的圖資"
+DAMAGED = "高程資料讀不出來，可能損壞了；請到「圖資管理」重新安裝地形的圖資"
 
 
 def read_window(path: Path, bounds: list, step: int) -> Grid:

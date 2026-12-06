@@ -142,7 +142,7 @@ function packDetail(pack) {
     el("span", { class: "pack-badge", text: words }), ...(held && canChange ? [removeButton(pack)] : [])]);
   const body = [head];
   if (state === "withheld") {
-    body.push(el("p", { class: "pack-note", text: `之前加裝的${pack.name}圖資還在這台電腦上，這個版本不會用到它，可以移除。` }));
+    body.push(el("p", { class: "pack-note", text: `之前安裝的${pack.name}圖資還在這台電腦上，這個版本不會用到它，可以移除。` }));
   } else {
     if (held) {
       body.push(el("ul", { class: "pack-parts" }, pack.parts.map((part) => el("li", { class: "pack-part", "data-state": part.state }, [
@@ -181,7 +181,7 @@ export function openPacks(wanted = []) {
   if (toShow) shown = toShow;
   fillDialog();
   const toAdd = wanted.filter(offered);
-  if (toAdd.length) say([{ kind: "info", text: `要先加裝${namesOf(toAdd)}的圖資。照右邊的步驟取得，再拖進這個視窗。` }]);
+  if (toAdd.length) say([{ kind: "info", text: `要先安裝${namesOf(toAdd)}的圖資。照右邊的步驟取得，再拖進這個視窗。` }]);
   else if (!s.adding && !dom.packs.open) say([]);
   if (!dom.packs.open) dom.packs.showModal();
   syncActions();
@@ -195,8 +195,8 @@ function say(lines, extra = []) {
 
 function outcomeLines(answer) {
   return [
-    ...answer.added.map((a) => ({ kind: "good", text: `已加裝${a.title}（${a.edition}${a.verified ? "" : "，未經驗證的版本"}）` })),
-    ...answer.already.map((a) => ({ kind: "info", text: `${a.title}已經是這一版（${a.edition}），不用再加裝` })),
+    ...answer.added.map((a) => ({ kind: "good", text: `已安裝${a.title}（${a.edition}${a.verified ? "" : "，未經驗證的版本"}）` })),
+    ...answer.already.map((a) => ({ kind: "info", text: `${a.title}已經是這一版（${a.edition}），不用再安裝` })),
     ...answer.problems.map((p) => ({ kind: "bad", text: p.source ? `${p.source}：${p.error}` : p.error })),
   ];
 }
@@ -254,14 +254,14 @@ export function checkDrawn(meta) {
 export async function addData(paths, accept = false) {
   if (!Array.isArray(paths) || !paths.length) return;
   if (!dom.packs.open) openPacks();
-  if (s.adding) return say([{ kind: "bad", text: "正在加裝，等這一次完成再加下一份。" }]);
+  if (s.adding) return say([{ kind: "bad", text: "正在安裝，等這一次完成再加下一份。" }]);
   s.adding = true;
   fillDialog();
-  say([{ kind: "info", text: "加裝中⋯" }]);
+  say([{ kind: "info", text: "安裝中⋯" }]);
   syncActions();
   let answer = null;
   try {
-    answer = await (await post("/api/packs/add", { paths: paths.map(String), accept }, ADD_PATIENCE_MS, "加裝圖資", true)).json();
+    answer = await (await post("/api/packs/add", { paths: paths.map(String), accept }, ADD_PATIENCE_MS, "安裝圖資", true)).json();
   } catch (error) {
     // Called off, the server says what went in before, if anything did.
     say([{ kind: error.cancelled ? "info" : "bad", text: error.message }]);
@@ -272,7 +272,7 @@ export async function addData(paths, accept = false) {
   if (answer) {
     if (answer.unverified.length) askAboutUnverified(answer, paths);
     else say(outcomeLines(answer));
-    if (answer.added.length) showStatus(`已加裝${answer.added.map((a) => a.title).join("、")}`);
+    if (answer.added.length) showStatus(`已安裝${answer.added.map((a) => a.title).join("、")}`);
     take(answer.packs);
   } else {
     await refresh();
@@ -319,15 +319,15 @@ export function showPackAlert() {
   const toAdd = missing.filter(offered);
   const withheld = missing.filter((id) => !offered(id));
   const sentences = [
-    ...(toAdd.length ? [`還沒加裝${namesOf(toAdd)}的圖資，${draws(toAdd)}暫時不會畫出來`] : []),
+    ...(toAdd.length ? [`還沒安裝${namesOf(toAdd)}的圖資，${draws(toAdd)}暫時不會畫出來`] : []),
     ...(withheld.length ? [`這個版本不提供${namesOf(withheld)}的圖資，${draws(withheld)}不會畫出來`] : []),
   ];
   const words = sentences.join("；");
   // Both at once is said short beside the sheet; the whole of it is in the title.
-  const short = toAdd.length && withheld.length ? `還沒加裝${namesOf(toAdd)}；本版不提供${namesOf(withheld)}` : words;
+  const short = toAdd.length && withheld.length ? `還沒安裝${namesOf(toAdd)}；本版不提供${namesOf(withheld)}` : words;
   dom.packAlert.dataset.leads = toAdd.length ? "packs" : "layers";
   dom.packAlert.replaceChildren(el("span", { text: short }), el("span", { text: toAdd.length ? "圖資管理" : "看圖層" }));
-  dom.packAlert.title = `${words}。${toAdd.length ? "點一下看怎麼加裝。" : "點一下到圖層分頁，可以留著或拿掉。"}`;
+  dom.packAlert.title = `${words}。${toAdd.length ? "點一下看怎麼安裝。" : "點一下到圖層分頁，可以留著或拿掉。"}`;
   dom.packAlert.setAttribute("aria-label", dom.packAlert.title);
 }
 

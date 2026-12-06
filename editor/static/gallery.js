@@ -13,7 +13,7 @@ function lockedPicture(template, missing) {
   const wide = template.recipe.page.width > template.recipe.page.height;
   return el("span", { class: "template-picture template-locked", "data-wide": wide }, [
     el("span", { class: "template-sheet", "aria-hidden": "true" }, [mountains()]),
-    el("span", { class: "template-needs", text: `需要加裝${missing}圖資` })]);
+    el("span", { class: "template-needs", text: `需要安裝${missing}圖資` })]);
 }
 
 // The same mark as the side bar's 圖資管理: a range of hills.
@@ -79,7 +79,7 @@ export function buildGallery(dom, state, options, actions, missing = () => "") {
       if (button.dataset.locked !== undefined) button.firstElementChild.replaceWith(needs ? lockedPicture(template, needs) : picture(template));
       button.dataset.locked = String(Boolean(needs));
     } else if (needs) {
-      button.querySelector(".template-needs").textContent = `需要加裝${needs}圖資`;
+      button.querySelector(".template-needs").textContent = `需要安裝${needs}圖資`;
     }
   }
   const page = state.recipe.page;

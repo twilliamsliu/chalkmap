@@ -356,7 +356,7 @@ sealed class EditorForm : Form
     void AddData(IReadOnlyList<string> files)
     {
         if (!state.Ready) { waitingData.AddRange(files); return; }
-        Ask("addData", files.ToArray());
+        Ask("addData", (object)files.ToArray());                      // one argument, the list: a string[] alone would be spread into params
     }
 
     /// <summary>The dialog for choosing data to add: zips and .tifs, several at once. A folder is dragged onto the window.</summary>

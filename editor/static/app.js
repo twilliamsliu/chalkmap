@@ -179,7 +179,7 @@ function bindHost() {
       if (!Array.isArray(paths)) return;
       const given = paths.filter((path) => typeof path === "string");
       if (allowed().packs) addData(given);
-      else showStatus("正在忙，沒有加裝圖資。等這一步完成後再拖一次。");
+      else showStatus("正在忙，沒有安裝圖資。等這一步完成後再拖一次。");
     }),
     // The shell's answer to "unsaved": the changes are saved or given up, so do what was waiting; or it was cancelled.
     proceed: () => { const action = s.afterLeaving; s.afterLeaving = null; if (action) action(); },

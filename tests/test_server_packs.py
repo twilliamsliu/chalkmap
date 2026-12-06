@@ -115,7 +115,7 @@ class CalledOffAnswerTest(unittest.TestCase):
         added = [{"part": "river-channels", "title": "河道", "edition": "1140101", "verified": True, "source": "riverpoly.zip"}]
         answer = server.called_off(packs.Outcome(added=added))
         self.assertEqual((answer["cancelled"], answer["added"]), (True, added))
-        self.assertIn("已加裝河道", answer["error"])
+        self.assertIn("已安裝河道", answer["error"])
         self.assertNotIn("維持原狀", answer["error"].split("，")[0])
 
 

@@ -19,7 +19,7 @@ test("a recipe draws the faults when its overlays have them, and a world map dra
 });
 
 test("the library says the faults must be added first, until they are", () => {
-  assert.equal(addedFirst("fault", options(false)), "要先加裝活動斷層");
+  assert.equal(addedFirst("fault", options(false)), "要先安裝活動斷層");
   assert.equal(addedFirst("fault", options(true)), "");
   assert.equal(addedFirst("highway", options(false)), "");
   assert.equal(packAdded(options(false), "faults"), false);

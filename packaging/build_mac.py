@@ -48,7 +48,7 @@ SWIFT_TARGET = f"arm64-apple-macos{MINIMUM_MACOS}"
 LANGUAGE = "zh-Hant"
 OLD_RECIPE_EXTENSION = "geomap"        # recipe files saved until 0.18.0: still the application's to open
 RECIPE_EXTENSION, RECIPE_TYPE, RECIPE_KIND = "chalkmap", f"{BUNDLE_ID}.recipe", "地理出圖地圖檔"
-DATA_KIND = "圖資（加裝用）"
+DATA_KIND = "圖資（安裝用）"
 SHELL = REPO / "shell/mac"
 # What the programs from elsewhere must be: their releases and checksums (see check_engine, check_python).
 PINS_FILE = REPO / "packaging/pins.json"
@@ -171,7 +171,7 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 ### 使用者自己安裝的圖資（不包含在這個應用程式裡）
 
 地形與河川的圖資**不包含在這個應用程式裡**。使用者在「圖資管理」自行安裝、更新或移除：
-可以自己向機關下載後加裝；河川也可以安裝本程式另外提供的「河川圖資包」（機關檔案原樣封裝，附自己的授權說明）。
+可以自己向機關下載後安裝；河川也可以安裝本程式另外提供的「河川圖資包」（機關檔案原樣封裝，附自己的授權說明）。
 本程式只在使用者的電腦上讀取、檢查與轉換，不會連上網路下載。
 
 - 內政部地政司 [2026] [2026年版全臺灣20公尺網格數值地形模型DTM資料]（資料集 {numbers[elevation]}）
@@ -180,7 +180,7 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 
 活動斷層（經濟部地質調查及礦業管理中心）這個版本不提供：機關的斷層線資料沒有提供下載，授權也沒有明確涵蓋再散布。
 
-上面是本程式認得的版本。加裝其他版本時，地圖下方的資料來源會印出實際加裝的版本。
+上面是本程式認得的版本。安裝其他版本時，地圖下方的資料來源會印出實際安裝的版本。
 
 ### 各份資料的年份是什麼意思
 
@@ -211,7 +211,7 @@ Chalkmap 地理出圖 Copyright 2026 Williams Liu (twilliamsliu)，以 Apache Li
 ### 本程式做過的加工
 
 - 縣市界線：依地區（臺灣本島、澎湖、金門、馬祖等）拆開，並加上人口數與人口密度欄位。
-- 數值地形模型（使用者加裝時，在使用者的電腦上）：高度四捨五入為整數公尺，格網與範圍不變。
+- 數值地形模型（使用者安裝時，在使用者的電腦上）：高度四捨五入為整數公尺，格網與範圍不變。
 - 河川河道、河川支流：圖資包裡是機關檔案原樣，未修改；出圖時才裁切，並把同名的河道合併。
 - 世界各國：加上中文國名與所屬洲別。國名依外交部對照表，表中沒有的沿用 Natural Earth 的中文名。
   下列六個是本程式自行設定的課堂慣用稱呼，不是外交部對照表或 Natural Earth 的用語：臺灣（TWN）、中國（CHN）、南韓（KOR）、北韓（PRK）、美國（USA）、英國（GBR）。

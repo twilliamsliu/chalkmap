@@ -133,7 +133,7 @@ class AnswersTest(unittest.TestCase):
         finally:
             server.ADDING.release()
         self.assertEqual(status, 409)
-        self.assertIn("正在加裝", answer["error"])
+        self.assertIn("正在安裝", answer["error"])
 
 
 if __name__ == "__main__":

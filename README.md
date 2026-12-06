@@ -85,7 +85,7 @@ The step-by-step guide in Traditional Chinese, with updating and removing the ap
 
 The rivers and the elevation data are not part of the program: you install, update and remove them,
 and the program never downloads anything. The data manager (**圖資管理**, on the left of the template
-wall, or **檔案 → 加裝圖資⋯**) shows each one's download address to copy. Drag the downloaded file into the window; a zip does not need
+wall, or **檔案 → 安裝圖資⋯**) shows each one's download address to copy. Drag the downloaded file into the window; a zip does not need
 to be unpacked. The program checks and converts it on your Mac and keeps it in
 `~/Library/Application Support/Chalkmap/packs`, where updates leave it alone.
 

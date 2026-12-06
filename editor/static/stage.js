@@ -16,7 +16,7 @@ import { pointer } from "./ring.js";
 import { lockedOf, missingOf, namesOf, openPacks } from "./packs.js";
 
 const START_WORDS = "開始";
-const ADD_FIRST_WORDS = "加裝圖資⋯";
+const ADD_FIRST_WORDS = "安裝圖資⋯";
 
 // The template picked, when it draws a data set that is not added: then Start says where to add it.
 const lockedChoice = () => (s.customising ? [] : lockedOf(s.options.templates.find((t) => t.id === s.chosen)));
@@ -34,7 +34,7 @@ export function showStart() {
   dom.startTemplate.textContent = locked.length ? ADD_FIRST_WORDS : START_WORDS;
   // Said under the wall while a locked template is picked; cleared only if it was this that said it.
   if (locked.length) {
-    dom.galleryStatus.textContent = `這張範本要畫${namesOf(locked)}，要先加裝${namesOf(locked)}的圖資。按「${ADD_FIRST_WORDS}」看要去哪裡下載。`;
+    dom.galleryStatus.textContent = `這張範本要畫${namesOf(locked)}，要先安裝${namesOf(locked)}的圖資。按「${ADD_FIRST_WORDS}」看要去哪裡下載。`;
     dom.galleryStatus.dataset.locked = "true";
   } else if (dom.galleryStatus.dataset.locked) {
     dom.galleryStatus.textContent = "";

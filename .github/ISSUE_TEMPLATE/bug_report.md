@@ -43,5 +43,5 @@ paste only the lines around the problem, and remove anything personal (for examp
 只貼出問題前後的幾行，並刪掉個人資訊（例如檔案路徑裡的名字）。
 -->
 
-**Data packs added / 加裝的圖資**
+**Data packs added / 安裝的圖資**
 <!-- None, or elevation (地形)? / 沒有，還是有地形？ -->

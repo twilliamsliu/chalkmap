@@ -24,10 +24,10 @@ export const LAYER_PACKS = [["contours", "elevation"], ["relief", "elevation"], 
 export const OVERLAY_PACKS = [["fault", "faults"]];
 /** The data set a layer of the list is drawn from, or undefined for one that comes with the program. */
 export const packOf = (id) => [...LAYER_PACKS, ...OVERLAY_PACKS].find(([layer]) => layer === id)?.[1];
-/** What a layer drawn from a data set not yet added says in the library ("要先加裝地形"), or "" for one that can be drawn. */
+/** What a layer drawn from a data set not yet added says in the library ("要先安裝地形"), or "" for one that can be drawn. */
 export function addedFirst(id, options) {
   const pack = packOf(id);
-  return pack && !packAdded(options, pack) ? `要先加裝${nameOfPack(options, pack)}` : "";
+  return pack && !packAdded(options, pack) ? `要先安裝${nameOfPack(options, pack)}` : "";
 }
 /** The data sets a recipe draws, added or not. A world map draws none. */
 export function packsDrawn(recipe) {
@@ -38,13 +38,13 @@ export function packsDrawn(recipe) {
 
 // A layer whose data set is not here: why nothing is drawn, and the way to add it, or, for one this version does not
 // offer, that it may be kept or taken away. The card (`card`) is greyed, cannot be shown or hidden, and keeps its place.
-const MISSING_WORDS = { missing: "未加裝圖資", withheld: "未提供圖資" };
+const MISSING_WORDS = { missing: "未安裝圖資", withheld: "未提供圖資" };
 function missingGroup(title, pack, options, actions) {
   const packName = nameOfPack(options, pack);
   const withheld = !packOffered(options, pack);
   const body = withheld
     ? [el("p", { class: "group-note", text: `這個版本不提供${packName}的圖資，這一層不會畫出來。可以留著（地圖檔會記得它），或從地圖拿掉。` })]
-    : [el("p", { class: "group-note", text: `還沒加裝${packName}的圖資，這一層不會畫出來。到「圖資管理」看要去哪裡取得、怎麼加裝；加裝後就會出現。` }),
+    : [el("p", { class: "group-note", text: `還沒安裝${packName}的圖資，這一層不會畫出來。到「圖資管理」看要去哪裡取得、怎麼安裝；安裝後就會出現。` }),
       el("button", { type: "button", class: "plain-button group-action", text: "圖資管理⋯", onclick: () => actions.openPacks?.([pack]) })];
   const node = group(title, MISSING_WORDS[withheld ? "withheld" : "missing"], body);
   node.dataset.missing = withheld ? "withheld" : "missing";

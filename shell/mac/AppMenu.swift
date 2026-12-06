@@ -86,7 +86,7 @@ enum AppMenu {
             editor("打開⋯", .open, "o"),
             recents,
             .separator(),
-            item("加裝圖資⋯", #selector(AppDelegate.addData(_:))),
+            item("安裝圖資⋯", #selector(AppDelegate.addData(_:))),
             editor("圖資管理⋯", .packs, ""),
             .separator(),
             editor("儲存", .save, "s"),

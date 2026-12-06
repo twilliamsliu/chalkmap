@@ -128,7 +128,7 @@ PARTS = {p.id: p for p in (
     Part(paths.FAULTS_AT[0], "faults", "活動斷層", "臺灣活動斷層 GIS 查詢系統", "", "經濟部地質調查及礦業管理中心",
          "活動斷層的圖層檔 fault_4326_v2.json（約 0.4 MB，直接拖進來或放在 zip 裡都可以）", (paths.FAULTS_AT[1],), intake.GEOJSON_LIMIT,
          {"96cb0c03186b6cd7c6d874181f6436671e2c5b52d9ed12490a9ff0b9cbb4a86a": "2021 年版"},
-         "這份資料的授權沒有明確開放再散布，所以程式不內附，要自己取得後加裝。"),
+         "這份資料的授權沒有明確開放再散布，所以程式不內附，要自己取得後安裝。"),
 )}
 PART_OF_KIND = {p.kind: p for p in PARTS.values()}
 # Where the Chalkmap data packs are published: a release of the program's own repository, apart from its versions.
@@ -189,16 +189,16 @@ def part_status(folder: Path, part_id: str) -> dict:
         return {**base, "state": "missing"}
     manifest = manifest_of(folder, part_id)
     if manifest is None:
-        return {**base, "state": "broken", "problem": "加裝紀錄讀不出來"}
+        return {**base, "state": "broken", "problem": "安裝紀錄讀不出來"}
     if not set(part.files) <= set(manifest["files"]):
-        return {**base, "state": "broken", "problem": "加裝紀錄不完整"}
+        return {**base, "state": "broken", "problem": "安裝紀錄不完整"}
     looks = _looks(folder, part_id, manifest)
     if looks is None:
         return {**base, "state": "broken", "problem": "有檔案不見了或被改過"}
     with _verified_lock:
         checked = _verified.get((part_id, looks))
     if checked is False:
-        return {**base, "state": "broken", "problem": "檔案內容和加裝時不一樣"}
+        return {**base, "state": "broken", "problem": "檔案內容和安裝時不一樣"}
     return {**base, "state": "ok", "edition": manifest.get("edition", ""), "verified": manifest.get("verified") is True,
             "added": manifest.get("added", "")}
 
@@ -314,7 +314,7 @@ def _gb(size: int) -> str:
 def _read_error(error: Exception, what: str) -> IntakeError:
     if isinstance(error, OSError) and not isinstance(error, (zipfile.BadZipFile, EOFError)):
         if error.errno == errno.ENOSPC:
-            return IntakeError("磁碟空間不夠，沒辦法加裝。")
+            return IntakeError("磁碟空間不夠，沒辦法安裝。")
         return IntakeError(f"讀不到{what}的檔案：{error.strerror or error}")
     if isinstance(error, NotImplementedError):
         return IntakeError(f"{what}的壓縮檔用了程式不支援的壓縮方式。請用機關網站上原本的檔案，不要重新壓縮。")
@@ -498,7 +498,7 @@ def _add_part(part: Part, found: intake.Found, source: intake.Source, folder: Pa
         raise IntakeError(f"{part.title}的說明檔大得不正常，不像是機關提供的資料。")
     needed = sum(m.size for m in found.files.values()) * (2 if part.kind == "elevation" else 1) + MARGIN_BYTES
     if _free_bytes(folder) < needed:
-        raise IntakeError(f"磁碟空間不夠：加裝{part.title}需要約 {_gb(needed)}，目前只剩 {_gb(_free_bytes(folder))}。")
+        raise IntakeError(f"磁碟空間不夠：安裝{part.title}需要約 {_gb(needed)}，目前只剩 {_gb(_free_bytes(folder))}。")
     folder.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f"{STAGING}{part.id}-", dir=folder))
     try:
@@ -548,7 +548,7 @@ def _convert_elevation(staging: Path, part: Part, step: Callable[[str], None]) -
         raise IntakeError("高程檔讀不完整或格式不對，請重新下載「不分幅」全臺的檔案。") from error
     except OSError as error:
         if error.errno == errno.ENOSPC:
-            raise IntakeError("磁碟空間不夠，沒辦法加裝。") from error
+            raise IntakeError("磁碟空間不夠，沒辦法安裝。") from error
         raise IntakeError(f"轉換{part.title}時寫入失敗：{error.strerror or error}") from error
     (staging / intake.SOURCE_TIF).unlink()
     (staging / intake.SOURCE_TFW).unlink()
@@ -559,7 +559,7 @@ def _write_faults(staging: Path, part: Part, lines: dict) -> None:
         faults.write(lines, staging / part.files[0])
     except OSError as error:
         if error.errno == errno.ENOSPC:
-            raise IntakeError("磁碟空間不夠，沒辦法加裝。") from error
+            raise IntakeError("磁碟空間不夠，沒辦法安裝。") from error
         raise IntakeError(f"轉換{part.title}時寫入失敗：{error.strerror or error}") from error
     (staging / intake.SOURCE_JSON).unlink()
 
@@ -590,7 +590,7 @@ def _locked(folder: Path):
         try:
             _hold(lock)
         except OSError as error:
-            raise Busy("另一個「地理出圖」正在加裝或移除圖資，請等它完成。") from error
+            raise Busy("另一個「地理出圖」正在安裝或移除圖資，請等它完成。") from error
         try:
             yield
         finally:
@@ -634,7 +634,7 @@ def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_versi
             for found in intake.recognise(source):
                 part = PART_OF_KIND[found.kind]
                 if is_withheld(PACK_OF_PART[part.id]):
-                    outcome.problems.append({"source": path.name, "error": f"這個版本不提供{part.title}的圖資，沒有加裝。"})
+                    outcome.problems.append({"source": path.name, "error": f"這個版本不提供{part.title}的圖資，沒有安裝。"})
                     continue
                 if part.id in taken:            # the other parts in this source still go in
                     outcome.problems.append({"source": path.name, "error": f"{part.title}這次給了兩份，只用了第一份。"})

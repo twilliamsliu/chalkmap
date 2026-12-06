@@ -99,7 +99,7 @@ class IntakeTest(unittest.TestCase):
 
     def test_other_files_are_not_data(self):
         (self.here / "notes.pdf").write_bytes(b"%PDF")
-        self.assertIn("不是能加裝的圖資", self.refused(self.here / "notes.pdf"))
+        self.assertIn("不是能安裝的圖資", self.refused(self.here / "notes.pdf"))
         (self.here / "stuff").mkdir()
         (self.here / "stuff" / "readme.txt").write_text("hi")
         self.assertIn("認不出", self.refused(self.here / "stuff"))
@@ -115,7 +115,7 @@ class IntakeTest(unittest.TestCase):
         self.assertNotIn("example.invalid", said)                      # what a file says is never shown as an address to go to
         other = self.here / "towns.csv"
         other.write_text("鄉鎮,人口\n大安區,300000\n", encoding="utf-8")
-        self.assertIn("不是能加裝的圖資", self.refused(other))
+        self.assertIn("不是能安裝的圖資", self.refused(other))
 
     def test_the_ministrys_map_sheets_are_told_apart_from_the_whole_island(self):
         (self.here / "sheets").mkdir()
@@ -410,7 +410,7 @@ class WithheldTest(unittest.TestCase):
     def test_the_layer_file_is_refused_and_nothing_added(self):
         outcome = self.add(pf.fault_layer(self.here / "fault_4326_v2.json"))
         self.assertEqual(outcome.added, [])
-        self.assertEqual([p["error"] for p in outcome.problems], ["這個版本不提供活動斷層的圖資，沒有加裝。"])
+        self.assertEqual([p["error"] for p in outcome.problems], ["這個版本不提供活動斷層的圖資，沒有安裝。"])
         self.assertFalse((self.packs / "faults").exists())
 
     def test_faults_added_before_are_not_available_nor_drawn(self):

@@ -75,7 +75,7 @@ def called_off(partial: packs.Outcome | None) -> dict:
     if not added:
         return {"error": "已取消，圖資維持原狀", "cancelled": True, "added": []}
     titles = "、".join(entry["title"] for entry in added)
-    return {"error": f"已取消。取消前已加裝{titles}，其餘維持原狀", "cancelled": True, "added": added}
+    return {"error": f"已取消。取消前已安裝{titles}，其餘維持原狀", "cancelled": True, "added": added}
 
 
 def world_codes() -> list:
@@ -254,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.FORBIDDEN, {"error": NO_TOKEN})
         if path in HOSTED_ONLY and not getattr(self.server, "hosted", False):
             # Only an application shell hands over files; the page in a browser says so and offers no way to add (canAddData).
-            return self._json(HTTPStatus.FORBIDDEN, {"error": "在瀏覽器裡沒辦法加裝或移除圖資，請用「Chalkmap 地理出圖」app"})
+            return self._json(HTTPStatus.FORBIDDEN, {"error": "在瀏覽器裡沒辦法安裝或移除圖資，請用「Chalkmap 地理出圖」app"})
         answer = {"/api/cancel": self._cancel, "/api/outlines": self._outlines, "/api/terms": self._agree,
                   "/api/packs/add": self._add_data, "/api/packs/remove": self._remove_data,
                   "/api/render": self._picture, "/api/export": self._picture, "/api/layer-file": self._layer_file}.get(path)
@@ -386,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
             watch = JOBS.open(payload.get("job"))
             sources = source_paths(payload.get("paths"))
             if not ADDING.acquire(blocking=False):
-                return self._json(HTTPStatus.CONFLICT, {"error": "正在加裝或移除圖資，請等它完成"})
+                return self._json(HTTPStatus.CONFLICT, {"error": "正在安裝或移除圖資，請等它完成"})
             try:
                 take_turn(watch)
                 try:
@@ -413,7 +413,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
         except Exception:
             log.exception("adding data failed")
-            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "加裝時發生未預期的錯誤，詳情在伺服器的紀錄裡", **pack_report()})
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "安裝時發生未預期的錯誤，詳情在伺服器的紀錄裡", **pack_report()})
         finally:
             if watch:
                 JOBS.close(watch)
@@ -425,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(pack, str) or pack not in packs.PACKS:
                 raise ValueError("no such data set")
             if not ADDING.acquire(blocking=False):
-                return self._json(HTTPStatus.CONFLICT, {"error": "正在加裝或移除圖資，請等它完成"})
+                return self._json(HTTPStatus.CONFLICT, {"error": "正在安裝或移除圖資，請等它完成"})
             try:
                 take_turn(engine.Watch())
                 try:

@@ -188,7 +188,7 @@ def open_source(path: Path) -> Source:
 ADDRESS_LIST_COLUMNS = ("圖資名稱", "連結網址")
 ADDRESS_LIST_PEEK = 4096                        # bytes read to tell: the header row is all it takes
 ADDRESS_LIST = ("「{name}」是政府資料開放平臺上的下載清單，不是圖資本身。用 Excel 或記事本打開它，"
-                "複製「不分幅」那一列的「連結網址」，貼到瀏覽器的網址列下載 zip，再把那個 zip 加裝進來。")
+                "複製「不分幅」那一列的「連結網址」，貼到瀏覽器的網址列下載 zip，再把那個 zip 安裝進來。")
 
 
 def _is_address_list(path: Path) -> bool:
@@ -218,7 +218,7 @@ def _open_source(path: Path) -> Source:
         raise IntakeError(ADDRESS_LIST.format(name=path.name))
     if suffix in SHAPEFILE_EXTENSIONS:
         raise IntakeError(f"「{path.name}」是一組檔案中的一個。請把下載的 zip，或解壓縮後的整個資料夾拖進來。")
-    raise IntakeError(f"「{path.name}」不是能加裝的圖資。可以加裝的是機關網站下載的 zip、.tif、.json，或解壓縮後的資料夾。")
+    raise IntakeError(f"「{path.name}」不是能安裝的圖資。可以安裝的是機關網站下載的 zip、.tif、.json，或解壓縮後的資料夾。")
 
 
 def read_shapefile_header(shp: bytes, dbf: bytes) -> Shapefile:
@@ -267,7 +267,7 @@ def _elevation(groups: dict, label: str, incomplete: list) -> list:
             continue
         found.append(Found("elevation", {SOURCE_TIF: tif, SOURCE_TFW: files[".tfw"]}, tif))
     if len(found) > 1:
-        raise IntakeError(f"「{label}」裡有 {len(found)} 個高程檔。請下載「不分幅」的全臺檔案，一次只加裝一個。")
+        raise IntakeError(f"「{label}」裡有 {len(found)} 個高程檔。請下載「不分幅」的全臺檔案，一次只安裝一個。")
     return found
 
 
@@ -353,12 +353,12 @@ def recognise(source: Source) -> list:
     kinds = [f.kind for f in found]
     for kind in set(kinds):
         if kinds.count(kind) > 1:
-            raise IntakeError(f"「{source.label}」裡有兩份以上同一種資料，請一次只加裝一份。")
+            raise IntakeError(f"「{source.label}」裡有兩份以上同一種資料，請一次只安裝一份。")
     if found:
         return found
     if incomplete:
         raise IntakeError(incomplete[0])
     if any(member.suffix in TILE_EXTENSIONS for member in source.members):
         raise IntakeError(f"「{source.label}」是分幅的高程檔（.grd）。請改下載「不分幅」的全臺 GeoTIFF 那一個 zip。")
-    raise IntakeError(f"認不出「{source.label}」是哪一份圖資。程式能加裝的是地形（數值地形模型）、河川（河道、支流）和活動斷層，"
+    raise IntakeError(f"認不出「{source.label}」是哪一份圖資。程式能安裝的是地形（數值地形模型）、河川（河道、支流）和活動斷層，"
                       "請看「圖資管理」裡寫的資料集名稱。")
