@@ -125,7 +125,8 @@ test("removing asks for a second press, and locks the template again", async () 
   equal(remove.textContent, "確定移除？", "the first press asks");
   equal(packState("rivers"), "ok", "not removed yet");
   remove.click();
-  await until(() => packState("rivers") === "missing", "the rivers to be removed");
+  // Removing waits for a drawing reading the rivers: the template's picture, cutting the whole island's rivers the first time.
+  await until(() => packState("rivers") === "missing", "the rivers to be removed", RIVERS_DRAWN_PATIENCE_MS);
   equal(card("rivers").dataset.locked, "true", "the rivers template");
   $("packs").querySelector(".dialog-x").click();
   check(!$("packs").open, "the ✕ in the corner closes the dialog");
@@ -225,4 +226,25 @@ test("the agency's layer file is not taken", async () => {
   check(!$("packs").querySelector('[data-pack="faults"]'), "the faults are still not listed");
   $("packs-done").click();
   check(!faultCard().textContent.includes("已安裝"), "the card is as it was");
+});
+
+test("installing goes on in the background: the dialog closes, the button shows how far, and it can be called off", async () => {
+  const server = slowServer(["/api/packs/add"]);
+  server.say("讀取河道 45%");
+  window.chalkmapEditor.addData(RIVERS);
+  await until(() => $("open-packs").dataset.installing === "45%", "the button to show how far it is");
+  check(!$("wait").open, "nothing in front of everything");
+  $("packs-done").click();
+  check(!$("packs").open, "the dialog closes while installing");
+  server.say("讀取河道 80%");
+  await until(() => $("open-packs").dataset.installing === "80%", "the button to follow");
+  $("open-packs").click();
+  await until(() => $("packs").open, "the dialog again");
+  const cancel = await until(() => $("packs-result").querySelector(".packs-cancel"), "a way to call it off");
+  cancel.click();
+  await until(() => !("installing" in $("open-packs").dataset), "the install to be over");
+  server.stop();
+  check(result().includes("已取消"), `said called off: ${result()}`);
+  check(!("problem" in $("open-packs").dataset), "no mark: it was seen");
+  $("packs-done").click();
 });

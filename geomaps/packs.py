@@ -489,8 +489,14 @@ def tidy(folder: Path) -> None:
                     child.rename(final)
 
 
+@contextlib.contextmanager
+def _no_turn(part_id: str):
+    """A swap with no drawings to wait for (prep/packs.py, the build, tests)."""
+    yield
+
+
 def _add_part(part: Part, found: intake.Found, source: intake.Source, folder: Path, accept_unverified: bool,
-              step: Callable[[str], None], app_version: str) -> tuple:
+              step: Callable[[str], None], app_version: str, swapping: Callable = _no_turn) -> tuple:
     """("added" | "already" | "unverified", entry) for one part. Raises IntakeError when it cannot be used."""
     if found.key.size > part.limit:
         raise IntakeError(f"{part.title}的檔案比機關提供的大很多，不像是原本的資料。")
@@ -533,7 +539,8 @@ def _add_part(part: Part, found: intake.Found, source: intake.Source, folder: Pa
                 (staging / ext).rename(staging / f"{stem}.{ext}")
         _write_manifest(staging, part, source, found, digests, sha, edition, verified, app_version)
         step(f"放好{part.title}")
-        _swap(staging, folder / part.id)
+        with swapping(part.id):                # the one moment a drawing reading the part's old files must not overlap
+            _swap(staging, folder / part.id)
         return "added", {**entry, "verified": verified}
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -602,7 +609,7 @@ SOURCE_FAULTS = (OSError, zlib.error, NotImplementedError, struct.error, ValueEr
 
 
 def add(sources: list, folder: Path, step: Callable[[str], None], app_version: str,
-        accept_unverified: bool = False) -> Outcome:
+        accept_unverified: bool = False, swapping: Callable = None) -> Outcome:
     """Adds the data sets found in `sources` (paths to zips, .tifs or folders), each source on its own:
     one that cannot be used is a problem in the outcome and does not stop the others.
 
@@ -610,13 +617,18 @@ def add(sources: list, folder: Path, step: Callable[[str], None], app_version: s
     nothing half-done is left. Parts finished before then stay added: the error raised carries the outcome
     so far as `partial`, so the caller can say so and forget what those parts replaced. Editions the program
     does not know are not added unless `accept_unverified`: they come back in `unverified`, for the user to be asked.
+
+    Reading, checking and converting happen while drawings go on. `swapping(part id)` is a context held only while
+    a finished part takes its place: a caller that draws makes drawings wait for that moment there, and forgets what
+    was prepared from the part's old files before letting them go on.
     """
+    swapping = swapping or _no_turn
     outcome, taken = Outcome(), set()
     try:
         with _locked(folder):
             tidy(folder)
             for path in sources:
-                _add_source(Path(path), folder, step, app_version, accept_unverified, outcome, taken)
+                _add_source(Path(path), folder, step, app_version, accept_unverified, outcome, taken, swapping)
     except Busy as error:
         outcome.problems.append({"source": "", "error": str(error)})
     except BaseException as error:
@@ -626,7 +638,7 @@ def add(sources: list, folder: Path, step: Callable[[str], None], app_version: s
 
 
 def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_version: str, accept_unverified: bool,
-                outcome: Outcome, taken: set) -> None:
+                outcome: Outcome, taken: set, swapping: Callable) -> None:
     lists = {"added": outcome.added, "already": outcome.already, "unverified": outcome.unverified}
     try:
         with intake.open_source(path) as source:
@@ -640,7 +652,7 @@ def _add_source(path: Path, folder: Path, step: Callable[[str], None], app_versi
                     outcome.problems.append({"source": path.name, "error": f"{part.title}這次給了兩份，只用了第一份。"})
                     continue
                 try:
-                    what, entry = _add_part(part, found, source, folder, accept_unverified, step, app_version)
+                    what, entry = _add_part(part, found, source, folder, accept_unverified, step, app_version, swapping)
                 except IntakeError as error:
                     outcome.problems.append({"source": path.name, "error": str(error)})
                     continue

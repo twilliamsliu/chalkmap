@@ -27,7 +27,8 @@ export async function cancelJob(job) {
   } catch { return false; }    // the server is gone or busy: the request's own patience ends the wait
 }
 
-async function stageOf(job) {
+/** What the server says a request is doing now ("" when it does not know it). */
+export async function stageOf(job) {
   try {
     const response = await getFromServer(`/api/progress?job=${encodeURIComponent(job)}`, AbortSignal.timeout(PROGRESS_PATIENCE_MS));
     return response.ok ? (await response.json()).stage || "" : "";

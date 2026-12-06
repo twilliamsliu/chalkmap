@@ -55,13 +55,14 @@ export function allowed() {
   if (document.querySelector("dialog.library[open]")) return {};
   // More data may be added from the menu while the data dialog is up. Not while a file is exported or opened:
   // that waits in the same card in front of everything, and the two would take it from each other.
-  if (dom.packs.open) return { packs: !s.adding && !s.exporting && !s.opening };
+  // An install goes on in the background: the dialog opens again meanwhile, to see it or call it off.
+  if (dom.packs.open) return { packs: !s.exporting && !s.opening };
   const working = s.running || s.queued || s.exporting || s.opening;
   const steady = s.started && !s.browsing && !s.opening && !s.exporting;            // the recipe may be changed now
   // The map is moved only on the screen it is drawn for: between the canvas and the sheet, the picture is the other one's.
   const placed = Boolean(s.meta.view) && Boolean(s.meta.canvas) === (s.mode === "map");
   return { fresh: s.started && !s.browsing && !working, open: !working, save: s.started && !working, export: !exportBlocked(),
     refresh: steady && !working, view: steady && placed, settings: true, panel: s.started && !s.browsing && !s.focused,
-    focus: s.started && !s.browsing, tour: !working, packs: !s.adding && !s.exporting && !s.opening,
+    focus: s.started && !s.browsing, tour: !working, packs: !s.exporting && !s.opening,
     undo: steady && (typing() || s.history.past.length > 0), redo: steady && (typing() || s.history.future.length > 0) };
 }

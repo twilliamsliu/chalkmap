@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import contextlib
 import hashlib
 import hmac
 import json
@@ -381,7 +382,8 @@ class Handler(BaseHTTPRequestHandler):
     def _add_data(self) -> None:
         """Adds the data sets in the files and folders the shell handed over (`geomaps.packs.add`). Takes as
         long as it takes (the elevation model, about a quarter of a minute); the page asks how it is getting on
-        and may call it off, as with a drawing. Drawings wait meanwhile: they read the files being replaced."""
+        and may call it off, as with a drawing. Drawings go on meanwhile: they wait only while a finished part
+        takes its place (they may be reading its old files), and what was prepared from those is forgotten then."""
         watch = None
         try:
             payload = self._body()
@@ -390,21 +392,20 @@ class Handler(BaseHTTPRequestHandler):
             if not ADDING.acquire(blocking=False):
                 return self._json(HTTPStatus.CONFLICT, {"error": "正在安裝或移除圖資，請等它完成"})
             try:
-                take_turn(watch)
-                try:
-                    def step(what: str) -> None:
-                        watch.stage = what
-                        if watch.cancelled:
-                            raise Cancelled()
+                def step(what: str) -> None:
+                    watch.stage = what
+                    if watch.cancelled:
+                        raise Cancelled()
+
+                @contextlib.contextmanager
+                def swapping(part_id: str):
+                    take_turn(watch)
                     try:
-                        outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True)
-                    except BaseException as error:      # called off or failed: the parts finished before stay added, what they replaced is stale
-                        if getattr(error, "partial", None):
-                            prepare.forget(error.partial.changed)
-                        raise
-                    prepare.forget(outcome.changed)
-                finally:
-                    ENGINE.release()
+                        yield
+                        prepare.forget([part_id])      # prepared from the files just replaced
+                    finally:
+                        ENGINE.release()
+                outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True, swapping)
             finally:
                 ADDING.release()
             log.info("added data: %s", json.dumps(outcome.as_json(), ensure_ascii=False))

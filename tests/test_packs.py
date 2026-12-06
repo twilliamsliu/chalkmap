@@ -1,3 +1,4 @@
+import contextlib
 import dataclasses
 import json
 import os
@@ -649,6 +650,22 @@ class DamagedAndOddTest(unittest.TestCase):
         said = outcome.problems[0]["error"]
         self.assertIn("Permission denied", said)
         self.assertNotIn("損壞", said)
+
+    def test_only_putting_a_part_in_place_waits_for_drawings(self):
+        # Reading, checking and converting go on while maps are drawn: the turn is held only around the swap.
+        events = []
+
+        @contextlib.contextmanager
+        def swapping(part_id):
+            events.append(("turn", part_id))
+            yield
+            events.append(("done", part_id))
+        first, _ = self.rivers("turn")
+        packs.add([first], self.packs, lambda what: events.append(("step", what)), "test", True, swapping)
+        turn = events.index(("turn", "river-channels"))
+        self.assertEqual(events[turn + 1], ("done", "river-channels"))           # nothing read or checked in the turn
+        self.assertTrue(any(kind == "step" for kind, _ in events[:turn]))
+        self.assertEqual(sum(kind == "turn" for kind, _ in events), 1)
 
     def test_the_old_part_comes_back_if_the_new_cannot_be_put_in(self):
         first, _ = self.rivers("one")

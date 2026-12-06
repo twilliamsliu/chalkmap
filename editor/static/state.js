@@ -62,6 +62,7 @@ export const s = {
   asks: 0,   // counts the requests made of a shell, so each is told apart from the one before
   settle: null,   // the timer that turns a finished gesture into a new view
   adding: false,   // data sets are being added (packs.js): one at a time
+  installJob: null,   // that install's job, to ask how it goes or call it off
 };
 
 // Whether closing this map now would lose work: it differs from what was opened, saved or first drawn.

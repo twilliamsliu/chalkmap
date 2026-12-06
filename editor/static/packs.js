@@ -8,7 +8,7 @@ import { tellHost } from "./shell.js";
 import { showStatus } from "./status.js";
 import { syncActions } from "./actions.js";
 import { tell } from "./store.js";
-import { post } from "./wait.js";
+import { cancelJob, newJob, stageOf } from "./wait.js";
 import { getFromServer, postJson } from "./api.js";
 import { packsDrawn } from "./layers-controls.js";
 import { copyButton } from "./copy.js";
@@ -181,8 +181,10 @@ export function openPacks(wanted = []) {
   if (toShow) shown = toShow;
   fillDialog();
   const toAdd = wanted.filter(offered);
-  if (toAdd.length) say([{ kind: "info", text: `要先安裝${namesOf(toAdd)}的圖資。照右邊的步驟取得，再拖進這個視窗。` }]);
-  else if (!s.adding && !dom.packs.open) say([]);
+  if (s.adding) progressLine("");
+  else if (toAdd.length) say([{ kind: "info", text: `要先安裝${namesOf(toAdd)}的圖資。照右邊的步驟取得，再拖進這個視窗。` }]);
+  else if (!dom.packs.open) say([]);
+  for (const id of INSTALL_BUTTONS) delete $(id).dataset.problem;          // seen now
   if (!dom.packs.open) dom.packs.showModal();
   syncActions();
   refresh();
@@ -248,35 +250,84 @@ export function checkDrawn(meta) {
   if ((meta?.missingPacks ?? []).some(available)) refresh();
 }
 
-/** Adds the data sets in these files and folders (handed over by the shell), showing how it goes.
- * @param {string[]} paths absolute paths
+// Where an install under way shows how it goes while the dialog is closed: the buttons that open the dialog.
+const INSTALL_BUTTONS = ["open-packs", "open-packs-gallery"];
+const PROGRESS_TICK_MS = 500;
+
+// The install under way, on the buttons that open the dialog and, while it is open, at its foot with a way to call it off.
+function showInstalling(stage) {
+  const percent = /(\d+)%/.exec(stage)?.[1];
+  for (const id of INSTALL_BUTTONS) {
+    const button = $(id);
+    button.dataset.installing = percent ? `${percent}%` : "⋯";
+    delete button.dataset.problem;
+  }
+  if (dom.packs.open) progressLine(stage);
+}
+
+function progressLine(stage) {
+  const cancel = el("button", { type: "button", class: "plain-button packs-cancel", text: "取消安裝" });
+  cancel.addEventListener("click", async () => {
+    cancel.disabled = true;
+    cancel.textContent = "取消中⋯";
+    await cancelJob(s.installJob);
+  });
+  const lines = [{ kind: "info", text: `安裝中${stage ? `：${stage}` : "⋯"}` },
+    { kind: "info", text: "可以關掉這個視窗繼續編輯地圖，裝好之後會告訴你。" }];
+  if (dom.packsResult.querySelector(".packs-cancel")?.disabled) return say(lines.slice(0, 1));
+  say(lines, [cancel]);
+}
+
+// The install is over: the buttons say so only if it went wrong while nobody was looking.
+function doneInstalling(wentWrong) {
+  for (const id of INSTALL_BUTTONS) {
+    const button = $(id);
+    delete button.dataset.installing;
+    if (wentWrong && !dom.packs.open) button.dataset.problem = "true";
+  }
+}
+
+/** Installs the data sets in files and folders the shell handed over, in the background: the dialog may be closed and
+ * the map worked on meanwhile. One install at a time; another handed over meanwhile is told to wait.
+ * @param {string[]} paths
  * @param {boolean} accept whether an edition the program does not know may be used */
 export async function addData(paths, accept = false) {
   if (!Array.isArray(paths) || !paths.length) return;
   if (!dom.packs.open) openPacks();
-  if (s.adding) return say([{ kind: "bad", text: "正在安裝，等這一次完成再加下一份。" }]);
+  if (s.adding) return say([{ kind: "bad", text: "正在安裝，等這一份裝完再加下一份。" }]);
+  const job = newJob();
   s.adding = true;
+  s.installJob = job;
   fillDialog();
-  say([{ kind: "info", text: "安裝中⋯" }]);
+  showInstalling("");
   syncActions();
+  const ticking = setInterval(async () => {
+    const stage = await stageOf(job);
+    if (s.installJob === job && stage) showInstalling(stage);
+  }, PROGRESS_TICK_MS);
   let answer = null;
+  let failure = null;
   try {
-    answer = await (await post("/api/packs/add", { paths: paths.map(String), accept }, ADD_PATIENCE_MS, "安裝圖資", true)).json();
+    const response = await postJson("/api/packs/add", { paths: paths.map(String), accept, job }, AbortSignal.timeout(ADD_PATIENCE_MS));
+    answer = await response.json().catch(() => ({}));
+    if (!response.ok) failure = { text: answer.error || `伺服器回應 ${response.status}`, cancelled: answer.cancelled === true };
   } catch (error) {
-    // Called off, the server says what went in before, if anything did.
-    say([{ kind: error.cancelled ? "info" : "bad", text: error.message }]);
+    if (error.name === "TimeoutError") cancelJob(job);
+    failure = { text: error.name === "TimeoutError" ? "等太久還沒有結果，這一次先放棄，可以再試一次。" : "連不上出圖程式，沒有安裝。" };
   } finally {
+    clearInterval(ticking);
     s.adding = false;
+    s.installJob = null;
   }
-  // What was added is said whatever the page then does with it.
-  if (answer) {
-    if (answer.unverified.length) askAboutUnverified(answer, paths);
-    else say(outcomeLines(answer));
-    if (answer.added.length) showStatus(`已安裝${answer.added.map((a) => a.title).join("、")}`);
-    take(answer.packs);
-  } else {
-    await refresh();
-  }
+  const done = !failure && answer?.added;
+  doneInstalling(Boolean(failure) || Boolean(done && answer.problems.length));
+  if (failure) say([{ kind: failure.cancelled ? "info" : "bad", text: failure.text }]);
+  else if (answer.unverified.length) { if (!dom.packs.open) openPacks(); askAboutUnverified(answer, paths); }
+  else say(outcomeLines(answer));
+  if (done && answer.added.length) showStatus(`已安裝${answer.added.map((a) => a.title).join("、")}，可以用了`);
+  else if (failure && !failure.cancelled && !dom.packs.open) showStatus("圖資沒有安裝成功，打開「圖資管理」看原因");
+  if (answer?.packs) take(answer.packs);
+  else await refresh();
   if (dom.packs.open) fillDialog();
   syncActions();
   if (dom.packs.open && !dom.packs.contains(document.activeElement)) (dom.packsChoose.hidden ? $("packs-done") : dom.packsChoose).focus();
@@ -341,8 +392,6 @@ export function bindPacks() {
   for (const id of ["open-packs-gallery", "open-packs"]) $(id).addEventListener("click", () => openPacks());
   $("packs-done").addEventListener("click", () => dom.packs.close());
   dom.packs.addEventListener("close", syncActions);
-  // Escape while adding would hide how it is going: the adding is called off from its own card instead.
-  dom.packs.addEventListener("cancel", (event) => { if (s.adding) event.preventDefault(); });
   dom.packsChoose.addEventListener("click", () => { if (!s.adding) tellHost("chooseData", { ask: ++s.asks }, true); });
   dom.packAlert.addEventListener("click", () => (dom.packAlert.dataset.leads === "layers" ? showMissingLayers() : openPacks(missingOf(s.recipe))));
 }
