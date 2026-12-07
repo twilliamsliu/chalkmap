@@ -142,6 +142,13 @@ class PartsTest(unittest.TestCase):
             self.assertEqual(run[0::2], ["--cmd"] * (len(run) // 2))           # never a pair cut in two
             self.assertLessEqual(sum(len(a) + 3 for a in run), 5_000)
 
+    def test_each_run_fits_the_command_line_as_windows_writes_it(self):
+        # Quotes and spaces make Windows' command line longer than the arguments' own lengths.
+        dense = [a for i in range(300) for a in ("--cmd", 'layout.text={"text": "臺北 \\"市\\" ' + 'x' * 60 + f' {i}", "font": "Noto Sans TC"}}')]
+        data = ["--data", "C:\\Users\\老師 的 資料\\area.geojson"]
+        for run in engine.parts(data, dense, 8_000):
+            self.assertLessEqual(len(subprocess.list2cmdline(["C:\\x\\rustgis-cli.exe", "run", *data, *run])) + 600, 8_000 + 600)
+
     def test_no_commands_is_one_empty_run(self):
         self.assertEqual(engine.parts([], [], engine.MAX_COMMAND_LINE), [[]])
 

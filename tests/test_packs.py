@@ -115,6 +115,9 @@ class IntakeTest(unittest.TestCase):
         self.assertIn("下載清單", said)
         self.assertIn("不分幅", said)
         self.assertNotIn("example.invalid", said)                      # what a file says is never shown as an address to go to
+        big5 = self.here / "清單-excel.csv"                              # saved again by Excel on a Windows in Taiwan
+        big5.write_bytes("圖資名稱,連結網址\n不分幅_台灣20MDEM(2026),https://example.invalid/x.zip\n".encode("cp950"))
+        self.assertIn("下載清單", self.refused(big5))
         other = self.here / "towns.csv"
         other.write_text("鄉鎮,人口\n大安區,300000\n", encoding="utf-8")
         self.assertIn("不是能安裝的圖資", self.refused(other))
@@ -661,8 +664,11 @@ class DamagedAndOddTest(unittest.TestCase):
             yield
             events.append(("done", part_id))
         first, _ = self.rivers("turn")
-        packs.add([first], self.packs, lambda what: events.append(("step", what)), "test", True, swapping)
+        real_fsync = os.fsync
+        with mock.patch.object(packs.os, "fsync", lambda fd: (events.append(("fsync", fd)), real_fsync(fd))):
+            packs.add([first], self.packs, lambda what: events.append(("step", what)), "test", True, swapping)
         turn = events.index(("turn", "river-channels"))
+        self.assertNotIn("fsync", [kind for kind, _ in events[turn:]])     # flushed before the turn, not in it
         self.assertEqual(events[turn + 1], ("done", "river-channels"))           # nothing read or checked in the turn
         self.assertTrue(any(kind == "step" for kind, _ in events[:turn]))
         self.assertEqual(sum(kind == "turn" for kind, _ in events), 1)

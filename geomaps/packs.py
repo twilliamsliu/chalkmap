@@ -455,11 +455,16 @@ def _write_manifest(staging: Path, part: Part, source: intake.Source, found: int
     (staging / MANIFEST).write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def _swap(staging: Path, final: Path) -> None:
-    """Puts the staging folder in the part's place; what was there is kept aside until the new one is in."""
-    for file in staging.iterdir():            # on the disk before the folder takes the part's place
+def _flush(staging: Path) -> None:
+    """Every file of the staging folder on the disk, before the folder takes the part's place. Done before the swap's
+    turn is taken: the elevation model is hundreds of megabytes, and drawings would wait on a slow disk meanwhile."""
+    for file in staging.iterdir():
         with open(file, "r+b") as f:          # writable: Windows flushes only a handle that may write (macOS takes either)
             os.fsync(f.fileno())
+
+
+def _swap(staging: Path, final: Path) -> None:
+    """Puts the staging folder in the part's place; what was there is kept aside until the new one is in."""
     old = final.with_name(OLD + final.name)
     shutil.rmtree(old, ignore_errors=True)
     if final.exists():
@@ -539,6 +544,7 @@ def _add_part(part: Part, found: intake.Found, source: intake.Source, folder: Pa
                 (staging / ext).rename(staging / f"{stem}.{ext}")
         _write_manifest(staging, part, source, found, digests, sha, edition, verified, app_version)
         step(f"放好{part.title}")
+        _flush(staging)
         with swapping(part.id):                # the one moment a drawing reading the part's old files must not overlap
             _swap(staging, folder / part.id)
         return "added", {**entry, "verified": verified}
@@ -631,6 +637,8 @@ def add(sources: list, folder: Path, step: Callable[[str], None], app_version: s
                 _add_source(Path(path), folder, step, app_version, accept_unverified, outcome, taken, swapping)
     except Busy as error:
         outcome.problems.append({"source": "", "error": str(error)})
+    except OSError as error:                   # the packs folder cannot be made or locked: a read-only or full disk
+        outcome.problems.append({"source": "", "error": f"圖資的資料夾沒辦法寫入：{error.strerror or error}"})
     except BaseException as error:
         error.partial = outcome
         raise
@@ -672,14 +680,18 @@ def remove(folder: Path, pack_id: str) -> list:
     removed = []
     if not folder.exists():
         return removed
-    with _locked(folder):
-        for part_id in PACKS[pack_id].parts:
-            here = folder / part_id
-            if here.exists():
-                aside = Path(tempfile.mkdtemp(prefix=f"{STAGING}{part_id}-", dir=folder))
-                here.rename(aside / part_id)   # out of the way at once; a stopped run's leftover is a staging folder
-                shutil.rmtree(aside, ignore_errors=True)
-                removed.append(part_id)
+    try:
+        with _locked(folder):
+            for part_id in PACKS[pack_id].parts:
+                here = folder / part_id
+                if here.exists():
+                    aside = Path(tempfile.mkdtemp(prefix=f"{STAGING}{part_id}-", dir=folder))
+                    here.rename(aside / part_id)   # out of the way at once; a stopped run's leftover is a staging folder
+                    shutil.rmtree(aside, ignore_errors=True)
+                    removed.append(part_id)
+    except OSError as error:                   # a part held open (Windows) stops it: those already gone are said
+        error.removed = removed
+        raise
     return removed
 
 

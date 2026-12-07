@@ -19,6 +19,7 @@ TIFF_NODATA_BELOW = -999                      # the file marks sea and gaps with
 TAG_WIDTH, TAG_HEIGHT, TAG_BITS, TAG_COMPRESSION, TAG_STRIP_OFFSETS, TAG_ROWS_PER_STRIP = 256, 257, 258, 259, 273, 278
 REGULAR, INDEX, SUPPLEMENTARY = 0, 1, 2       # a line's KIND
 MIN_VERTICES = 4                              # shorter lines are specks at any scale drawn here
+CHECK_EVERY_ROWS = 256                        # how often reading a window looks whether the drawing was called off
 MAX_CELLS = 2_500_000                         # grid cells traced at once; larger areas are thinned
 INTERVALS = [10, 20, 50, 100, 250, 500]
 INDEX_EVERY = {10: 50, 20: 100, 50: 250, 100: 500, 250: 1000, 500: 1000}
@@ -100,7 +101,10 @@ def _read_window(path: Path, world_file: Path, bounds: list, step: int) -> Grid:
         rows, cols = range(row_lo, row_hi + 1, step), range(col_lo, col_hi + 1, step)
         width, height = len(cols), len(rows)
         z = array("f", [NODATA]) * (width * height)
+        from . import engine                                    # here: engine imports what imports this module
         for index, row in enumerate(rows):                      # the file runs north to south
+            if index % CHECK_EVERY_ROWS == 0:
+                engine.checkpoint()                             # a large window takes seconds: called off, stopped
             f.seek(offsets[row] + 2 * col_lo)
             samples = array("h")
             samples.frombytes(f.read(2 * (col_hi - col_lo + 1)))

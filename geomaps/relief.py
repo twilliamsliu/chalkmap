@@ -136,7 +136,10 @@ def inside(width: int, height: int, x0: float, y0: float, cell: float, polygons:
 def mask(grid: contours.Grid, polygons: list) -> None:
     """Marks missing every cell of the grid whose centre lies outside the polygons (see `inside`), so the
     shading stops at the area's edge."""
+    from . import engine                                    # here: engine imports what imports this module
     for row, filled in enumerate(inside(grid.width, grid.height, grid.x0, grid.y0, grid.cell, polygons)):
+        if row % contours.CHECK_EVERY_ROWS == 0:
+            engine.checkpoint()
         base = row * grid.width
         for col in range(grid.width):
             if not filled[col]:

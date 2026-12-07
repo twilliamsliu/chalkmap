@@ -194,11 +194,14 @@ ADDRESS_LIST = ("「{name}」是政府資料開放平臺上的下載清單，不
 def _is_address_list(path: Path) -> bool:
     try:
         with open(path, "rb") as f:
-            head = f.read(ADDRESS_LIST_PEEK).decode("utf-8-sig", errors="replace")
+            head = f.read(ADDRESS_LIST_PEEK)
     except OSError:
         return False
-    first = head.splitlines()[0] if head else ""
-    return all(column in first for column in ADDRESS_LIST_COLUMNS)
+    for encoding in ("utf-8-sig", "cp950"):    # as the platform serves it, or saved again by Excel on a Windows in Taiwan
+        lines = head.decode(encoding, errors="replace").splitlines()
+        if lines and all(column in lines[0] for column in ADDRESS_LIST_COLUMNS):
+            return True
+    return False
 
 
 def _open_source(path: Path) -> Source:

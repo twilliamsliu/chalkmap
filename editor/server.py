@@ -453,7 +453,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.BAD_REQUEST, {"error": f"請求格式不對：{error}"})
         except OSError as error:
             log.exception("removing data failed")
+            prepare.forget(getattr(error, "removed", []))      # the parts gone before it stopped: what was cut from them is stale
             return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"無法移除：{error.strerror or error}", **pack_report()})
+        except Exception:
+            log.exception("removing data failed")
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "移除時發生未預期的錯誤，詳情在伺服器的紀錄裡", **pack_report()})
 
     def _cancel(self) -> None:
         """Calls a drawing off, by the name the page gave it. One already answered is not an error."""

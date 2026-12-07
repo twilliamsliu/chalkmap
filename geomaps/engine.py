@@ -78,6 +78,13 @@ class Watch:
 WATCH: contextvars.ContextVar = contextvars.ContextVar("watch", default=None)
 
 
+def checkpoint() -> None:
+    """Raises Cancelled if the drawing was called off: for long work of the program's own, between its steps."""
+    watch = WATCH.get()
+    if watch is not None and watch.cancelled:
+        raise Cancelled()
+
+
 def stage(name: str) -> None:
     """Says which step the drawing has reached. Raises Cancelled if it was called off meanwhile."""
     watch = WATCH.get()
@@ -140,14 +147,20 @@ MAX_COMMAND_LINE = 30_000
 PROJECT_SUFFIX = ".rgis"                      # what the engine opens as a project
 
 
+def line_length(arguments: list) -> int:
+    """How long these arguments make a command line as Windows writes it: each quoted where it has spaces or quotes,
+    every quote inside escaped (subprocess.list2cmdline), and a space before each. The longest of the systems."""
+    return len(subprocess.list2cmdline(arguments)) + 1 if arguments else 0
+
+
 def parts(data_args: list, commands: list, limit: int) -> list:
     """The commands (pairs: "--cmd", "id={json}") in runs whose command lines stay within `limit` with room for
     the engine, the data or the project before them and the project saved after: [[commands], ...], in order."""
-    room = limit - sum(len(a) + 3 for a in data_args) - 600    # the engine's path, "run", --project/--save and their paths
+    room = limit - line_length(data_args) - 600    # the engine's path, "run", --project/--save and their paths
     runs, current, size = [], [], 0
     for at in range(0, len(commands), 2):
         pair = commands[at:at + 2]
-        length = sum(len(a) + 3 for a in pair)
+        length = line_length(pair)
         if current and size + length > room:
             runs.append(current)
             current, size = [], 0
@@ -171,6 +184,7 @@ def run(data: list, commands: list, limit: int = MAX_COMMAND_LINE) -> list:
     with tempfile.TemporaryDirectory(prefix="chalkmap-parts-") as folder:
         given = data_args
         for number, part in enumerate(runs):
+            checkpoint()                       # a part ending at once never gives its watch a look: called off, no more
             last = number == len(runs) - 1
             saved = Path(folder) / f"part-{number}{PROJECT_SUFFIX}"
             notes += _run_once([*given, *part, *([] if last else ["--save", str(saved)])])
@@ -185,6 +199,8 @@ def _run_once(arguments: list) -> list:
         process = subprocess.Popen(args, **popen_options())
     except FileNotFoundError as error:
         raise EngineError(f"找不到出圖引擎：{catalog.CLI}") from error
+    except OSError as error:                  # kept from running (an antivirus, a permission), or its command line too long
+        raise EngineError(f"出圖引擎沒辦法執行：{error.strerror or error}") from error
     with _RUNNING_LOCK:
         _RUNNING.add(process)
     try:
