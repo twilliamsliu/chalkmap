@@ -48,7 +48,7 @@ sealed class EditorForm : Form
     readonly bool muted;                                                // --page-test: hears the page, tells it nothing, does nothing
     readonly List<string> unheard = [];                                // --page-test: what the page said before the script was there to hear
     readonly Dictionary<int, TaskCompletionSource<JsonElement>> answers = [];
-    readonly Dictionary<CoreWebView2DownloadOperation, Saving> savings = [];
+    readonly HashSet<Saving> savings = [];                             // downloads under way, each finished once
     readonly Dictionary<int, string> offers = [];                      // files handed to the page to open, by the number given with each
     readonly List<string> waitingToOpen = [];
     readonly List<string> waitingData = [];
@@ -429,13 +429,17 @@ sealed class EditorForm : Form
         var temporary = Path.Combine(folder, Path.GetFileName(destination));
         e.ResultFilePath = temporary;
         e.Handled = true;                                               // no browser download bubble
-        savings[e.DownloadOperation] = new Saving(temporary, destination, isRecipe, then);
-        e.DownloadOperation.StateChanged += (operation, _) => ui.Post(_ => Finished((CoreWebView2DownloadOperation)operation!), null);
+        // Each download keeps its own saving: the operation WebView2 hands to StateChanged need not be the same .NET
+        // object as this one, so looking it up by object would find nothing and leave the file in the temporary folder.
+        var saving = new Saving(temporary, destination, isRecipe, then);
+        var operation = e.DownloadOperation;
+        savings.Add(saving);
+        operation.StateChanged += (_, _) => ui.Post(_ => Finished(operation, saving), null);
     }
 
-    void Finished(CoreWebView2DownloadOperation operation)
+    void Finished(CoreWebView2DownloadOperation operation, Saving saving)
     {
-        if (operation.State == CoreWebView2DownloadState.InProgress || !savings.Remove(operation, out var saving)) return;
+        if (operation.State == CoreWebView2DownloadState.InProgress || !savings.Remove(saving)) return;
         var folder = Path.GetDirectoryName(saving.Temporary)!;
         try
         {
