@@ -39,6 +39,9 @@ export const lockedOf = (template) => (template?.needs ?? []).filter((pack) => !
 
 // Which data set the dialog shows on its right: the one last picked, or the first one that is not there yet.
 let shown = null;
+let unseenOutcome = false;          // an install ended while the dialog was closed: its words wait for it to open
+let lastStage = ["準備中", null];   // the install's last [words, percent], for the dialog opened meanwhile
+let listsTaken = 0;                 // how many lists of data sets were taken: an answer to an older ask is not
 
 function whatPack(pack) {
   const parts = pack.parts;
@@ -165,7 +168,9 @@ function fillDialog() {
   if (!listed.some((pack) => pack.id === shown)) shown = (listed.find((pack) => !pack.available) ?? listed[0])?.id ?? null;
   dom.packsList.replaceChildren(...listed.map(packTab));
   const pack = listed.find((one) => one.id === shown);
+  const updateOpen = dom.packsDetail.querySelector(`[data-pack-detail="${shown}"] .pack-update`)?.open;
   dom.packsDetail.replaceChildren(...(pack ? [packDetail(pack)] : []));
+  if (updateOpen) dom.packsDetail.querySelector(".pack-update")?.setAttribute("open", "");    // as the user left it
   dom.packsChoose.hidden = !s.options.canAddData;
   dom.packsChoose.disabled = s.adding;
   if (!s.options.canAddData) {
@@ -181,9 +186,10 @@ export function openPacks(wanted = []) {
   if (toShow) shown = toShow;
   fillDialog();
   const toAdd = wanted.filter(offered);
-  if (s.adding) progressBlock("準備中", null);
+  if (s.installJob) progressBlock(...lastStage);
   else if (toAdd.length) say([{ kind: "info", text: `要先安裝${namesOf(toAdd)}的圖資。照右邊的步驟取得，再拖進這個視窗。` }]);
-  else if (!dom.packs.open) say([]);
+  else if (!dom.packs.open && !unseenOutcome && !s.adding) say([]);   // what an install said while the dialog was closed stays to be read
+  unseenOutcome = false;
   delete $(WALL_BUTTON).dataset.problem;          // seen now
   if (!dom.packs.open) dom.packs.showModal();
   syncActions();
@@ -222,6 +228,7 @@ function askAboutUnverified(answer, paths) {
 // The data sets now added: everything that shows them follows, and a map on screen is drawn again
 // when what it can draw has changed.
 function take(packs) {
+  listsTaken += 1;
   const before = missingOf(s.recipe).join();
   s.options = { ...s.options, packs };
   if (dom.packs.open) fillDialog();
@@ -232,16 +239,18 @@ function take(packs) {
 // Asks the server for the list once; a second ask while the first is on its way waits for that answer instead.
 let refreshing = false;
 async function refresh() {
-  if (refreshing) return;
-  refreshing = true;
-  let packs = null;
-  try {
-    const response = await getFromServer("/api/packs");
-    if (response.ok) packs = (await response.json()).packs;
-  } catch { /* the server is gone: what the page says already stands */ } finally {
-    refreshing = false;
-  }
-  if (packs) take(packs);
+  if (refreshing) return refreshing;
+  const asked = listsTaken;
+  refreshing = (async () => {
+    let packs = null;
+    try {
+      const response = await getFromServer("/api/packs");
+      if (response.ok) packs = (await response.json()).packs;
+    } catch { /* the server is gone: what the page says already stands */ }
+    if (packs && listsTaken === asked) take(packs);      // a list taken since (an install's answer) is newer than this one
+  })();
+  try { await refreshing; } finally { refreshing = false; }
+  return undefined;
 }
 
 // A drawing has come back. When the server left out a layer the page thought could be drawn, the page's list
@@ -254,6 +263,7 @@ export function checkDrawn(meta) {
 // (it opens 圖資管理 when pressed) and, on the template wall, the button that opens it.
 const WALL_BUTTON = "open-packs-gallery";
 const PROGRESS_TICK_MS = 500;
+const CANCEL_RETRY_MS = 300;
 
 /** Sets a progress bar (.progress > .progress-fill): `percent` from 0 to 100, or null for under way, how far unknown. */
 function setProgress(bar, percent) {
@@ -276,6 +286,7 @@ function stageParts(stage) {
 function showInstalling(stage) {
   const [what, percent] = stageParts(stage);
   const words = what || "準備中";
+  lastStage = [words, percent];
   const status = $("status-install");
   status.hidden = false;
   status.querySelector(".status-install-text").textContent = `安裝中：${words}${percent === null ? "" : ` ${percent}%`}`;
@@ -293,9 +304,11 @@ function progressBlock(words, percent) {
   if (!block) {
     const cancel = el("button", { type: "button", class: "plain-button packs-cancel", text: "取消安裝" });
     cancel.addEventListener("click", async () => {
+      const job = s.installJob;
       cancel.disabled = true;
       cancel.textContent = "取消中⋯";
-      await cancelJob(s.installJob);
+      // A press in the first instant can beat the install to the server: asked again until it is heard, or over.
+      while (s.installJob === job && !(await cancelJob(job))) await new Promise((resolve) => setTimeout(resolve, CANCEL_RETRY_MS));
     });
     block = el("div", { class: "packs-progress" }, [
       el("div", { class: "packs-progress-head" }, [el("span", { class: "packs-progress-text" }), el("span", { class: "packs-progress-figure" })]),
@@ -325,15 +338,22 @@ function doneInstalling(wentWrong) {
 export async function addData(paths, accept = false) {
   if (!Array.isArray(paths) || !paths.length) return;
   if (!dom.packs.open) openPacks();
-  if (s.adding) return say([{ kind: "bad", text: "正在安裝，等這一份裝完再加下一份。" }]);
+  if (s.adding) {
+    const progress = dom.packsResult.querySelector(".packs-progress");
+    return say([{ kind: "bad", text: s.installJob ? "正在安裝，等這一份裝完再加下一份。" : "正在移除圖資，等它完成再安裝。" }], progress ? [progress] : []);
+  }
   const job = newJob();
   s.adding = true;
   s.installJob = job;
   fillDialog();
   showInstalling("");
   syncActions();
+  let asking = false;                       // one poll at a time: a slow answer is not overtaken by the next
   const ticking = setInterval(async () => {
+    if (asking) return;
+    asking = true;
     const stage = await stageOf(job);
+    asking = false;
     if (s.installJob === job && stage) showInstalling(stage);
   }, PROGRESS_TICK_MS);
   let answer = null;
@@ -343,17 +363,20 @@ export async function addData(paths, accept = false) {
     answer = await response.json().catch(() => ({}));
     if (!response.ok) failure = { text: answer.error || `伺服器回應 ${response.status}`, cancelled: answer.cancelled === true };
   } catch (error) {
-    if (error.name === "TimeoutError") cancelJob(job);
+    if (error.name === "TimeoutError") await cancelJob(job);
     failure = { text: error.name === "TimeoutError" ? "等太久還沒有結果，這一次先放棄，可以再試一次。" : "連不上出圖程式，沒有安裝。" };
   } finally {
     clearInterval(ticking);
     s.adding = false;
     s.installJob = null;
   }
-  const done = !failure && answer?.added;
-  doneInstalling(Boolean(failure) || Boolean(done && answer.problems.length));
+  if (!failure && !Array.isArray(answer?.added)) failure = { text: "出圖程式的回答讀不出來，沒有安裝。" };
+  const done = !failure;
+  doneInstalling((Boolean(failure) && !failure.cancelled) || Boolean(done && answer.problems?.length));
+  if (!dom.packs.open) unseenOutcome = true;           // said below, to be read when the dialog opens
+  lastStage = ["準備中", null];
   if (failure) say([{ kind: failure.cancelled ? "info" : "bad", text: failure.text }]);
-  else if (answer.unverified.length) { if (!dom.packs.open) openPacks(); askAboutUnverified(answer, paths); }
+  else if (answer.unverified?.length) { if (!dom.packs.open) openPacks(); askAboutUnverified(answer, paths); }
   else say(outcomeLines(answer));
   if (done && answer.added.length) showStatus(`已安裝${answer.added.map((a) => a.title).join("、")}，可以用了`);
   else if (failure && !failure.cancelled && !dom.packs.open) showStatus("圖資沒有安裝成功，打開「圖資管理」看原因");

@@ -28,13 +28,14 @@ export function reliefCard(recipe, meta, set) {
   const rate = meta.relief?.rate ?? null;
   const details = Object.keys(DETAILS).map((key) => [key, detailLabel(key, choices[key], rate)]);
   const fine = choices.fine?.spacing;
-  return group("地形暈渲", LIGHTS.find(([key]) => key === shade.light)?.[1].replace(/（.*/, "") + "光", [
+  const light = LIGHTS.find(([key]) => key === shade.light)?.[1].replace(/（.*/, "");
+  return group("地形暈渲", light ? `${light}光` : "", [
     field("光源方向", select(LIGHTS, shade.light, (v) => set({ "relief.light": v }))),
     field("陰影強度", select(STRENGTHS, shade.strength, (v) => set({ "relief.strength": v }))),
     field("垂直誇大", select(EXAGGERATIONS, shade.exaggeration, (v) => set({ "relief.exaggeration": Number(v) }))),
     field("精細度", select(details, shade.detail, (v) => set({ "relief.detail": v }))),
     el("p", { class: "group-note", text: "自動：預覽時算粗一點比較快，匯出時算到紙上看得出的最細。"
-      + (fine === 20 ? "這個範圍最細就是機關資料的 20 公尺。" : "最細是機關資料的 20 公尺；範圍很大時，為了不讓電腦記憶體不夠，會停在較粗一點。")
+      + (fine === undefined || fine === 20 ? "最細是機關資料的 20 公尺。" : `這個範圍最細到 ${fine.toLocaleString()} 公尺：範圍很大時，為了不讓電腦記憶體不夠，會停在較粗一點。`)
       + "永遠畫在線與點的下面。" }),
   ]);
 }

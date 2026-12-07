@@ -121,22 +121,39 @@ export function printMap() {
 // On Windows the page prints itself: Edge's print dialog shows a page, not a PDF in a viewer (it printed the viewer's
 // blank frame). The sheet, as a picture at the export resolution, is the one thing on the printed page, on paper of the
 // map's size with no margins of the browser's own (no date or address at the top). Let go once the dialog closes.
+let releasePrint = null;              // what the last print on Windows left: its picture and its paper, let go once
+
 function printOnWindows() {
+  if (releasePrint) return undefined;  // a print is under way: its dialog is up
   return exported("png", { working: "準備列印中", cancelled: "已取消列印", failed: "沒有列印" }, async (sheet) => {
     const image = dom.printSheet;
     const address = URL.createObjectURL(sheet);
     const paper = new CSSStyleSheet();
     paper.replaceSync(`@page { size: ${s.recipe.page.width}mm ${s.recipe.page.height}mm; margin: 0; }`);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, paper];
-    image.src = address;
-    await image.decode().catch(() => {});
-    window.addEventListener("afterprint", () => {
+    const printing = matchMedia("print");
+    const release = () => {
+      if (releasePrint !== release) return;
+      releasePrint = null;
+      window.removeEventListener("afterprint", release);
+      printing.removeEventListener("change", leftPrint);
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((one) => one !== paper);
       image.removeAttribute("src");
       URL.revokeObjectURL(address);
-    }, { once: true });
-    showStatus("請在列印視窗選擇印表機");
-    window.print();
+    };
+    const leftPrint = (event) => { if (!event.matches) release(); };
+    releasePrint = release;
+    try {
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, paper];
+      image.src = address;
+      await image.decode();            // a picture that cannot be read is a failed print, not a blank page
+      window.addEventListener("afterprint", release);
+      printing.addEventListener("change", leftPrint);     // the other sign the dialog has closed
+      showStatus("請在列印視窗選擇印表機");
+      window.print();
+    } catch (error) {
+      release();
+      throw error;
+    }
   });
 }
 

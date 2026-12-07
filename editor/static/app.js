@@ -84,8 +84,10 @@ function bindMenus() {
   // Files dropped on the window: the Windows shell opens maps and adds data from them, as the macOS shell does with its own drops.
   window.addEventListener("dragover", (event) => { if (event.dataTransfer?.types.includes("Files") && window.chrome?.webview) event.preventDefault(); });
   window.addEventListener("drop", (event) => {
+    if (!window.chrome?.webview) return;
+    event.preventDefault();                    // as dragover was: never a navigation to the file, which would drop the map
     const files = [...(event.dataTransfer?.files ?? [])];
-    if (files.length && handFiles("dropped", files)) event.preventDefault();
+    if (files.length && !handFiles("dropped", files)) showStatus("這個視窗收不到拖進來的檔案，請用「檔案 → 打開」或「安裝圖資⋯」");
   });
 }
 
@@ -138,8 +140,9 @@ const WINDOWS_KEYS = { n: "new", o: "open", s: "save", S: "saveAs", e: "exportPn
 function bindWindowsKeys() {
   if (!s.options.hosted || !window.chrome?.webview) return;
   window.addEventListener("keydown", (event) => {
-    if (event.key === "F5" || event.key === "F1" || event.key === "F11") {
+    if ((event.key === "F5" || event.key === "F1" || event.key === "F11") && !event.ctrlKey && !event.altKey && !event.metaKey) {
       event.preventDefault();
+      if (event.repeat) return;                // held down: once
       if (event.key === "F5") return window.chalkmapEditor.run("refresh");
       return tellHost(event.key === "F1" ? "help" : "fullScreen", {}, true);    // the window's full screen, not the page's
     }

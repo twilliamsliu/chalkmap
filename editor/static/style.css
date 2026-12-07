@@ -1002,5 +1002,5 @@ select {
 @media print {
   html, body { margin: 0; background: #fff; }
   body > *:not(.print-sheet) { display: none !important; }
-  .print-sheet[src] { display: block; width: 100vw; height: auto; }
+  .print-sheet[src] { display: block; width: 100vw; height: 100vh; object-fit: contain; break-inside: avoid; }
 }
