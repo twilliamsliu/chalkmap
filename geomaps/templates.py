@@ -11,8 +11,12 @@ from .geojson_io import replaced
 THUMBNAIL_DPI = 40                             # an A4 sheet comes out about 330 pixels wide
 PLAIN = {"fill": "plain"}
 NO_SUBTITLE = {"subtitle": ""}
-# (id, name, what it is for, what differs from the default recipe). Quick ones first: their pictures are drawn in this order.
+# (id, name, what it is for, what differs from the default recipe). Quick ones first: their pictures are drawn in this order,
+# and the first is the one most often opened first (the blank map, then the grey one).
 TEMPLATES = [
+    ("blank", "臺灣空白地圖", "空白底圖，縣市編號，考卷用",
+     {"title": "臺灣縣市空白地圖", **NO_SUBTITLE, "counties": {"fill": "none", "labels": "number"}, "show": {"legend": False}}),
+    ("grey", "黑白影印圖", "灰階，適合講義", {"colour": "grey"}),
     ("density", "臺灣人口密度", "縣市分級設色", {}),
     ("towns", "鄉鎮市區人口密度", "368 個鄉鎮市區分級設色",
      {"title": "臺灣各鄉鎮市區人口密度", "counties": {"level": "town", "labels": "none"},
@@ -20,9 +24,6 @@ TEMPLATES = [
     ("aging", "鄉鎮市區老化指數", "高齡化的地區差異",
      {"title": "臺灣各鄉鎮市區老化指數", "counties": {"level": "town", "labels": "none", "palette": "紫"},
       "data": {"source": "aging", "breaks": catalog.FIGURES["aging"][2]["town"]}}),
-    ("blank", "臺灣空白地圖", "空白底圖，縣市編號，考卷用",
-     {"title": "臺灣縣市空白地圖", **NO_SUBTITLE, "counties": {"fill": "none", "labels": "number"}, "show": {"legend": False}}),
-    ("grey", "黑白影印圖", "灰階，適合講義", {"colour": "grey"}),
     ("factories", "工廠分布圖", "各鄉鎮市區的登記工廠家數",
      {"title": "臺灣各鄉鎮市區的工廠", "subtitle": "2026 年 10 月", "counties": {"level": "town", "labels": "none", "palette": "黃褐"},
       "data": {"source": "factories", "breaks": catalog.FIGURES["factories"][2]["town"]}}),
