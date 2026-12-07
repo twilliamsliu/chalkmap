@@ -817,3 +817,20 @@ class DataPackAddressTest(unittest.TestCase):
 
     def test_the_elevation_model_is_left_to_the_agency(self):
         self.assertEqual(packs.pack_status(folder(), "elevation")["bundle"], "")
+
+
+class CommandLineTest(unittest.TestCase):
+    """prep/packs.py, as the build machine and a developer run it."""
+
+    def test_status_add_and_remove_run(self):
+        import os
+        import subprocess
+        import sys
+        here = folder()
+        self.addCleanup(shutil.rmtree, here, ignore_errors=True)
+        source = pf.shapefile(here / "src" / "riverpoly", "riverpoly", "channels")
+        env = {**os.environ, "CHALKMAP_PACKS": str(here / "packs")}
+        script = str(Path(__file__).resolve().parents[1] / "prep" / "packs.py")
+        for args in (["status"], ["add", "--accept-unverified", str(source)], ["remove", "rivers"]):
+            done = subprocess.run([sys.executable, script, *args], env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, 0, f"{args}: {done.stderr[-400:]}")
