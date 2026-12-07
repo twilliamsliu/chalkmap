@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from geomaps import catalog, layout, recipe, sheet, translate
 from geomaps.recipe import RecipeError
@@ -600,3 +601,31 @@ class CanvasSourcesTest(unittest.TestCase):
         self.assertEqual(job.meta["sources"], layout.SOURCES_LEAD + "　".join(layout.sources_of(given)))
         self.assertIn("data.gov.tw/license", job.meta["sources"])
         self.assertIn("民國 114 年", job.meta["sources"], "in the years the map asks for")
+
+
+class ReliefCommandsTest(unittest.TestCase):
+    """The light, strength and stretch of the shading reach the engine as the recipe says."""
+
+    def commands(self, **relief_settings):
+        r = recipe.normalize({"relief": {"show": True, **relief_settings}}, catalog.load())
+        job = layout.Job(data=[], commands=[])
+        with mock.patch.object(translate.prepare, "relief_window", return_value=Path("/tmp/relief_x.tif")) as window:
+            translate.add_relief(job, r, Path("/tmp/area.geojson"), [120.6, 24.25, 121.3, 24.75], 160.0)
+        symbology = next(c for c in job.commands if '"shadedRelief"' in c)
+        return job, symbology, window
+
+    def test_the_default_is_lit_from_the_north_west_at_45_degrees_stretched_twice(self):
+        job, symbology, _ = self.commands()
+        for part in ('"azimuth": 315', '"altitude": 45', '"zFactor": 2'):
+            self.assertIn(part, symbology)
+        self.assertEqual(set(job.meta["relief"]["choices"]), {"auto", "fast", "fine"})
+
+    def test_the_settings_change_the_light(self):
+        _, symbology, _ = self.commands(light="ne", strength="strong", exaggeration=5)
+        for part in ('"azimuth": 45', '"altitude": 35', '"zFactor": 5'):
+            self.assertIn(part, symbology)
+
+    def test_the_detail_picks_how_fine_the_window_is_cut(self):
+        _, _, auto = self.commands()
+        _, _, fine = self.commands(detail="fine")
+        self.assertGreater(auto.call_args.args[2], fine.call_args.args[2])

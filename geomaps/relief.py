@@ -19,6 +19,36 @@ ASCII, SHORT_TYPE, DOUBLE = 2, 3, 12
 GEOKEYS = (1, 1, 0, 4, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, tm.EPSG, 3076, 0, 1, 9001)
 
 
+# How the land is lit and shaded (recipe "relief"). The light comes from the north-west by default, as maps have it:
+# lit from below, valleys read as ridges.
+LIGHTS = {"nw": 315, "n": 360, "w": 270, "ne": 45}          # where the light comes from -> azimuth, degrees
+# How strong the shading is: the sun's height (lower casts longer, darker shade) and how much more or less the
+# shading lets the map under it through (percentage points on the colour's own, translate.RELIEF_SEE_THROUGH).
+STRENGTHS = {"light": (55, 15), "normal": (45, 0), "strong": (35, -15)}
+EXAGGERATIONS = [1, 2, 3, 5]                                # how many times the heights are stretched
+DETAILS = ["auto", "fast", "fine"]
+PIXEL = 20.0                                                # metres between the elevation model's samples
+# The most cells ever shaded at once: about 1 GB of memory while the window is made. Finer than that is thinned.
+SAFE_CELLS = 50_000_000
+
+
+def cells(bounds: list, step: int) -> int:
+    """How many cells the area's box (degrees) has, taking every `step`-th sample."""
+    west, south = tm.from_lon_lat(bounds[0], bounds[1])
+    east, north = tm.from_lon_lat(bounds[2], bounds[3])
+    size = PIXEL * step
+    return max(1, math.ceil((east - west) / size)) * max(1, math.ceil((north - south) / size))
+
+
+def steps(bounds: list, ground: float) -> dict:
+    """Every how many samples to take, for each detail: "auto", as fine as the output shows (`ground`: metres of land
+    a pixel of the output covers), so a preview is quick and an export as fine as paper can show; "fast", at most
+    `contours.MAX_CELLS` cells, as before; "fine", the model's own 20 m. None finer than SAFE_CELLS allows."""
+    safe = max(1, math.ceil(math.sqrt(cells(bounds, 1) / SAFE_CELLS)))
+    auto = max(safe, math.floor(ground / PIXEL) or 1)
+    return {"auto": auto, "fast": max(auto, contours.step_for(bounds)), "fine": safe}
+
+
 def heights(grid: contours.Grid) -> list:
     """The grid's rows from the north, as whole metres, missing samples as MISSING."""
     rows = []

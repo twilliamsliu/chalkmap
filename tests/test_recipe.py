@@ -278,9 +278,21 @@ class OverlaysTest(unittest.TestCase):
 
 
 class ReliefTest(unittest.TestCase):
-    def test_relief_is_off_by_default_and_a_switch(self):
-        self.assertEqual(recipe.normalize({}, CAT)["relief"], {"show": False})
-        self.assertEqual(recipe.normalize({"relief": {"show": 1}}, CAT)["relief"], {"show": True})
+    DEFAULT = {"show": False, "light": "nw", "strength": "normal", "exaggeration": 2, "detail": "auto"}
+
+    def test_relief_is_off_by_default_lit_from_the_north_west(self):
+        self.assertEqual(recipe.normalize({}, CAT)["relief"], self.DEFAULT)
+        self.assertTrue(recipe.normalize({"relief": {"show": 1}}, CAT)["relief"]["show"])
+
+    def test_a_map_from_before_the_settings_is_drawn_as_it_was(self):
+        self.assertEqual(recipe.normalize({"relief": {"show": True}}, CAT)["relief"], {**self.DEFAULT, "show": True})
+
+    def test_the_settings_take_only_their_choices(self):
+        given = {"show": True, "light": "ne", "strength": "strong", "exaggeration": 5, "detail": "fine"}
+        self.assertEqual(recipe.normalize({"relief": given}, CAT)["relief"], given)
+        for bad in ({"light": "se"}, {"strength": "max"}, {"exaggeration": 4}, {"exaggeration": 2.0}, {"detail": "best"}):
+            with self.assertRaises(recipe.RecipeError):
+                recipe.normalize({"relief": bad}, CAT)
 
 
 class LayersTest(unittest.TestCase):

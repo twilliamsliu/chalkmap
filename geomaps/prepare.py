@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 from . import catalog, climate, contours, graticule, labels, outlines, paths, relief, tm
@@ -242,18 +243,39 @@ def clipped_overlay(name: str, area_file: Path) -> Path:
     return path
 
 
-def relief_window(area_file: Path, bounds: list) -> Path:
-    """The heights of the area's box, thinned as for its contours and blank outside the area, as a GeoTIFF
-    the engine shades: see `relief`."""
-    path = _path("relief", [catalog.ELEVATION_FILE], area_file.name, bounds, relief.VERSION, suffix=".tif")
+# How long this computer took to make relief windows lately, as (cells, seconds), for the page to say how long a finer
+# one would take (`relief_rate`). Only windows of a million cells or more: a small one is mostly the same fixed start,
+# and its rate would make a large one look far slower than it is.
+_relief_samples: list = []
+RELIEF_SAMPLES_KEPT = 5
+RELIEF_SAMPLE_CELLS = 1_000_000
+
+
+def relief_window(area_file: Path, bounds: list, step: int) -> Path:
+    """The heights of the area's box, every `step`-th sample (`relief.steps`) and blank outside the area, as a
+    GeoTIFF the engine shades: see `relief`."""
+    path = _path("relief", [catalog.ELEVATION_FILE], area_file.name, bounds, step, relief.VERSION, suffix=".tif")
     if path.exists():
         return path
     stage(STAGE_RELIEF)
-    grid = contours.read_window(catalog.ELEVATION_FILE, bounds, contours.step_for(bounds))
+    began = time.monotonic()
+    grid = contours.read_window(catalog.ELEVATION_FILE, bounds, step)
     relief.mask(grid, _polygons_tm(area_file))
     with _written(path) as draft:
         relief.write(grid, draft)
+    made = grid.width * grid.height
+    if made >= RELIEF_SAMPLE_CELLS:
+        _relief_samples[:] = [*_relief_samples, (made, time.monotonic() - began)][-RELIEF_SAMPLES_KEPT:]
     return path
+
+
+def relief_rate() -> float | None:
+    """Seconds a million cells of relief take here, from the largest window made lately (the nearest to a large one
+    asked about), or None before one of a million cells or more."""
+    if not _relief_samples:
+        return None
+    made, seconds = max(_relief_samples)
+    return seconds / (made / 1e6)
 
 
 def climate_window(area_file: Path, bounds: list, element: str, colours: list) -> Path:

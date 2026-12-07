@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import re
 
-from . import catalog, classify, contours, groups, notes, numbers, sheet, userdata, years
+from . import catalog, classify, contours, groups, notes, numbers, relief, sheet, userdata, years
 from .checks import is_number
 
 VERSION = 1
@@ -68,9 +68,10 @@ DEFAULT = {
     # millimetres of the frame it was taken in, so the same ground shows in a frame of another size. Never drawn.
     "stops": [],
     "contours": {"show": False, "interval": 0, "labels": True},      # interval 0 picks one for the area
-    "relief": {"show": False},
+    # The land shaded as lit from `light`: how strong, how stretched, and how fine (geomaps.relief).
+    "relief": {"show": False, "light": "nw", "strength": "normal", "exaggeration": 2, "detail": "auto"},
     "climate": {"show": False, "element": "rain"},   # a climate map (catalog.CLIMATE) laid over the land
-    "stations": {"show": False, "names": ["臺北", "臺中", "高雄", "花蓮", "臺東", "恆春", "阿里山", "澎湖"]},   # climate charts beside them                # the land shaded as lit from the north-west, from the elevation model
+    "stations": {"show": False, "names": ["臺北", "臺中", "高雄", "花蓮", "臺東", "恆春", "阿里山", "澎湖"]},   # climate charts beside them
     "rivers": {"show": False, "tributaries": True, "names": list(catalog.MAIN_RIVERS)},
     "overlays": [],                           # the layers drawn over a map of Taiwan: keys of catalog.OVERLAYS
     # The map's layers, bottom to top, as the editor lists them: a section of this recipe (counties, contours,
@@ -458,7 +459,10 @@ def normalize(given: dict, cat: catalog.Catalog, world_codes: list | None = None
             "labels": bool(r["contours"]["labels"]),
         },
         "rivers": rivers,
-        "relief": {"show": bool(r["relief"]["show"])},
+        "relief": {"show": bool(r["relief"]["show"]), "light": _choice(r["relief"]["light"], list(relief.LIGHTS), "光源方向"),
+                   "strength": _choice(r["relief"]["strength"], list(relief.STRENGTHS), "陰影強度"),
+                   "exaggeration": _choice(r["relief"]["exaggeration"], relief.EXAGGERATIONS, "垂直誇大"),
+                   "detail": _choice(r["relief"]["detail"], relief.DETAILS, "精細度")},
         "climate": {"show": bool(r["climate"]["show"]), "element": _choice(r["climate"]["element"], list(catalog.CLIMATE), "氣候圖")},
         "stations": {"show": bool(r["stations"]["show"]), "names": _names(r["stations"]["names"], catalog.station_names(), "測站")},
         "overlays": _names(r["overlays"], catalog.OVERLAY_KEYS, "疊加圖層"),

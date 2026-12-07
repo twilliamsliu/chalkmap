@@ -154,6 +154,23 @@ test("a climate map comes from the library and takes the place of the figures", 
   check(group("地形暈渲"), "shaded relief has its own layer");
 });
 
+test("shaded relief is lit, shaded, stretched and as fine as chosen, each detail saying how fine it is here", async () => {
+  const card = () => group("地形暈渲");
+  choose(fieldOf(card(), "光源方向"), "ne");
+  await drawn();
+  choose(fieldOf(card(), "陰影強度"), "strong");
+  await drawn();
+  choose(fieldOf(card(), "垂直誇大"), "5");
+  await drawn();
+  choose(fieldOf(card(), "精細度"), "fine");
+  await drawn();
+  const recipe = await recipeNow();
+  equal(recipe.relief, { show: true, light: "ne", strength: "strong", exaggeration: 5, detail: "fine" }, "the recipe");
+  const details = [...fieldOf(card(), "精細度").options].map((o) => o.textContent);
+  check(details.every((words) => /（[\d,]+ 公尺/.test(words)), `each detail says how fine: ${details.join(" / ")}`);
+  check(card().querySelector(".group-title").textContent.includes("東北光"), "the heading says where the light is from");
+});
+
 test("climate charts are drawn beside the stations chosen", async () => {
   addLayer("stations");
   await drawn();

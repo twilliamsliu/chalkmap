@@ -5,6 +5,7 @@ import { el } from "./elements.js";
 import { pressGrip, cancelDrag } from "./layers-drag.js";
 import { group, field, check, select, text, chips } from "./fields.js";
 import { countiesGroup } from "./counties-controls.js";
+import { reliefCard } from "./relief-controls.js";
 
 const NAME_SEPARATORS = /[、,，\s]+/;
 const SHAPE_WORDS = { point: "點", line: "線", area: "面" };
@@ -61,9 +62,9 @@ function contoursGroup(recipe, options, meta, set, actions) {
   ]);
 }
 
-function reliefGroup(recipe, options, set, actions) {
+function reliefGroup(recipe, options, meta, set, actions) {
   if (!packAdded(options, "elevation")) return missingGroup("地形暈渲", "elevation", options, actions);
-  return group("地形暈渲", "", [el("p", { class: "group-note", text: "光從西北照來，印出來有立體感；永遠畫在線與點的下面。" })]);
+  return reliefCard(recipe, meta, set);
 }
 
 function riversGroup(recipe, options, meta, set, actions) {
@@ -132,7 +133,7 @@ function groupOf(id, recipe, options, meta, set, actions, world) {
   if (id === "counties") return countiesGroup(recipe, options, meta, set, actions);
   if (id === "world") return world;
   if (id === "contours") return contoursGroup(recipe, options, meta, set, actions);
-  if (id === "relief") return reliefGroup(recipe, options, set, actions);
+  if (id === "relief") return reliefGroup(recipe, options, meta, set, actions);
   if (id === "rivers") return riversGroup(recipe, options, meta, set, actions);
   if (id === "climate") return climateGroup(recipe, options, set);
   if (id === "stations") return stationsGroup(recipe, options, set);

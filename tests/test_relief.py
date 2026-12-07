@@ -70,3 +70,38 @@ class AlignmentTest(unittest.TestCase):
         count = struct.unpack("<H", data[at:at + 2])[0]
         entries = {t: (n, v) for t, _, n, v in struct.iter_unpack("<HHII", data[at + 2:at + 2 + 12 * count])}
         self.assertEqual(entries[relief.TAG_NODATA], (2, int.from_bytes(b"0\x00\x00\x00", "little")))
+
+
+TAIWAN = [119.95, 21.85, 122.05, 25.35]
+TAIPEI = [121.45, 24.95, 121.67, 25.21]
+
+
+class DetailTest(unittest.TestCase):
+    """How fine the relief is: as the output shows it by default, never past what memory allows."""
+
+    def test_auto_follows_the_output_so_a_preview_is_coarse_and_an_export_fine(self):
+        preview, export = relief.steps(TAIWAN, 700.0), relief.steps(TAIWAN, 160.0)
+        self.assertGreater(preview["auto"], export["auto"])
+        self.assertEqual(export["auto"] * relief.PIXEL, 160.0)
+
+    def test_fast_is_never_finer_than_auto_and_never_more_than_before(self):
+        for ground in (700.0, 160.0, 20.0):
+            s = relief.steps(TAIWAN, ground)
+            self.assertGreaterEqual(s["fast"], s["auto"])
+            self.assertLessEqual(relief.cells(TAIWAN, s["fast"]), contours.MAX_CELLS * 1.05)
+
+    def test_fine_is_the_models_own_20_m_where_memory_allows(self):
+        self.assertEqual(relief.steps(TAIPEI, 160.0)["fine"], 1)
+        whole = relief.steps(TAIWAN, 160.0)["fine"]
+        self.assertGreater(whole, 1)                                  # the whole island at 20 m is too many cells
+        self.assertLessEqual(relief.cells(TAIWAN, whole), relief.SAFE_CELLS)
+
+    def test_no_detail_passes_the_safe_number_of_cells(self):
+        for bounds in (TAIWAN, TAIPEI):
+            for ground in (1.0, 20.0, 160.0):
+                for step in relief.steps(bounds, ground).values():
+                    self.assertLessEqual(relief.cells(bounds, step), relief.SAFE_CELLS)
+
+    def test_a_small_area_is_at_20_m_already(self):
+        s = relief.steps(TAIPEI, 20.0)
+        self.assertEqual((s["auto"], s["fine"]), (1, 1))

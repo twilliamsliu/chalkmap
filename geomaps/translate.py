@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import catalog, classify, climographs, contours, groups, numbers, prepare, sheet, tm, translate_world
+from . import catalog, classify, climographs, contours, groups, numbers, prepare, relief, sheet, tm, translate_world
 from .engine import cmd, gp
 from .layout import (COLOURS, HEIGHTS, NAMES, POINT_PLACEMENT, RIVER_NAMES, SHAPE_RANK, WHITE, Job, Legend, Locator, add_files,
                      add_name_points, compose, compose_canvas, frame_of, label_commands, on_paper, sql_list, view_from_canvas)
@@ -342,14 +342,32 @@ RELIEF_LAYER = "relief"
 RELIEF_SEE_THROUGH = {"colour": 45, "grey": 55}     # percent: the shading darkens what is under it, not hides it
 
 
-def add_relief(job: Job, recipe: dict, area_file: Path, bounds: list) -> str:
-    """The shaded relief of the area, multiplied over the land and fills. Gives its layer."""
-    file = prepare.relief_window(area_file, bounds)
+MM_PER_INCH = 25.4
+SEE_THROUGH_RANGE = (0, 90)                          # percent: never solid, never gone
+
+
+def ground_per_pixel(view: sheet.View, dpi: int) -> float:
+    """Metres of land a pixel of the output covers, at the view's scale: the finest the relief can show there."""
+    return view.scale * MM_PER_INCH / dpi / 1000
+
+
+def add_relief(job: Job, recipe: dict, area_file: Path, bounds: list, ground: float) -> str:
+    """The shaded relief of the area, multiplied over the land and fills, lit and as fine as the recipe says. Says in
+    the meta how fine each detail would be here, and how long this computer has taken a million cells. Gives its layer."""
+    shade = recipe["relief"]
+    steps = relief.steps(bounds, ground)
+    file = prepare.relief_window(area_file, bounds, steps[shade["detail"]])
     job.data.append(file)
+    altitude, lighter = relief.STRENGTHS[shade["strength"]]
+    see_through = min(SEE_THROUGH_RANGE[1], max(SEE_THROUGH_RANGE[0], RELIEF_SEE_THROUGH[recipe["colour"]] + lighter))
     job.commands += cmd("layer.rename", {"layer": file.stem, "name": RELIEF_LAYER})
-    job.commands += cmd("raster.symbology", {"layer": RELIEF_LAYER, "type": "shadedRelief", "grey": True, "azimuth": 315, "altitude": 45, "zFactor": 2})
+    job.commands += cmd("raster.symbology", {"layer": RELIEF_LAYER, "type": "shadedRelief", "grey": True,
+                                             "azimuth": relief.LIGHTS[shade["light"]], "altitude": altitude, "zFactor": shade["exaggeration"]})
     job.commands += cmd("layer.blend", {"layer": RELIEF_LAYER, "mode": "multiply"})
-    job.commands += cmd("layer.transparency", {"layer": RELIEF_LAYER, "value": RELIEF_SEE_THROUGH[recipe["colour"]]})
+    job.commands += cmd("layer.transparency", {"layer": RELIEF_LAYER, "value": see_through})
+    job.meta["relief"] = {"detail": shade["detail"], "rate": prepare.relief_rate(),
+                          "choices": {detail: {"spacing": round(step * relief.PIXEL), "cells": relief.cells(bounds, step)}
+                                      for detail, step in steps.items()}}
     return RELIEF_LAYER
 
 
@@ -479,7 +497,8 @@ def build_taiwan(recipe: dict, cat: catalog.Catalog, out: Path, dpi: int, canvas
         layer, legend_title, rows = add_climate(job, recipe, area_file, bounds)
         shading.append(layer)
     if recipe["relief"]["show"]:
-        shading.append(add_relief(job, recipe, area_file, bounds))
+        _, relief_view = taiwan_view(recipe, cat, canvas)
+        shading.append(add_relief(job, recipe, area_file, bounds, ground_per_pixel(relief_view, dpi)))
     omit = set(recipe["legend"]["omit"])
     if "climate" in omit:
         rows, legend_title = [], ""
