@@ -6,8 +6,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 from . import catalog
 
@@ -130,13 +132,55 @@ def popen_options(platform: str = sys.platform) -> dict:
     return options
 
 
-def run(data: list, commands: list) -> list:
+# The longest command line an engine run is given. Windows takes no more than 32,767 characters, and a map with many
+# commands (eight climate charts, many notes) passes that: such a run is split into parts that hand the map on through
+# a project file (`--save`, then `--project`), which draws the same picture to the byte. The same everywhere, so that
+# what Windows needs is also what the Mac does and its tests try.
+MAX_COMMAND_LINE = 30_000
+PROJECT_SUFFIX = ".rgis"                      # what the engine opens as a project
+
+
+def parts(data_args: list, commands: list, limit: int) -> list:
+    """The commands (pairs: "--cmd", "id={json}") in runs whose command lines stay within `limit` with room for
+    the engine, the data or the project before them and the project saved after: [[commands], ...], in order."""
+    room = limit - sum(len(a) + 3 for a in data_args) - 600    # the engine's path, "run", --project/--save and their paths
+    runs, current, size = [], [], 0
+    for at in range(0, len(commands), 2):
+        pair = commands[at:at + 2]
+        length = sum(len(a) + 3 for a in pair)
+        if current and size + length > room:
+            runs.append(current)
+            current, size = [], 0
+        current, size = [*current, *pair], size + length
+    return [*runs, current] if current else runs or [[]]
+
+
+def run(data: list, commands: list, limit: int = MAX_COMMAND_LINE) -> list:
     """Loads the data files, runs the commands, and returns the engine's notes (stderr lines worth keeping).
 
     The engine finds the Traditional Chinese fonts in the program's font folder (`environment`), and writes
-    nothing to the user's own folders. Raises Cancelled when the drawing's Watch is cancelled.
+    nothing to the user's own folders. Raises Cancelled when the drawing's Watch is cancelled. Commands too many
+    for one command line go in several runs (`parts`), the map handed on through a project file in a folder of
+    their own, removed after.
     """
-    args = [str(catalog.CLI), "run", *(a for path in data for a in ("--data", str(path))), *commands]
+    data_args = [a for path in data for a in ("--data", str(path))]
+    runs = parts(data_args, commands, limit)
+    if len(runs) == 1:
+        return _run_once([*data_args, *commands])
+    notes = []
+    with tempfile.TemporaryDirectory(prefix="chalkmap-parts-") as folder:
+        given = data_args
+        for number, part in enumerate(runs):
+            last = number == len(runs) - 1
+            saved = Path(folder) / f"part-{number}{PROJECT_SUFFIX}"
+            notes += _run_once([*given, *part, *([] if last else ["--save", str(saved)])])
+            given = ["--project", str(saved)]
+    return notes
+
+
+def _run_once(arguments: list) -> list:
+    """One run of the engine with these arguments after "run": its notes, or EngineError."""
+    args = [str(catalog.CLI), "run", *arguments]
     try:
         process = subprocess.Popen(args, **popen_options())
     except FileNotFoundError as error:

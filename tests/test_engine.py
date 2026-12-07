@@ -121,3 +121,42 @@ class PopenOptionsTest(unittest.TestCase):
     def test_no_console_window_on_windows_only(self):
         self.assertEqual(engine.popen_options("win32")["creationflags"], 0x08000000)
         self.assertNotIn("creationflags", engine.popen_options("darwin"))
+
+
+class PartsTest(unittest.TestCase):
+    """Commands too many for one command line (Windows takes 32,767 characters) go in several runs."""
+
+    def pairs(self, count, size=100):
+        return [a for i in range(count) for a in ("--cmd", f"layer.x={{\"n\": \"{'x' * size}{i}\"}}")]
+
+    def test_a_short_map_is_one_run(self):
+        commands = self.pairs(10)
+        self.assertEqual(engine.parts(["--data", "a.geojson"], commands, engine.MAX_COMMAND_LINE), [commands])
+
+    def test_a_long_map_is_split_into_runs_each_within_the_limit_and_in_order(self):
+        commands = self.pairs(400)
+        runs = engine.parts(["--data", "a.geojson"], commands, limit=5_000)
+        self.assertGreater(len(runs), 1)
+        self.assertEqual([c for run in runs for c in run], commands)          # nothing lost, nothing out of order
+        for run in runs:
+            self.assertEqual(run[0::2], ["--cmd"] * (len(run) // 2))           # never a pair cut in two
+            self.assertLessEqual(sum(len(a) + 3 for a in run), 5_000)
+
+    def test_no_commands_is_one_empty_run(self):
+        self.assertEqual(engine.parts([], [], engine.MAX_COMMAND_LINE), [[]])
+
+    @unittest.skipUnless(catalog.CLI.exists(), "needs the engine")
+    def test_a_map_drawn_in_parts_is_the_same_picture(self):
+        from geomaps import templates, translate
+        cat = catalog.load()
+        template = next(t for t in templates.offered(cat, []) if t["id"] == "grey")
+        with tempfile.TemporaryDirectory() as folder:
+            pictures = []
+            for name, limit in (("whole", engine.MAX_COMMAND_LINE), ("parts", 3_000)):
+                out = Path(folder) / f"{name}.png"
+                job = translate.build(template["recipe"], cat, out, 40)
+                with mock.patch.object(engine, "_run_once", wraps=engine._run_once) as runs:
+                    engine.run(job.data, job.commands, limit)
+                self.assertEqual(runs.call_count > 1, name == "parts")
+                pictures.append(out.read_bytes())
+            self.assertEqual(pictures[0], pictures[1])
