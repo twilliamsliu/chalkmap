@@ -24,6 +24,7 @@ import { bindShortcuts, openShortcuts } from "./shortcuts.js";
 import { bindTour, startTour } from "./tour.js";
 import { bindWelcome, askForTerms, whenAgreed } from "./welcome.js";
 import { bindPacks, openPacks, addData } from "./packs.js";
+import { keyLabel, onWindows } from "./keys.js";
 
 const menus = [dom.exportMenu, dom.displayMenu];       // the toolbar's drop-down menus
 
@@ -225,7 +226,8 @@ async function start() {
   bindWelcome();
   bindPacks();
   bindWindowsKeys();
-  if (document.documentElement.dataset.system === "windows") dom.statusAction.textContent = "在檔案總管顯示";
+  if (onWindows()) dom.statusAction.textContent = "在檔案總管顯示";
+  for (const key of document.querySelectorAll("[data-key]")) key.textContent = keyLabel(key.dataset.key);   // keys written in the page
   // The ✕ in a dialog's corner does what its close button at the foot does, whatever that dialog does on closing.
   for (const x of document.querySelectorAll(".dialog-x")) x.addEventListener("click", () => $(x.dataset.closes).click());
   bindControls();

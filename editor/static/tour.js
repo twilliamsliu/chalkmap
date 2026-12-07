@@ -14,6 +14,7 @@ import { focus } from "./focus.js";
 import { choose, begin, backToMap } from "./stage.js";
 import { RENDER_PATIENCE_MS } from "./wait.js";
 import { setMode, onCanvas } from "./mode.js";
+import { helpMenu, keyLabel } from "./keys.js";
 
 const SAMPLE = "density";              // the template a first tour is shown on
 const SAMPLE_PATIENCE_MS = RENDER_PATIENCE_MS + 5000;      // as long as the drawing itself is given, and a little more
@@ -65,7 +66,7 @@ const WORK = [
   { id: "sources", sheet: true, target: () => onSheet("sources"), title: "資料來源會一直印著",
     text: "地圖下方的資料來源和授權字樣不能關掉，這是政府開放資料的授權要求。把圖分享出去時，請不要把它裁掉。" },
   { id: "done", target: null, title: "就是這些",
-    text: () => `記得存檔（${hosted() ? "⌘S" : "工具列的「儲存」"}）。要再看一次導覽，${hosted() ? "在選單「輔助說明 → 導覽」" : "在「設定」裡按「重看導覽」"}。` },
+    text: () => `記得存檔（${hosted() ? keyLabel("⌘S") : "工具列的「儲存」"}）。要再看一次導覽，${hosted() ? `在選單「${helpMenu()} → 導覽」` : "在「設定」裡按「重看導覽」"}。` },
 ];
 
 let tour = null;                       // {steps, at, before, total, skipped, busy} while the tour is up; `before` counts the steps of the first screen done

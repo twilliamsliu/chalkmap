@@ -3,6 +3,7 @@
 import { el } from "./elements.js";
 import { $, s, typingAnywhere } from "./state.js";
 import { wireDialog, openDialog } from "./dialogs.js";
+import { keyLabel } from "./keys.js";
 
 const GROUPS = [
   ["檔案", [["⌘N", "新增"], ["⌘O", "打開"], ["⌘S", "儲存"], ["⇧⌘S", "另存新檔"], ["⌘E", "匯出 PNG"], ["⇧⌘E", "匯出 PDF"],
@@ -18,7 +19,7 @@ export function openShortcuts() {
   const sheet = $("shortcuts");
   $("shortcuts-list").replaceChildren(...GROUPS.map(([title, keys]) => el("section", { class: "shortcut-group" }, [
     el("h3", { class: "shortcut-title", text: title }),
-    el("dl", { class: "shortcut-keys" }, keys.flatMap(([key, what]) => [el("dt", {}, [el("kbd", { text: key })]), el("dd", { text: what })])),
+    el("dl", { class: "shortcut-keys" }, keys.flatMap(([key, what]) => [el("dt", {}, [el("kbd", { text: key.split(" ／ ").map(keyLabel).join(" ／ ") })]), el("dd", { text: what })])),
   ])));
   $("shortcuts-note").hidden = Boolean(s.options.hosted);      // in a browser the ⌘ keys are the browser's own
   openDialog(sheet);
