@@ -21,6 +21,7 @@ drawn here with the engine for the system the build runs on (the workspace's), t
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 import subprocess
 import sys
@@ -156,8 +157,43 @@ def publish_shell(out: Path, arch: str, version: str) -> None:
         sys.exit("the .NET SDK (dotnet) is not on the PATH: https://dotnet.microsoft.com (10 or later)")
     subprocess.run([dotnet, "publish", str(SHELL), "-c", "Release", "-r", RUNTIME_IDS[arch], "--self-contained", "true",
                     f"-p:Version={version}", "-o", str(out), "--nologo"], check=True, timeout=PUBLISH_SECONDS)
-    for leftover in out.glob("*.pdb"):
-        leftover.unlink()
+    # What the program never loads: debug symbols, API documentation, and WebView2's WPF control (a WinForms program).
+    for pattern in SHELL_UNUSED:
+        for leftover in out.glob(pattern):
+            leftover.unlink()
+    add_shell_licences(dotnet, out, RUNTIME_IDS[arch])
+
+
+# What the Windows program carries beyond the Mac app's, said at the end of its NOTICE.md.
+WINDOWS_NOTICE = """
+## Windows 版另外附帶的元件
+
+- .NET 執行環境與 Windows Forms（Microsoft，MIT License）：授權全文與其內含元件的聲明在 `licenses/dotnet/`。
+- Microsoft Edge WebView2 SDK（Microsoft，BSD 授權）：授權全文與聲明在 `licenses/webview2/`。畫面由 Windows 內建的
+  WebView2 執行環境顯示，該執行環境屬於 Windows，不隨本程式散布。
+"""
+SHELL_UNUSED = ("*.pdb", "*.xml", "Microsoft.Web.WebView2.Wpf.dll")
+WEBVIEW2_PACKAGE = ("microsoft.web.webview2", "1.0.4370.26")      # as Chalkmap.csproj and its lock file have it
+RUNTIME_PACKAGE = "microsoft.netcore.app.runtime.{rid}"
+
+
+def add_shell_licences(dotnet: str, out: Path, rid: str) -> None:
+    """The licences of what the publish put beside the shell: the .NET runtime (MIT, with its third-party notices;
+    Windows Forms is .NET's, under the same licence) and the WebView2 SDK (BSD-style, with its notices). They come
+    from the packages the publish used, in the NuGet folder, at the runtime's version as the program names it."""
+    listed = subprocess.run([dotnet, "nuget", "locals", "global-packages", "--list"], capture_output=True, text=True,
+                            check=True, timeout=mac.TOOL_SECONDS).stdout
+    packages = Path(listed.split(":", 1)[1].strip()) if ":" in listed else Path.home() / ".nuget" / "packages"
+    config = json.loads((out / "Chalkmap.runtimeconfig.json").read_text(encoding="utf-8"))
+    frameworks = config["runtimeOptions"].get("includedFrameworks", [])
+    runtime = next(f["version"] for f in frameworks if f["name"] == "Microsoft.NETCore.App")
+    licences = out / "resources" / "licenses"
+    pack = packages / RUNTIME_PACKAGE.format(rid=rid) / runtime
+    for name, source in (("LICENSE.txt", pack / "LICENSE.TXT"), ("THIRD-PARTY-NOTICES.txt", pack / "THIRD-PARTY-NOTICES.TXT")):
+        copy(source, licences / "dotnet" / name)
+    webview = packages.joinpath(*WEBVIEW2_PACKAGE)
+    for name in ("LICENSE.txt", "NOTICE.txt"):
+        copy(webview / name, licences / "webview2" / name)
 
 
 def build(arch: str, out: Path) -> Path:
@@ -182,7 +218,7 @@ def build(arch: str, out: Path) -> Path:
         sys.exit(f"the program would carry data the user adds: {mac.shipped_added_data(resources)}")
     if mac.not_carried(resources):
         sys.exit(f"the program would carry data it must not: {mac.not_carried(resources)}")
-    (resources / "licenses/NOTICE.md").write_text(mac.notice(version, python_version, PYTHON_LIBRARIES), encoding="utf-8")
+    (resources / "licenses/NOTICE.md").write_text(mac.notice(version, python_version, PYTHON_LIBRARIES) + WINDOWS_NOTICE, encoding="utf-8")
     publish_shell(program, arch, version)
     return program
 
