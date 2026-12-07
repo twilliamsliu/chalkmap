@@ -1,7 +1,7 @@
 // The first screen and the workbench: which of them shows, picking a template, starting a map, and
 // going between the templates and the map held.
 import { buildStart } from "./start.js";
-import { buildGallery, buildRecent } from "./gallery.js";
+import { askPicturesAgain, buildGallery, buildRecent } from "./gallery.js";
 import { emptyHistory } from "./history.js";
 import { cancelJob } from "./wait.js";
 import { pictureOf } from "./thumbs.js";
@@ -129,6 +129,7 @@ export function browse() {
   s.draft = clone(s.options.templates[0]?.recipe ?? s.options.default);
   showStage();
   showStart();
+  askPicturesAgain();
   if (!s.started) showStatus("");
   else dom.backToMap.focus();          // the button pressed to get here is hidden now
 }

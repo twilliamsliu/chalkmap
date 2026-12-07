@@ -42,7 +42,7 @@ from geomaps import engine                                     # noqa: E402
 from geomaps.engine import Cancelled, EngineError              # noqa: E402
 from editor import host, terms                                 # noqa: E402
 from editor.host import HOST, HOSTED_PORT, READY, TOKEN_HEADER, TOKEN_PARAMETER    # noqa: E402
-from editor.jobs import ENGINE, JOBS, take_turn               # noqa: E402
+from editor.jobs import JOBS, background_turn, let_go, take_turn               # noqa: E402
 
 DEFAULT_PORT = 8765
 PORTS_TRIED = 20                               # ports after the default tried when it is taken by something else
@@ -235,11 +235,15 @@ class Handler(BaseHTTPRequestHandler):
     def _thumbnail(self, template_id: str) -> None:
         """A template's small picture: the one that came with the application, else drawn the first time and
         kept with the other throwaway files (a development run; the engine is then busy until it is drawn)."""
+        watch = engine.Watch()
+        token = engine.WATCH.set(watch)
         try:
-            with ENGINE:
+            with background_turn(watch):       # a map someone waits on goes first, and calls this one off
                 file = templates.thumbnail(template_id, catalog.load(), world_codes(), catalog.CACHE / "thumbnails", VERSION,
                                            shipped=catalog.PATHS.thumbnails)
             return self._send(HTTPStatus.OK, file.read_bytes(), CONTENT_TYPES[".png"])
+        except engine.Cancelled:               # gave way: the wall asks again when it is shown
+            return self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "gave way to a drawing", "gaveWay": True})
         except templates.UnknownTemplate:
             return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         except templates.NeedsPacks:               # the card shows what to add instead of a picture
@@ -247,6 +251,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:                      # a missing picture is not worth an error on screen: the card shows without one
             log.exception("thumbnail failed: %s", template_id)
             return self._json(HTTPStatus.BAD_GATEWAY, {"error": "thumbnail failed"})
+        finally:
+            engine.WATCH.reset(token)
 
     def do_POST(self) -> None:
         # The page's own requests that change something always say where they come from: one that does not is no page's.
@@ -337,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
                 return render.render(given, out, dpi, canvas=canvas), out.read_bytes()
         finally:
             engine.WATCH.reset(token)
-            ENGINE.release()
+            let_go()
 
     def _agree(self) -> None:
         """The user agrees to the terms: only to the version they were shown, which must be the version there is now."""
@@ -404,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
                         yield
                         prepare.forget([part_id])      # prepared from the files just replaced
                     finally:
-                        ENGINE.release()
+                        let_go()
                 outcome = packs.add(sources, catalog.PACKS_FOLDER, step, VERSION, payload.get("accept") is True, swapping)
             finally:
                 ADDING.release()
@@ -434,7 +440,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     prepare.forget(packs.remove(catalog.PACKS_FOLDER, pack))
                 finally:
-                    ENGINE.release()
+                    let_go()
             finally:
                 ADDING.release()
             log.info("removed data: %s", pack)

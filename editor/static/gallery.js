@@ -34,14 +34,25 @@ function picture(template) {
   const image = el("img", { src: apiAddress(path), alt: "", loading: "lazy", draggable: "false" });
   // The first launch draws each picture as it is asked for: until then the card shows a blank sheet.
   image.addEventListener("load", () => { image.dataset.loaded = "true"; });
-  // A picture that could not be drawn now (the engine was busy) is asked for once more, then given up.
+  // A picture not drawn now (it gave way to a map, or the engine was busy) is asked for once more, then left
+  // until the wall is shown again (askPicturesAgain).
   image.addEventListener("error", () => {
-    if (image.dataset.again) { image.hidden = true; return; }
+    if (image.dataset.again) { image.hidden = true; image.dataset.unfinished = "true"; return; }
     image.dataset.again = "true";
-    setTimeout(() => { image.src = apiAddress(path, { again: "1" }); }, RETRY_MS);
+    setTimeout(() => { image.src = apiAddress(path, { again: String(Date.now()) }); }, RETRY_MS);
   });
   const wide = template.recipe.page.width > template.recipe.page.height;
   return el("span", { class: "template-picture", "data-wide": wide }, [image]);
+}
+
+/** The wall is shown again: the pictures left unfinished (they gave way to the maps drawn meanwhile) are asked for anew. */
+export function askPicturesAgain() {
+  for (const image of document.querySelectorAll(".template-picture img[data-unfinished]")) {
+    delete image.dataset.unfinished;
+    delete image.dataset.again;
+    image.hidden = false;
+    image.src = apiAddress(new URL(image.src).pathname, { again: String(Date.now()) });
+  }
 }
 
 function card(key, name, note, inside, actions) {

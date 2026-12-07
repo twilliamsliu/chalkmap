@@ -39,7 +39,7 @@ class TakeTurnTest(unittest.TestCase):
     def test_a_free_engine_is_taken_at_once(self):
         watch = engine.Watch()
         running.take_turn(watch)
-        self.addCleanup(running.ENGINE.release)
+        self.addCleanup(running.let_go)
         self.assertTrue(running.ENGINE.locked())
         self.assertEqual(watch.stage, running.STAGE_STARTING)
 
@@ -55,3 +55,37 @@ class TakeTurnTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackgroundTurnTest(unittest.TestCase):
+    """The template wall's pictures give way to the maps someone waits on."""
+
+    def test_a_picture_waits_while_a_map_is_drawn(self):
+        running.take_turn(engine.Watch())
+        took = threading.Event()
+
+        def picture():
+            with running.background_turn(engine.Watch()):
+                took.set()
+        threading.Thread(target=picture, daemon=True).start()
+        self.assertFalse(took.wait(0.6))                    # the map holds the engine
+        running.let_go()
+        self.assertTrue(took.wait(3))
+
+    def test_a_map_calls_off_the_picture_being_drawn_and_goes_first(self):
+        drawing, stopped = threading.Event(), threading.Event()
+        picture_watch = engine.Watch()
+
+        def picture():
+            with running.background_turn(picture_watch):
+                drawing.set()
+                while not picture_watch.cancelled:          # as the engine checks while it draws
+                    threading.Event().wait(0.05)
+                stopped.set()
+        threading.Thread(target=picture, daemon=True).start()
+        self.assertTrue(drawing.wait(3))
+        map_watch = engine.Watch()
+        running.take_turn(map_watch)                         # calls the picture off, then gets the engine
+        self.addCleanup(running.let_go)
+        self.assertTrue(stopped.is_set())
+        self.assertEqual(map_watch.stage, running.STAGE_STARTING)
