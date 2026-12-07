@@ -30,7 +30,6 @@ sealed class EditorForm : Form
     static readonly TimeSpan LeavingAnswer = TimeSpan.FromSeconds(1);  // how long the page has to say whether it has changes
     static readonly TimeSpan SaveStart = TimeSpan.FromSeconds(3);      // how long a save asked for on closing has to reach its dialog
     static readonly TimeSpan ReadyAnyway = TimeSpan.FromSeconds(4);    // take the splash away even if the page has not spoken
-    static readonly Size PrintWindowSmallest = new(1100, 760);         // room for Edge's print preview beside its settings
     const int ReloadsAllowed = 3;                                      // within ReloadsCounted of each other
     static readonly TimeSpan ReloadsCounted = TimeSpan.FromMinutes(10);
 
@@ -282,7 +281,6 @@ sealed class EditorForm : Form
             case "choosing": break;                                    // the page's own file chooser is WebView2's, with the page's filter
             case "theme": WearTheme(Str(news, "theme")); break;
             case "saving": saveElsewhere = Bool(news, "elsewhere") ?? true; break;
-            case "print": PrintSheet(news); break;
             case "copy": CopyPicture(news); break;
             case "reveal": if (lastExport is not null) Reveal(lastExport); break;
             case "chooseData": ChooseData(); break;
@@ -499,55 +497,7 @@ sealed class EditorForm : Form
         Warn(Chalkmap.Text.CannotSave, why);
     }
 
-    // MARK: Printing and copying
-
-    /// <summary>Prints the PDF the page hands over (<c>printMap</c> in editor/static/files.js): shown in a window of its
-    /// own with the print dialog over it: Edge's, which shows a preview, as the Mac's does.</summary>
-    void PrintSheet(JsonElement news)
-    {
-        byte[] pdf;
-        try { pdf = Convert.FromBase64String(Str(news, "pdf") ?? ""); }
-        catch (FormatException) { pdf = []; }
-        if (pdf.Length == 0 || environment is null)
-        {
-            Ask("say", Chalkmap.Text.NotPrinted);
-            Warn(Chalkmap.Text.CannotPrint, Chalkmap.Text.PrintUnreadable);
-            return;
-        }
-        var file = Path.Combine(Path.GetTempPath(), $"chalkmap-print-{Guid.NewGuid()}.pdf");
-        try { File.WriteAllBytes(file, pdf); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            Ask("say", Chalkmap.Text.NotPrinted);
-            Warn(Chalkmap.Text.CannotPrint, error.Message);
-            return;
-        }
-        var title = Str(news, "title") ?? Chalkmap.Text.AppName;
-        // As large as the editor's window: Edge's print dialog shows its preview beside the settings only when there is room.
-        var window = new Form { Text = $"{Chalkmap.Text.PrintTitle}：{title}", Size = Size, MinimumSize = PrintWindowSmallest, StartPosition = FormStartPosition.CenterParent, Icon = Icon };
-        var viewer = new WebView2 { Dock = DockStyle.Fill };
-        window.Controls.Add(viewer);
-        window.FormClosed += (_, _) => { try { File.Delete(file); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } };
-        window.Shown += async (_, _) =>
-        {
-            try { await viewer.EnsureCoreWebView2Async(environment); }
-            catch (Exception error)
-            {
-                window.Close();
-                Warn(Chalkmap.Text.CannotPrint, error.Message);
-                return;
-            }
-            void Loaded(object? sender, CoreWebView2NavigationCompletedEventArgs e)
-            {
-                viewer.CoreWebView2.NavigationCompleted -= Loaded;     // once: the print dialog for this sheet only
-                if (e.IsSuccess) viewer.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);   // with a preview; the system's own shows none for a PDF
-                else Warn(Chalkmap.Text.CannotPrint, Chalkmap.Text.PrintUnreadable);
-            }
-            viewer.CoreWebView2.NavigationCompleted += Loaded;
-            viewer.CoreWebView2.Navigate(new Uri(file).AbsoluteUri);
-        };
-        window.Show(this);
-    }
+    // MARK: Copying (the page prints itself: files.js printOnWindows)
 
     /// <summary>The map as a picture on the clipboard, to paste into slides or a document: as PNG, and as a bitmap for
     /// programs that take only that.</summary>

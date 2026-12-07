@@ -26,10 +26,6 @@ static class Text
     public const string Untitled = "未命名";
     public const string StartingEngine = "正在啟動出圖程式⋯";
     public const string PreparingWindow = "正在準備畫面⋯";
-    public const string CannotPrint = "沒有辦法列印";
-    public const string PrintUnreadable = "要列印的檔案讀不出來。";
-    public const string NotPrinted = "沒有列印";
-    public const string PrintTitle = "列印";
     public const string Copied = "已複製圖片，可以直接貼進簡報或講義";
     public const string NotCopied = "沒有複製：圖片讀不出來";
     public const string Help = "「地理出圖」使用說明";

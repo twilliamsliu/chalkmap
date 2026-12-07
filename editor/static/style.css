@@ -996,3 +996,11 @@ select {
 }
 .stops-step:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 .stops-step:disabled { opacity: 0.35; cursor: default; }
+
+/* Printing on Windows (files.js printOnWindows): the sheet alone, the whole page, nothing of the editor. */
+.print-sheet { display: none; }
+@media print {
+  html, body { margin: 0; background: #fff; }
+  body > *:not(.print-sheet) { display: none !important; }
+  .print-sheet[src] { display: block; width: 100vw; height: auto; }
+}

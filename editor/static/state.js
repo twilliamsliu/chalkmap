@@ -17,7 +17,7 @@ export const dom = { form: $("controls"), page: $("page"), preview: $("preview")
   auto: $("auto-update"), refresh: $("refresh"), hint: $("hint"), noteAlert: $("note-alert"), previewDpi: $("preview-dpi"), exportDpi: $("export-dpi"),
   exportPng: $("export-png"), exportPdf: $("export-pdf"), exportCopy: $("export-copy"), save: $("save-recipe"), fresh: $("new-recipe"), open: $("open-recipe"),
   undo: $("undo"), redo: $("redo"), print: $("print-map"), statusAction: $("status-action"), backToMap: $("back-to-map"),
-  welcome: $("welcome"), tour: $("tour"), packs: $("packs"), packsList: $("packs-list"), packsDetail: $("packs-detail"), packsResult: $("packs-result"),
+  welcome: $("welcome"), tour: $("tour"), packs: $("packs"), printSheet: $("print-sheet"), packsList: $("packs-list"), packsDetail: $("packs-detail"), packsResult: $("packs-result"),
   packsChoose: $("packs-choose"), packAlert: $("pack-alert"), startTemplate: $("start-template") };
 
 import { storage } from "./storage.js";
