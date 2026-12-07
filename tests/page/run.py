@@ -27,7 +27,9 @@ MARK = "page-test: "
 FIRST_LAUNCH = "// page-test: first launch"        # a test file that begins so starts with the terms not agreed to
 NO_PACKS = "// page-test: no data packs"           # a test file with this line starts with no data sets added, and a cache of its own
 WORKSPACE = REPO.parent
-FILE_PATIENCE_SECONDS = 480
+# How many times longer every waiting may be: an automatic build starts with nothing prepared (.github/workflows/build.yml).
+SLOW = max(1, int(os.environ.get("CHALKMAP_TEST_SLOW", "1") or "1"))
+FILE_PATIENCE_SECONDS = 480 * SLOW
 
 
 def shell(folder: Path) -> Path:
@@ -44,7 +46,8 @@ def run_file(program: Path, file: Path, folder: Path) -> list:
     # Where the agencies' downloads are, for a test that adds data as a user would. The active faults' layer file is
     # not passed on (DATA-SOURCES.md): a stand-in made as the Python tests make it does, for the test that it is refused.
     faults = pack_files.fault_layer(folder / "fault" / "fault_4326_v2.json")
-    places = json.dumps({"raw": str(WORKSPACE / "data" / "raw"), "repo": str(REPO), "faults": str(faults)})
+    places = json.dumps({"raw": str(WORKSPACE / "data" / "raw"), "repo": str(REPO), "faults": str(faults), "slow": SLOW,
+                         "elevation": (WORKSPACE / "data" / "packs" / "elevation").is_dir()})
     script.write_text(f"const PAGE_TEST_DATA = {places};\n" + (HERE / "helpers.js").read_text(encoding="utf-8") + "\n"
                       + file.read_text(encoding="utf-8") + "\nreturn await runTests();\n", encoding="utf-8")
     text = file.read_text(encoding="utf-8")

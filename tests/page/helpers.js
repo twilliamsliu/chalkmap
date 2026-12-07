@@ -2,7 +2,10 @@
 // an async function that the shell runs in the editor page (`--page-test`), in the real web view, with the
 // real server behind it. The shell stands aside: the test hears what the page tells it and answers itself.
 const TICK_MS = 50;
-const PATIENCE_MS = 20000;
+// How long a step may take. A computer starting with nothing prepared (an automatic build) is given longer: every
+// waiting is stretched by PAGE_TEST_DATA.slow (tests/page/run.py, from CHALKMAP_TEST_SLOW).
+const SLOW = PAGE_TEST_DATA.slow ?? 1;
+const PATIENCE_MS = 20000 * SLOW;
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -12,6 +15,7 @@ const equal = (got, want, what) => check(JSON.stringify(got) === JSON.stringify(
 
 // Waits until `condition()` is truthy and gives its value. Says what was awaited when it never comes.
 async function until(condition, what, patience = PATIENCE_MS) {
+  patience = patience === PATIENCE_MS ? patience : patience * SLOW;       // a test's own patience is stretched too
   const end = performance.now() + patience;
   for (;;) {
     const value = condition();

@@ -36,8 +36,13 @@ jobs:
       - name: JavaScript tests
         working-directory: repo
         run: node --test tests/js/*.test.mjs
+      - name: Install the rivers, as a user would, for the tests that draw them
+        working-directory: repo
+        run: python3 prep/packs.py add ../data/raw/rivers/riverpoly.zip ../data/raw/rivers/rivertrib.zip
       - name: Page and shell tests
         working-directory: repo
+        env:
+          CHALKMAP_TEST_SLOW: "3"            # nothing prepared yet on this machine: each first drawing takes longer
         run: python3 tests/page/run.py
       - name: Build the Mac program
         working-directory: repo
