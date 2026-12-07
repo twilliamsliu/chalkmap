@@ -30,6 +30,7 @@ sealed class EditorForm : Form
     static readonly TimeSpan LeavingAnswer = TimeSpan.FromSeconds(1);  // how long the page has to say whether it has changes
     static readonly TimeSpan SaveStart = TimeSpan.FromSeconds(3);      // how long a save asked for on closing has to reach its dialog
     static readonly TimeSpan ReadyAnyway = TimeSpan.FromSeconds(4);    // take the splash away even if the page has not spoken
+    static readonly Size PrintWindowSmallest = new(1100, 760);         // room for Edge's print preview beside its settings
     const int ReloadsAllowed = 3;                                      // within ReloadsCounted of each other
     static readonly TimeSpan ReloadsCounted = TimeSpan.FromMinutes(10);
 
@@ -522,7 +523,8 @@ sealed class EditorForm : Form
             return;
         }
         var title = Str(news, "title") ?? Chalkmap.Text.AppName;
-        var window = new Form { Text = $"{Chalkmap.Text.PrintTitle}：{title}", Size = new Size(900, 1000), StartPosition = FormStartPosition.CenterParent, Icon = Icon };
+        // As large as the editor's window: Edge's print dialog shows its preview beside the settings only when there is room.
+        var window = new Form { Text = $"{Chalkmap.Text.PrintTitle}：{title}", Size = Size, MinimumSize = PrintWindowSmallest, StartPosition = FormStartPosition.CenterParent, Icon = Icon };
         var viewer = new WebView2 { Dock = DockStyle.Fill };
         window.Controls.Add(viewer);
         window.FormClosed += (_, _) => { try { File.Delete(file); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { } };
