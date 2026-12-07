@@ -225,6 +225,7 @@ async function start() {
   bindWelcome();
   bindPacks();
   bindWindowsKeys();
+  if (document.documentElement.dataset.system === "windows") dom.statusAction.textContent = "在檔案總管顯示";
   // The ✕ in a dialog's corner does what its close button at the foot does, whatever that dialog does on closing.
   for (const x of document.querySelectorAll(".dialog-x")) x.addEventListener("click", () => $(x.dataset.closes).click());
   bindControls();

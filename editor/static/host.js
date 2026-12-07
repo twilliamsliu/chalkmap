@@ -6,6 +6,7 @@
   var mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.chalkmap;
   var windows = window.chrome && window.chrome.webview;            // the Windows shell's WebView2 (shell/windows)
   if (mac || windows) root.dataset.hosted = "true";
+  if (windows) root.dataset.system = "windows";                  // words that name the system's own (檔案總管, not Finder)
   var theme = "system";
   try { theme = localStorage.getItem("pref.theme") || theme; } catch (error) { /* storage is off */ }
   var dark = theme === "dark" || (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
