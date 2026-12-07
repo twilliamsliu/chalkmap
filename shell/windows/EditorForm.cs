@@ -501,7 +501,7 @@ sealed class EditorForm : Form
     // MARK: Printing and copying
 
     /// <summary>Prints the PDF the page hands over (<c>printMap</c> in editor/static/files.js): shown in a window of its
-    /// own with the system's print dialog over it.</summary>
+    /// own with the print dialog over it: Edge's, which shows a preview, as the Mac's does.</summary>
     void PrintSheet(JsonElement news)
     {
         byte[] pdf;
@@ -538,7 +538,7 @@ sealed class EditorForm : Form
             void Loaded(object? sender, CoreWebView2NavigationCompletedEventArgs e)
             {
                 viewer.CoreWebView2.NavigationCompleted -= Loaded;     // once: the print dialog for this sheet only
-                if (e.IsSuccess) viewer.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.System);
+                if (e.IsSuccess) viewer.CoreWebView2.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);   // with a preview; the system's own shows none for a PDF
                 else Warn(Chalkmap.Text.CannotPrint, Chalkmap.Text.PrintUnreadable);
             }
             viewer.CoreWebView2.NavigationCompleted += Loaded;
