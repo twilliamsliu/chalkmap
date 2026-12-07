@@ -13,6 +13,15 @@ static class Text
     public const string CannotSave = "檔案沒有存成功";
     public const string CannotShow = "編輯畫面沒有辦法顯示";
     public const string LeaveFullScreen = "按 F11 離開全螢幕";
+    public static string Interrupted(string reason) => reason switch
+    {
+        "FileNoSpace" => "磁碟空間不夠。",
+        "FileAccessDenied" => "沒有權限寫入那個位置。",
+        "FileNameTooLong" => "檔案路徑太長。",
+        "FileTooLarge" => "檔案太大，那個位置放不下。",
+        "FileVirusInfected" or "FileBlocked" or "FileSecurityCheckFailed" => "防毒或安全設定擋下了這個檔案。",
+        _ => $"寫入時中斷了（{reason}）。",
+    };
     public const string NoWebView = "這台電腦缺少 Microsoft Edge WebView2 執行環境。Windows 11 都已內建；Windows 10 請到 Windows Update 更新，或向微軟下載「WebView2 Runtime」安裝後再打開。";
     public const string NotSaved = "沒有儲存";
     public const string Save = "儲存";

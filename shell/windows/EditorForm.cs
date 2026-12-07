@@ -61,7 +61,9 @@ sealed class EditorForm : Form
     bool saveElsewhere = true;                                          // the next recipe save asks where, even if the file is known
     string? lastExport;
     Leaving? afterSaving;                                              // the next recipe save is the one chosen in the question
-    bool asking, mayClose, serverGone, dialogUp;
+    bool asking, mayClose, serverGone;
+    int dialogsUp;                                                      // dialogs on screen: one may open while another is up
+    bool dialogUp => dialogsUp > 0;
     FormWindowState beforeFullScreen;
 
     public EditorForm(Launch launch, RecentFiles recent)
@@ -72,8 +74,10 @@ sealed class EditorForm : Form
         ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         Text = Chalkmap.Text.ProductName;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Size = new Size(1360, 860);
-        MinimumSize = new Size(1100, 680);
+        // As large as it is meant to be, but never larger than the screen it opens on (a 1366 x 768 laptop, a scaled display).
+        var room = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Size = new Size(Math.Min(1360, room.Width * 9 / 10), Math.Min(860, room.Height * 9 / 10));
+        MinimumSize = new Size(Math.Min(1100, room.Width), Math.Min(680, room.Height));
         StartPosition = FormStartPosition.CenterScreen;
         splash = new Splash(Chalkmap.Text.AppName, Chalkmap.Text.Tagline, programIcon, Dark(RememberedTheme()));
         splash.Say(Chalkmap.Text.StartingEngine);
@@ -87,6 +91,7 @@ sealed class EditorForm : Form
         Controls.Add(menu);
         splash.BringToFront();
         recent.Changed += TellRecent;
+        HandleCreated += (_, _) => WearTheme(RememberedTheme());        // the title bar as the splash and the page will be
         Shown += async (_, _) => await StartAsync();
     }
 
@@ -160,6 +165,8 @@ sealed class EditorForm : Form
             return;
         }
         splash.Visible = false;
+        Controls.Remove(splash);
+        splash.Dispose();
         web.Focus();
     }
 
@@ -203,7 +210,7 @@ sealed class EditorForm : Form
     {
         arguments ??= [];
         var id = ++lastAnswer;
-        var waiting = new TaskCompletionSource<JsonElement>();
+        var waiting = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);   // never inside WebView2's callback
         answers[id] = waiting;
         var names = string.Join(", ", arguments.Keys);
         var script = $$"""
@@ -343,7 +350,7 @@ sealed class EditorForm : Form
         {
             if (new FileInfo(file).Length > LargestRecipeBytes) { Warn(Chalkmap.Text.CannotOpen, Chalkmap.Text.TooLarge); return; }
             string text;
-            try { text = new UTF8Encoding(false, true).GetString(File.ReadAllBytes(file)); }
+            try { text = new UTF8Encoding(false, true).GetString(File.ReadAllBytes(file)).TrimStart('\uFEFF'); }   // Notepad's BOM
             catch (DecoderFallbackException) { Warn(Chalkmap.Text.CannotOpen, Chalkmap.Text.NotText); return; }
             offers[++lastOffer] = file;
             Ask("openRecipe", Path.GetFileName(file), text, lastOffer);
@@ -381,11 +388,23 @@ sealed class EditorForm : Form
         if (muted) { e.Cancel = true; return; }                         // a test saves nothing
         var deferral = e.GetDeferral();
         var suggested = Path.GetFileName(e.ResultFilePath);
-        BeginInvoke(() =>
+        // Whatever goes wrong, the download is cancelled: left as it is, WebView2 would save it to Downloads by itself.
+        void Decided()
         {
             try { Decide(e, suggested); }
+            catch (Exception error)
+            {
+                e.Cancel = true;
+                Failed(error.Message);
+            }
             finally { deferral.Complete(); }
-        });
+        }
+        try { BeginInvoke(Decided); }
+        catch (InvalidOperationException)                               // the window is going: nothing is saved
+        {
+            e.Cancel = true;
+            deferral.Complete();
+        }
     }
 
     void Decide(CoreWebView2DownloadStartingEventArgs e, string suggested)
@@ -445,7 +464,8 @@ sealed class EditorForm : Form
             if (operation.State != CoreWebView2DownloadState.Completed)
             {
                 NotSaved(saving.Then);
-                Failed(operation.InterruptReason.ToString());
+                if (operation.InterruptReason != CoreWebView2DownloadInterruptReason.UserCanceled)
+                    Failed(Chalkmap.Text.Interrupted(operation.InterruptReason.ToString()));
                 return;
             }
             try { PutInPlace(saving.Temporary, saving.Destination); }
@@ -508,10 +528,11 @@ sealed class EditorForm : Form
             var png = Convert.FromBase64String(Str(news, "png") ?? "");
             using var stream = new MemoryStream(png);
             using var image = Image.FromStream(stream);
+            using var bitmap = new Bitmap(image);
             var data = new DataObject();
             data.SetData("PNG", false, new MemoryStream(png));
-            data.SetImage(new Bitmap(image));
-            Clipboard.SetDataObject(data, true);
+            data.SetImage(bitmap);
+            Clipboard.SetDataObject(data, true);                         // copied to the clipboard now: the bitmap may go
             Ask("say", Chalkmap.Text.Copied);
         }
         catch (Exception error) when (error is FormatException or ArgumentException or ExternalException)
@@ -569,7 +590,7 @@ sealed class EditorForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        var forced = e.CloseReason is CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing;
+        var forced = e.CloseReason is CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing or CloseReason.ApplicationExitCall;
         if (!mayClose && !forced && !launch.Testing && state.Ready)
         {
             e.Cancel = true;
@@ -623,7 +644,7 @@ sealed class EditorForm : Form
     {
         if (asking || dialogUp) { Ask("stay"); return; }
         asking = true;
-        AskAboutChanges(Leaving.Replace);
+        BeginInvoke(() => AskAboutChanges(Leaving.Replace));            // after WebView2's callback, not inside it
     }
 
     /// <summary>Save, cancel, or go on without saving. A save goes through the page and its dialog, and the leaving follows it.</summary>
@@ -707,6 +728,7 @@ sealed class EditorForm : Form
         if (FormBorderStyle == FormBorderStyle.None)
         {
             FormBorderStyle = FormBorderStyle.Sizable;
+            WindowState = FormWindowState.Normal;                      // through normal, so a maximised window gives the taskbar back
             WindowState = beforeFullScreen;
             menu.Visible = true;
         }
@@ -777,8 +799,8 @@ sealed class EditorForm : Form
 
     T WithDialog<T>(Func<T> show)
     {
-        dialogUp = true;
-        try { return show(); } finally { dialogUp = false; }
+        dialogsUp++;
+        try { return show(); } finally { dialogsUp--; }
     }
 
     void Warn(string title, string detail) => WithDialog(() => MessageBox.Show(this, detail, title, MessageBoxButtons.OK, MessageBoxIcon.Warning));

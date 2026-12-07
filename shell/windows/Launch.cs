@@ -27,7 +27,9 @@ sealed record Launch(string Python, string Server, string[] PythonOptions, Dicti
     /// <summary>Installed when a resources folder sits beside the program; else development, from the arguments.</summary>
     public static Launch Resolve(string[] arguments, string programFolder, IDictionary<string, string> environment)
     {
-        var settings = new Dictionary<string, string>(environment, StringComparer.OrdinalIgnoreCase);
+        // Windows names variables in any case; one written twice in different cases (Path, PATH) keeps the last, never a crash.
+        var settings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in environment) settings[name] = value;
         string? Value(string flag) => Array.IndexOf(arguments, flag) is var at and >= 0 && at + 1 < arguments.Length ? arguments[at + 1] : null;
         var pageTest = Value("--page-test");
         var snapshot = Value("--check");

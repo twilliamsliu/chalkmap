@@ -38,6 +38,7 @@ static class Program
             MessageBox.Show(error.Message, Text.CannotStart, MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
+        if (!launch.Testing) _ = Task.Run(TidyTemporary);
         var files = FilesIn(arguments);
         using var single = launch.Testing ? null : new Mutex(true, $@"Local\{Name}", out var first) is var m && first ? m : HandOff(m, files);
         if (single is null && !launch.Testing) return 0;
@@ -49,6 +50,7 @@ static class Program
     }
 
     public static string CrashLog => Path.Combine(Launch.Own, "crash.log");
+    static int crashing;
 
     /// <summary>Something no part of the program expected: written down where the user can find it, and said.</summary>
     static void Crashed(Exception? error, bool ending)
@@ -60,8 +62,30 @@ static class Program
             File.AppendAllText(CrashLog, report, new UTF8Encoding(false));
         }
         catch (Exception) { }                                           // nowhere to write: the message still says what happened
+        if (Interlocked.Exchange(ref crashing, 1) == 1) return;          // said once: an error that repeats does not stack messages
         MessageBox.Show(Text.Crashed(error?.Message ?? "?", CrashLog), Text.AppName, MessageBoxButtons.OK, MessageBoxIcon.Error);
-        if (!ending) Application.Exit();
+        if (!ending) Application.Exit();                                // the window takes ApplicationExitCall without asking
+    }
+
+    static readonly TimeSpan TemporaryKept = TimeSpan.FromDays(1);
+
+    /// <summary>What a save or an export cut short left in the temporary folder (chalkmap-…), a day old or more: in the
+    /// background, at launch. Anything in use is left.</summary>
+    static void TidyTemporary()
+    {
+        try
+        {
+            foreach (var left in new DirectoryInfo(Path.GetTempPath()).EnumerateFileSystemInfos("chalkmap-*"))
+            {
+                if (DateTime.UtcNow - left.LastWriteTimeUtc < TemporaryKept) continue;
+                try
+                {
+                    if (left is DirectoryInfo folder) folder.Delete(true); else left.Delete();
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
     }
 
     /// <summary>The files named on the command line (a map double-clicked, files dropped on the program), not its options.</summary>
@@ -77,13 +101,19 @@ static class Program
         return files;
     }
 
+    const int AnyProcess = -1;                                          // ASFW_ANY
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int processId);
+
     /// <summary>Another copy is running: gives it the files and brings it forward. Null, for this copy to end.</summary>
     static Mutex? HandOff(Mutex mine, List<string> files)
     {
         mine.Dispose();
         try
         {
-            using var pipe = new NamedPipeClientStream(".", Name, PipeDirection.Out);
+            using var pipe = new NamedPipeClientStream(".", Name, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            _ = AllowSetForegroundWindow(AnyProcess);                   // the copy running may come forward: this one has the right to
             pipe.Connect(3000);
             using var writer = new StreamWriter(pipe, new UTF8Encoding(false));
             writer.WriteLine(files.Count == 0 ? "" : string.Join("\n", files));
