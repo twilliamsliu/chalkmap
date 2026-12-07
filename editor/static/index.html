@@ -167,6 +167,8 @@
     <footer class="statusbar">
       <p id="status" class="status" role="status" aria-live="polite">準備中⋯</p>
       <button type="button" id="status-action" class="status-action" hidden>在 Finder 顯示</button>
+      <button type="button" id="status-install" class="status-install" title="安裝中：打開圖資管理看詳情或取消" hidden>
+        <span class="status-install-text"></span><span class="progress" role="progressbar" aria-label="安裝進度" aria-valuemin="0" aria-valuemax="100"><span class="progress-fill"></span></span></button>
       <span class="tool-space"></span>
       <label class="status-option"><input type="checkbox" id="auto-update" checked> 自動更新預覽</label>
       <button type="button" id="refresh" class="status-action">更新預覽</button>

@@ -228,23 +228,27 @@ test("the agency's layer file is not taken", async () => {
   check(!faultCard().textContent.includes("已安裝"), "the card is as it was");
 });
 
-test("installing goes on in the background: the dialog closes, the button shows how far, and it can be called off", async () => {
+test("installing goes on in the background: the dialog closes, the status line shows how far, and it can be called off", async () => {
   const server = slowServer(["/api/packs/add"]);
+  const bar = (holder) => holder.querySelector(".progress")?.getAttribute("aria-valuenow");
   server.say("讀取河道 45%");
   window.chalkmapEditor.addData(RIVERS);
-  await until(() => $("open-packs").dataset.installing === "45%", "the button to show how far it is");
+  await until(() => bar($("packs-result")) === "45", "a bar in the dialog at 45%");
+  check($("packs-result").textContent.includes("讀取河道"), `what is being done: ${result()}`);
   check(!$("wait").open, "nothing in front of everything");
+  equal(bar($("status-install")), "45", "the status line's bar");
+  check(!("installing" in $("open-packs").dataset), "nothing on the rail's 圖資");
   $("packs-done").click();
   check(!$("packs").open, "the dialog closes while installing");
   server.say("讀取河道 80%");
-  await until(() => $("open-packs").dataset.installing === "80%", "the button to follow");
-  $("open-packs").click();
-  await until(() => $("packs").open, "the dialog again");
+  await until(() => bar($("status-install")) === "80", "the status line to follow");
+  check($("status-install").textContent.includes("80%"), "with the figure in words");
+  $("status-install").click();
+  await until(() => $("packs").open, "the dialog again, from the status line");
   const cancel = await until(() => $("packs-result").querySelector(".packs-cancel"), "a way to call it off");
   cancel.click();
-  await until(() => !("installing" in $("open-packs").dataset), "the install to be over");
+  await until(() => $("status-install").hidden, "the install to be over");
   server.stop();
   check(result().includes("已取消"), `said called off: ${result()}`);
-  check(!("problem" in $("open-packs").dataset), "no mark: it was seen");
   $("packs-done").click();
 });

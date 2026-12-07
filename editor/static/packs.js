@@ -181,10 +181,10 @@ export function openPacks(wanted = []) {
   if (toShow) shown = toShow;
   fillDialog();
   const toAdd = wanted.filter(offered);
-  if (s.adding) progressLine("");
+  if (s.adding) progressBlock("準備中", null);
   else if (toAdd.length) say([{ kind: "info", text: `要先安裝${namesOf(toAdd)}的圖資。照右邊的步驟取得，再拖進這個視窗。` }]);
   else if (!dom.packs.open) say([]);
-  for (const id of INSTALL_BUTTONS) delete $(id).dataset.problem;          // seen now
+  delete $(WALL_BUTTON).dataset.problem;          // seen now
   if (!dom.packs.open) dom.packs.showModal();
   syncActions();
   refresh();
@@ -250,41 +250,72 @@ export function checkDrawn(meta) {
   if ((meta?.missingPacks ?? []).some(available)) refresh();
 }
 
-// Where an install under way shows how it goes while the dialog is closed: the buttons that open the dialog.
-const INSTALL_BUTTONS = ["open-packs", "open-packs-gallery"];
+// Where an install under way shows how it goes: in 圖資管理, and while that is closed, the status line under the map
+// (it opens 圖資管理 when pressed) and, on the template wall, the button that opens it.
+const WALL_BUTTON = "open-packs-gallery";
 const PROGRESS_TICK_MS = 500;
 
-// The install under way, on the buttons that open the dialog and, while it is open, at its foot with a way to call it off.
+/** Sets a progress bar (.progress > .progress-fill): `percent` from 0 to 100, or null for under way, how far unknown. */
+function setProgress(bar, percent) {
+  if (percent === null) {
+    bar.dataset.indeterminate = "true";
+    bar.removeAttribute("aria-valuenow");
+    return;
+  }
+  delete bar.dataset.indeterminate;
+  bar.style.setProperty("--done", `${percent}%`);
+  bar.setAttribute("aria-valuenow", String(percent));
+}
+
+// "讀取數值地形模型 45%" -> ["讀取數值地形模型", 45]; a stage with no figure -> [stage, null].
+function stageParts(stage) {
+  const match = /^(.*?)\s*(\d+)%$/.exec(stage);
+  return match ? [match[1], Number(match[2])] : [stage, null];
+}
+
 function showInstalling(stage) {
-  const percent = /(\d+)%/.exec(stage)?.[1];
-  for (const id of INSTALL_BUTTONS) {
-    const button = $(id);
-    button.dataset.installing = percent ? `${percent}%` : "⋯";
-    delete button.dataset.problem;
+  const [what, percent] = stageParts(stage);
+  const words = what || "準備中";
+  const status = $("status-install");
+  status.hidden = false;
+  status.querySelector(".status-install-text").textContent = `安裝中：${words}${percent === null ? "" : ` ${percent}%`}`;
+  setProgress(status.querySelector(".progress"), percent);
+  const wall = $(WALL_BUTTON);
+  wall.dataset.installing = percent === null ? "⋯" : `${percent}%`;
+  delete wall.dataset.problem;
+  if (dom.packs.open) progressBlock(words, percent);
+}
+
+// At the dialog's foot: what is being done, a bar of how far, and a way to call it off. Made once, then only updated,
+// so that the button keeps its focus and its "取消中⋯".
+function progressBlock(words, percent) {
+  let block = dom.packsResult.querySelector(".packs-progress");
+  if (!block) {
+    const cancel = el("button", { type: "button", class: "plain-button packs-cancel", text: "取消安裝" });
+    cancel.addEventListener("click", async () => {
+      cancel.disabled = true;
+      cancel.textContent = "取消中⋯";
+      await cancelJob(s.installJob);
+    });
+    block = el("div", { class: "packs-progress" }, [
+      el("div", { class: "packs-progress-head" }, [el("span", { class: "packs-progress-text" }), el("span", { class: "packs-progress-figure" })]),
+      el("span", { class: "progress", role: "progressbar", "aria-label": "安裝進度", "aria-valuemin": "0", "aria-valuemax": "100" }, [el("span", { class: "progress-fill" })]),
+      el("div", { class: "packs-progress-foot" }, [
+        el("span", { class: "packs-progress-note", text: "可以關掉這個視窗繼續編輯地圖，裝好之後會告訴你。" }), cancel]),
+    ]);
+    say([], [block]);
   }
-  if (dom.packs.open) progressLine(stage);
+  block.querySelector(".packs-progress-text").textContent = `安裝中：${words}`;
+  block.querySelector(".packs-progress-figure").textContent = percent === null ? "" : `${percent}%`;
+  setProgress(block.querySelector(".progress"), percent);
 }
 
-function progressLine(stage) {
-  const cancel = el("button", { type: "button", class: "plain-button packs-cancel", text: "取消安裝" });
-  cancel.addEventListener("click", async () => {
-    cancel.disabled = true;
-    cancel.textContent = "取消中⋯";
-    await cancelJob(s.installJob);
-  });
-  const lines = [{ kind: "info", text: `安裝中${stage ? `：${stage}` : "⋯"}` },
-    { kind: "info", text: "可以關掉這個視窗繼續編輯地圖，裝好之後會告訴你。" }];
-  if (dom.packsResult.querySelector(".packs-cancel")?.disabled) return say(lines.slice(0, 1));
-  say(lines, [cancel]);
-}
-
-// The install is over: the buttons say so only if it went wrong while nobody was looking.
+// The install is over: the status line lets go of it; the wall's button keeps a mark only if it failed unseen.
 function doneInstalling(wentWrong) {
-  for (const id of INSTALL_BUTTONS) {
-    const button = $(id);
-    delete button.dataset.installing;
-    if (wentWrong && !dom.packs.open) button.dataset.problem = "true";
-  }
+  $("status-install").hidden = true;
+  const wall = $(WALL_BUTTON);
+  delete wall.dataset.installing;
+  if (wentWrong && !dom.packs.open) wall.dataset.problem = "true";
 }
 
 /** Installs the data sets in files and folders the shell handed over, in the background: the dialog may be closed and
@@ -392,6 +423,7 @@ export function bindPacks() {
   for (const id of ["open-packs-gallery", "open-packs"]) $(id).addEventListener("click", () => openPacks());
   $("packs-done").addEventListener("click", () => dom.packs.close());
   dom.packs.addEventListener("close", syncActions);
+  $("status-install").addEventListener("click", () => openPacks());
   dom.packsChoose.addEventListener("click", () => { if (!s.adding) tellHost("chooseData", { ask: ++s.asks }, true); });
   dom.packAlert.addEventListener("click", () => (dom.packAlert.dataset.leads === "layers" ? showMissingLayers() : openPacks(missingOf(s.recipe))));
 }
