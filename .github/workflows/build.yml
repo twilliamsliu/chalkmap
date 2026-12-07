@@ -36,14 +36,14 @@ jobs:
       - name: JavaScript tests
         working-directory: repo
         run: node --test tests/js/*.test.mjs
-      - name: Install the rivers, as a user would, for the tests that draw them
+      # The page and shell tests (tests/page/run.py) are not run here: they drive the real window and wait on first
+      # drawings, which this machine, starting with nothing prepared, does too slowly for them (stretched three
+      # times, a file still passed 24 minutes). They are run on a Mac before every release (docs/RELEASING.md).
+      - name: The packs command line, as a developer runs it
         working-directory: repo
-        run: python3 prep/packs.py add ../data/raw/rivers/riverpoly.zip ../data/raw/rivers/rivertrib.zip
-      - name: Page and shell tests
-        working-directory: repo
-        env:
-          CHALKMAP_TEST_SLOW: "3"            # nothing prepared yet on this machine: each first drawing takes longer
-        run: python3 tests/page/run.py
+        run: |
+          python3 prep/packs.py add ../data/raw/rivers/riverpoly.zip ../data/raw/rivers/rivertrib.zip
+          python3 prep/packs.py status
       - name: Build the Mac program
         working-directory: repo
         run: python3 packaging/build_mac.py --python ../tools/python-build-standalone/unpacked/python --out ../dist

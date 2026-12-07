@@ -18,7 +18,9 @@ built on a personal computer.
    - the engine, Python and .NET versions inside (from `packaging/pins.json`).
 
    The SHA-256 of every download is added at the end by the build; do not write them by hand.
-3. **Tests**, all of them, on the commit to be released, here and in the automatic build (both jobs green):
+3. **Tests**, all of them, on the commit to be released: the automatic build runs the unit tests and builds
+   and checks both programs (both jobs green); **the page and shell tests are run on a Mac by hand**, as the
+   build machines are too slow for them:
 
    ```sh
    python3 -m unittest discover -s tests -t .

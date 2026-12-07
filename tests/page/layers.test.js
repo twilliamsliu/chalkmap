@@ -156,6 +156,10 @@ test("a climate map comes from the library and takes the place of the figures", 
 
 test("shaded relief is lit, shaded, stretched and as fine as chosen, each detail saying how fine it is here", async () => {
   const card = () => group("地形暈渲");
+  if (!card()) {                             // on its own: the test before may not have added it
+    addLayer("relief");
+    await drawn();
+  }
   if (!PAGE_TEST_DATA.elevation) {           // no elevation model here (an automatic build): the card asks for it instead
     check(card()?.querySelector(".layer-missing, .group-action") || card()?.textContent.includes("安裝"), "the card asks for the elevation model");
     return;
