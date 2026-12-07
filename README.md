@@ -9,8 +9,8 @@ for a report, a handout or a slide. Its focus mode lets you point, mark and meas
 presenting, walking someone through a map, or teaching.
 
 It uses the open-source [RustGIS](https://github.com/opengeos/RustGIS) as its drawing engine, and was
-put together with AI assistance around a few ideas. Everything runs on your own Mac, from Taiwan's open
-government data that comes with the program, and every map prints its sources. It is free and open source.
+put together with AI assistance around a few ideas. Everything runs on your own Mac or Windows computer,
+from Taiwan's open government data, and every map prints its sources. It is free and open source.
 
 ![Chalkmap laying out a map of Taiwan's townships by population density for print, with the layer settings beside it](docs/images/screenshot-layout.png)
 
@@ -55,14 +55,23 @@ government data that comes with the program, and every map prints its sources. I
 
 ## Install
 
-You need a Mac with Apple silicon (M1 or later) and macOS 13 (Ventura) or later. Intel Macs are not
-supported yet.
+Download the one for your system from the [Releases](../../releases) page:
 
-1. Download `chalkmap-<version>-mac-arm64.zip` from the [Releases](../../releases) page.
+| System | Download | Needs |
+|---|---|---|
+| Mac | `chalkmap-<version>-mac-arm64.zip` | Apple silicon (M1 or later), macOS 13 or later. Intel Macs are not supported yet |
+| Windows | `chalkmap-<version>-windows-x64.zip` | 64-bit Windows 11, or Windows 10 1809 or later |
+
+Each also comes as `…-full.zip`, the program with the data packs that may be passed on (the rivers, for
+now), for downloading once.
+
+### Mac
+
+1. Download `chalkmap-<version>-mac-arm64.zip`.
 2. **Check the download** (recommended). The release notes give the zip's SHA-256. In Terminal:
 
    ```sh
-   shasum -a 256 ~/Downloads/chalkmap-0.18.0-mac-arm64.zip
+   shasum -a 256 ~/Downloads/chalkmap-0.19.0-mac-arm64.zip
    ```
 
    The long string it prints must match the release notes exactly. If it does not, do not open the
@@ -81,13 +90,28 @@ supported yet.
 The step-by-step guide in Traditional Chinese, with updating and removing the app, is
 [packaging/安裝說明-Mac.md](packaging/安裝說明-Mac.md).
 
+### Windows
+
+1. Download `chalkmap-<version>-windows-x64.zip` and check its SHA-256 with `Get-FileHash` in PowerShell.
+2. Right-click the zip → **Properties** → tick **Unblock**, then **Extract All**. Run it from the
+   extracted folder, never from inside the zip.
+3. Open the **Chalkmap** folder and double-click `Chalkmap.exe`.
+4. **The first time**, Windows SmartScreen says it protected your PC: the program is not code-signed.
+   Click **More info** → **Run anyway**; it does not ask again.
+
+The guide in Traditional Chinese is [packaging/安裝說明-Windows.md](packaging/安裝說明-Windows.md).
+
+**Updating from 0.18.0**: 0.18.0 came with the rivers; from 0.19.0 you install them yourself. After
+updating, install the river pack once from the data manager.
+
 ## Add data packs
 
 The rivers and the elevation data are not part of the program: you install, update and remove them,
 and the program never downloads anything. The data manager (**圖資管理**, on the left of the template
 wall, or **檔案 → 安裝圖資⋯**) shows each one's download address to copy. Drag the downloaded file into the window; a zip does not need
-to be unpacked. The program checks and converts it on your Mac and keeps it in
-`~/Library/Application Support/Chalkmap/packs`, where updates leave it alone.
+to be unpacked. The program checks and converts it on your computer and keeps it in its own folder
+(Mac: `~/Library/Application Support/Chalkmap/packs`; Windows: `%LOCALAPPDATA%\Chalkmap\packs`), where
+updates leave it alone.
 
 | For | Agency | What to look for |
 |---|---|---|
@@ -105,21 +129,21 @@ you have a fault line file of your own, you can add it to a map as one of your o
 
 ## What it does and does not do
 
-- **It runs entirely on your Mac.** The window talks to a small local server that listens on
+- **It runs entirely on your computer.** The window talks to a small local server that listens on
   127.0.0.1 only and accepts only requests carrying a token made fresh at each launch, so other
   computers, other programs and web pages cannot use it.
 - **No telemetry, no account, nothing uploaded.** Your maps, your figures and your files stay where you
   save them.
 - **No network access.** The only time anything goes online is when you click an external link, which
   opens in your own browser.
-- It writes only to the places you save to and to `~/Library/Application Support/Chalkmap`
-  (your agreement to the terms, the cache, the data you added, and a log, `editor.log`, that never
-  leaves your Mac).
+- It writes only to the places you save to and to its own folder (Mac:
+  `~/Library/Application Support/Chalkmap`; Windows: `%LOCALAPPDATA%\Chalkmap`): your agreement to
+  the terms, the cache, the data you installed, and a log, `editor.log`, that never leaves your computer.
 - Its maps are for reference. They are not a legal record of boundaries, land or river areas.
 
 ## Build from source
 
-What it takes, on a Mac with Apple silicon:
+What it takes (the Mac app on a Mac with Apple silicon; the Windows program on Windows, macOS or Linux):
 
 - **Python 3.9 or later.** The program uses the standard library only; there is nothing to install
   with pip.
@@ -128,12 +152,15 @@ What it takes, on a Mac with Apple silicon:
 - **For the Mac app**: the Swift compiler from Apple's Command Line Tools, and a relocatable CPython
   from [python-build-standalone](https://github.com/astral-sh/python-build-standalone), also pinned in
   `packaging/pins.json`.
+- **For the Windows program**: the .NET SDK 10 (the shell in `shell/windows/`, C# with WebView2), and
+  the Windows builds of CPython and RustGIS, pinned in `packaging/pins.json`.
 - **The fonts** (Noto Sans TC, Noto Serif TC, LXGW WenKai TC, jf open 粉圓, Iansui), from their own
   releases.
 - **The data.** The repository holds no map data. The files the program reads are made by the scripts
-  in `prep/` from the agencies' own downloads listed in [DATA-SOURCES.md](DATA-SOURCES.md), with
-  their checksums. Building the full app means getting those downloads and running those scripts
-  first; it is a real amount of work, and there is no one-step script for it yet.
+  in `prep/` from the agencies' own downloads listed in [DATA-SOURCES.md](DATA-SOURCES.md). The prepared
+  files, the river zips and the fonts are published as one archive with every file's SHA-256 (the
+  release `build-inputs-2026.12`); `python3 packaging/fetch.py` downloads it, the engine and Python,
+  checks each against `packaging/pins.json`, and lays out the workspace.
 
 The repository expects to sit in a workspace beside `tools/`, `fonts/` and `data/`;
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) shows the layout. To run the editor in development:
@@ -156,14 +183,19 @@ python3 prep/packs.py status
 ```
 
 They go to the workspace's `data/packs/` (`CHALKMAP_PACKS` puts them elsewhere). Without them the
-editor works, and the contours and rivers say what to add. `CHALKMAP_CARRIED` names a folder laid out
-the same way whose rivers are read as the application's own, never added to or removed.
+editor works, and the contours and rivers say what to add.
 
-To build the Mac app (`Chalkmap.app` and its zip, in the workspace's `dist/`):
+To build the programs (in the workspace's `dist/`):
 
 ```sh
-python3 packaging/build_mac.py --python PATH/TO/unpacked-python-build-standalone
+python3 packaging/build_mac.py --python PATH/TO/unpacked-python-build-standalone   # Chalkmap.app and its zip
+python3 packaging/build_windows.py                                                  # Chalkmap\Chalkmap.exe and its zip
+python3 packaging/build_packs.py                                                    # the river data pack
 ```
+
+Every push is built and tested on macOS and Windows by GitHub Actions (`.github/workflows/build.yml`), from
+the repository and the pinned downloads alone; a tag `v*` attaches both programs, their full downloads,
+their SHA-256 and a provenance attestation to the release.
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers the Mac shell, the build, the page tests, taking a new
 engine version, every module, and the recipe format. [docs/RELEASING.md](docs/RELEASING.md) is the

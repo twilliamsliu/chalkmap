@@ -14,8 +14,8 @@ For a security problem, do not open an issue: see SECURITY.md.
 **Chalkmap version / 程式版本**
 <!-- The app menu → 關於, or the release you downloaded / 選單列的「關於」或下載的版本，例如 0.18.0 -->
 
-**macOS version and Mac / macOS 版本與機型**
-<!-- e.g. macOS 15.2, MacBook Air M2 / 例如 macOS 15.2、MacBook Air M2 -->
+**System and computer / 作業系統版本與機型**
+<!-- e.g. macOS 15.2, MacBook Air M2; Windows 11 24H2, ASUS laptop / 例如 macOS 15.2、MacBook Air M2；Windows 11 24H2、華碩筆電 -->
 
 **What happened / 發生了什麼**
 

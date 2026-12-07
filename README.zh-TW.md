@@ -7,7 +7,7 @@ Chalkmap 地理出圖是給想自己畫地圖、但還不熟悉 GIS 軟體的人
 專注模式能在畫面上指示、圈畫、量距離，展示、引導或上課都用得上。
 
 它以開源的 [RustGIS](https://github.com/opengeos/RustGIS) 當出圖引擎，在 AI 協助下，把一些想法組成一個好上手的應用程式。
-整個程式在你自己的 Mac 上執行，用的是隨程式附上的臺灣政府開放資料，每張圖都會印出資料來源。免費，而且開放原始碼。
+整個程式在你自己的 Mac 或 Windows 電腦上執行，用的是臺灣政府開放資料，每張圖都會印出資料來源。免費，而且開放原始碼。
 
 ![Chalkmap 的排版出圖畫面：臺灣各鄉鎮市區人口密度，旁邊是圖層設定](docs/images/screenshot-layout.png)
 
@@ -39,13 +39,22 @@ Chalkmap 地理出圖是給想自己畫地圖、但還不熟悉 GIS 軟體的人
 
 ## 安裝
 
-需要 Apple 晶片的 Mac（M1 之後）、macOS 13（Ventura）以上。Intel 晶片的 Mac 目前不能用。
+到 [Releases](../../releases) 頁面下載你的系統那一版：
 
-1. 到 [Releases](../../releases) 頁面下載 `chalkmap-版本-mac-arm64.zip`。
+| 系統 | 下載 | 需求 |
+|---|---|---|
+| Mac | `chalkmap-版本-mac-arm64.zip` | Apple 晶片（M1 之後）、macOS 13 以上。Intel 晶片的 Mac 目前不能用 |
+| Windows | `chalkmap-版本-windows-x64.zip` | 64 位元的 Windows 11，或 Windows 10 1809 以上 |
+
+每個系統另有 `…-full.zip`「全套下載」：程式加上能散布的圖資包（目前是河川），只想下載一次的人用。
+
+### Mac
+
+1. 下載 `chalkmap-版本-mac-arm64.zip`。
 2. **核對下載的檔案**（建議）。發行說明裡有 zip 的 SHA-256 檢查碼。打開「終端機」，輸入：
 
    ```sh
-   shasum -a 256 ~/Downloads/chalkmap-0.18.0-mac-arm64.zip
+   shasum -a 256 ~/Downloads/chalkmap-0.19.0-mac-arm64.zip
    ```
 
    印出來的那一長串要和發行說明裡的完全一樣。不一樣就不要打開，重新下載。
@@ -58,10 +67,21 @@ Chalkmap 地理出圖是給想自己畫地圖、但還不熟悉 GIS 軟體的人
 
 完整的步驟（含更新與移除）在 [packaging/安裝說明-Mac.md](packaging/安裝說明-Mac.md)。
 
+### Windows
+
+1. 下載 `chalkmap-版本-windows-x64.zip`，在 PowerShell 用 `Get-FileHash` 核對 SHA-256（建議）。
+2. 在 zip 上按右鍵 →「內容」→ 勾「解除封鎖」，再「全部解壓縮」。一定要整個解開，不能在 zip 裡直接執行。
+3. 打開解出來的「Chalkmap」資料夾，點兩下 `Chalkmap.exe`。
+4. **第一次打開**。程式沒有購買程式碼簽章，Windows 會跳出「Windows 已保護您的電腦」。按「其他資訊」→「仍要執行」，之後就不會再問。
+
+完整的步驟（含更新與移除）在 [packaging/安裝說明-Windows.md](packaging/安裝說明-Windows.md)。
+
+**從 0.18.0 更新的人請注意**：0.18.0 的河川是跟著程式一起裝的，0.19.0 起改成自己安裝。更新後在「圖資管理」裝一次河川圖資包就好。
+
 ## 安裝圖資
 
 河川和地形的圖資不在程式裡，由你自己安裝、更新或移除；程式不會幫你下載。打開程式裡的「圖資管理」（範本牆左邊，或選單「檔案 → 安裝圖資⋯」），每一份都有下載網址可以複製，下載後拖進來：
-把下載的檔案拖進視窗就好，zip 不用解壓縮。程式會在你的電腦上檢查、轉換，存在 `~/Library/Application Support/Chalkmap/packs`，更新程式也會保留。
+把下載的檔案拖進視窗就好，zip 不用解壓縮。程式會在你的電腦上檢查、轉換，存在你自己的資料夾（Mac：`~/Library/Application Support/Chalkmap/packs`；Windows：`%LOCALAPPDATA%\Chalkmap\packs`），更新程式也會保留。
 
 | 用途 | 提供機關 | 要找的資料 |
 |---|---|---|
@@ -75,22 +95,24 @@ Chalkmap 地理出圖是給想自己畫地圖、但還不熟悉 GIS 軟體的人
 
 ## 程式做什麼、不做什麼
 
-- **完全在你的 Mac 上執行。** 視窗和一個本機的小服務溝通，這個服務只聽 127.0.0.1，而且每次啟動都換一組新的通行碼，沒有通行碼的要求一律拒絕。別台電腦、其他程式和其他網頁都用不了它。
+- **完全在你的電腦上執行。** 視窗和一個本機的小服務溝通，這個服務只聽 127.0.0.1，而且每次啟動都換一組新的通行碼，沒有通行碼的要求一律拒絕。別台電腦、其他程式和其他網頁都用不了它。
 - **不收集使用資料、不用帳號、不上傳任何東西。** 你的地圖、數字和檔案都留在你存的地方。
 - **不連網。** 只有你按下外部連結時，才會用你的瀏覽器打開那個網站。
-- 程式只寫到你自己選的存檔位置，以及 `~/Library/Application Support/Chalkmap`（同意條款的紀錄、暫存、安裝的圖資，和只留在這台電腦的執行紀錄 `editor.log`）。
+- 程式只寫到你自己選的存檔位置，以及它自己的資料夾（Mac：`~/Library/Application Support/Chalkmap`；Windows：`%LOCALAPPDATA%\Chalkmap`），裡面是同意條款的紀錄、暫存、安裝的圖資，和只留在這台電腦的執行紀錄 `editor.log`。
 - 地圖僅供參考，不能當作行政界線、地籍、河川區域等法定範圍的依據。
 
 ## 從原始碼建置
 
-在 Apple 晶片的 Mac 上需要：
+需要（Mac app 在 Apple 晶片的 Mac 上建置；Windows 版在 Windows、macOS 或 Linux 上都能建置）：
 
 - **Python 3.9 以上**。程式只用標準函式庫，不需要用 pip 裝任何東西。
 - **出圖引擎** [RustGIS](https://github.com/opengeos/RustGIS) `rustgis-cli` **0.6.0**（未修改），版本與 SHA-256 鎖定在 [`packaging/pins.json`](packaging/pins.json)。
 - **打包成 Mac app 時**：Apple Command Line Tools 的 Swift 編譯器，以及 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) 的可攜式 CPython（也鎖定在 `packaging/pins.json`）。
+- **打包成 Windows 版時**：.NET SDK 10（外殼在 `shell/windows/`，C# 加 WebView2），以及 Windows 版的 CPython 和 RustGIS（也鎖定在 `packaging/pins.json`）。
 - **字型**（Noto Sans TC、Noto Serif TC、霞鶩文楷 TC、jf open 粉圓、芫荽），從各自的發行頁取得。
-- **圖資**。repo 裡沒有任何圖資。程式讀的檔案由 `prep/` 裡的腳本，從 [DATA-SOURCES.md](DATA-SOURCES.md) 列出的機關原始檔（附檢查碼）做出來。
-  要建出完整的 app，得先取得這些原始檔、跑過這些腳本；這是不小的工作量，目前還沒有一鍵完成的腳本。
+- **圖資**。repo 裡沒有任何圖資。程式讀的檔案由 `prep/` 裡的腳本，從 [DATA-SOURCES.md](DATA-SOURCES.md) 列出的機關原始檔做出來。
+  做好的檔案、河川原始檔和字型合成一個附每個檔案 SHA-256 的封存檔，發布在 release `build-inputs-2026.12`；
+  `python3 packaging/fetch.py` 會下載它、引擎和 Python，逐一對照 `packaging/pins.json` 核對，並擺好工作區。
 
 repo 預期放在一個工作區裡，旁邊有 `tools/`、`fonts/`、`data/`，結構見 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)（英文）。開發時執行編輯器：
 
@@ -99,8 +121,12 @@ python3 editor/server.py          # 打開它印出來的網址（網址裡帶�
 ```
 
 它只聽 127.0.0.1，預設連接埠（port）8765，被占用就往後找。開發用的圖資安裝（`prep/packs.py`）、打包 Mac app（`packaging/build_mac.py`）、
+Windows 版（`packaging/build_windows.py`）、河川圖資包（`packaging/build_packs.py`）、
 頁面測試、換新版引擎前的比對、每個模組的用途與出圖配方的格式，都在 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 和英文版 README。
 發行的檢查清單在 [docs/RELEASING.md](docs/RELEASING.md)。
+
+每次推送，GitHub Actions 都會只用 repo 和鎖定版本的下載，在 macOS 與 Windows 上建置並測試（`.github/workflows/build.yml`）；
+打上 `v*` 標籤時，會把兩個平台的程式、全套下載、SHA-256 和來源證明附到那個 release。
 
 ## 測試
 

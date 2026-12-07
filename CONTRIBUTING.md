@@ -1,7 +1,7 @@
 # Contributing
 
 Thank you for helping. Bug reports and ideas are most welcome as issues: please use the templates, and
-say which version of Chalkmap and of macOS you have. For anything larger than a small fix, open an
+say which version of Chalkmap and of macOS or Windows you have. For anything larger than a small fix, open an
 issue first so we can agree on the approach before you write code.
 
 ## Running the tests
@@ -45,7 +45,7 @@ by looking at the output, so say in the pull request what you looked at.
 
 ## 參與（中文）
 
-歡迎用 issue 回報問題或提建議（請用範本，寫上 Chalkmap 與 macOS 的版本）；較大的改動請先開 issue 討論。
+歡迎用 issue 回報問題或提建議（請用範本，寫上 Chalkmap 與 macOS 或 Windows 的版本）；較大的改動請先開 issue 討論。
 
 - 測試：`python3 -m unittest discover -s tests -t .`、`node --test tests/js/*.test.mjs`；頁面測試 `python3 tests/page/run.py` 需要 macOS、Swift 編譯器與開發用的工作區。
 - 程式只用 Python 標準函式庫與原生 ES modules，請不要加相依套件。使用者會看到的文字用臺灣慣用的繁體中文。
