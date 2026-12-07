@@ -10,8 +10,7 @@ part of the repository and keeps its own licences, listed below.
   built): county and township boundaries with their population figures; roads, railways, metro and
   stations; national parks, wetlands and protected areas; debris-flow and landslide zones; earthquake
   epicentres; the climate normals of the staffed weather stations; gridded climate normals; factory
-  counts by township and industry; the rivers; and the world's countries with Traditional Chinese
-  names. Every government data set here is released under Taiwan's **Open Government Data License,
+  counts by township and industry; and the world's countries with Traditional Chinese names. Every government data set here is released under Taiwan's **Open Government Data License,
   version 1.0**（政府資料開放授權條款－第 1 版）, which is compatible with CC BY 4.0 and requires
   attribution, also on anything made from the data. Natural Earth is in the public domain.
 - **Added by the user**, not bundled: the 20 m elevation model (contours and shaded relief). The user
@@ -55,21 +54,21 @@ text. They are not legal advice.
 | `territory/factories.json` | 經濟部產業發展署 | 登記工廠名錄 (6569), 生產中工廠清冊 | 115 年 10 月 (October 2026) | OGDL 1.0 |
 | `world/countries.geojson` | Natural Earth | 1:50m Admin 0 – Countries | 5.1.2 | public domain |
 | the same file, Chinese names | 外交部 | 外交部全球資訊網地區與國家中英文名稱對照表 (106680) | downloaded 14 November 2026 | OGDL 1.0 |
-| `packs/river-channels/riverpoly.*` | 經濟部水利署 | 河川河道 (25781) | files dated October 2020 | OGDL 1.0, see the note below |
-| `packs/river-tributaries/riverlin.*` | 經濟部水利署 | 河川支流 (25780) | files dated October 2020 | OGDL 1.0, see the note below |
 
 ## What a user adds
 
-The program tells the user which data set to search for and which file to download. It takes the
-zip as downloaded, the unpacked folder or the .tif; it
-recognises the files by what they are, checks them (layout, coordinate system, coverage, text encoding,
-sizes) and keeps them in the user's own folder (`~/Library/Application Support/Chalkmap/packs/`).
-The program never says where to download a file: it names the agency, the data set and its number,
-and the user looks it up. The editions below are the ones it knows by checksum; another edition that passes the checks may be used after the user is told it is not
+The user installs, updates and removes these in 圖資管理. The program names the agency, the data set and
+its number, and gives addresses to copy (never links it opens): the agency's own file for the elevation
+model, with a guide to finding it on the agency's site when it moves, and this project's river data pack.
+It takes the zip as downloaded, the unpacked folder or the .tif; it recognises the files by what they are,
+checks them (layout, coordinate system, coverage, text encoding, sizes) and keeps them in the user's own
+folder (Mac: `~/Library/Application Support/Chalkmap/packs/`; Windows: `%LOCALAPPDATA%\Chalkmap\packs\`). The editions below are the ones it knows by checksum; another edition that passes the checks may be used after the user is told it is not
 verified, and the map's source line then gives that file's date.
 
 | Added as | Agency | Data set (data.gov.tw number) | Known edition | Licence |
 |---|---|---|---|---|
+| 河川 (`river-channels/riverpoly.*`) | 經濟部水利署 | 河川河道 (25781); or the Chalkmap river pack, the agency's files unchanged | files dated October 2020 | OGDL 1.0, see the note below |
+| 河川 (`river-tributaries/riverlin.*`) | 經濟部水利署 | 河川支流 (25780); or the Chalkmap river pack | files dated October 2020 | OGDL 1.0, see the note below |
 | 地形 (`elevation/dem_20m.tif`, `.tfw`) | 內政部地政司 | 2026年版全臺灣20公尺網格數值地形模型DTM資料 (178729), the file 不分幅_全台20MDEM(2026) | 2026 | OGDL 1.0 |
 | 活動斷層 (`faults/fault_lines.geojson`) | 經濟部地質調查及礦業管理中心 | the layer file `fault_4326_v2.json` of the agency's 「臺灣活動斷層 GIS 查詢系統」: the active fault map (活動斷層分布圖), 2021 edition, 36 faults. It has no data.gov.tw number of its own; see below | 2021 (the 2025 revision dropped the classes and moved no fault) | withheld in this version, see below |
 
@@ -112,7 +111,9 @@ the data is "for government agencies and for private bodies, groups and academic
 by them". The author wrote to the Water Resources Agency on 16 November 2026 to ask which held. It
 answered on 27 November 2026 (case 11511017): both data sets are released under OGDL 1.0, for any
 purpose, time and place, non-exclusive, irrevocable and free of charge; the descriptions are to be
-corrected. The application carries them from version 0.13.0. The answer is kept by the author.
+corrected. The application carried them from version 0.13.0 to 0.18.0; from 0.19.0 they are passed on as a
+Chalkmap data pack (`chalkmap-pack-rivers-2020.10.zip`, the agency's files unchanged with a note of their
+source and terms), which the user installs. The answer is kept by the author.
 
 ## Downloads and checksums
 
@@ -186,7 +187,9 @@ not a legal record of boundaries, land or river areas.
   list of third-party licences.
 - **Python.** A CPython runtime from astral-sh/python-build-standalone (PSF-2.0), with the licences of
   the libraries compiled into it in `packaging/licenses/python/`.
-- The versions and SHA-256 of the engine and the Python runtime a release is built with are pinned in
+- **Windows only.** The .NET runtime and Windows Forms (Microsoft, MIT), and the WebView2 SDK (Microsoft,
+  BSD-style), with their notices. The WebView2 runtime that shows the window is Windows' own, not carried.
+- The versions and SHA-256 of the engine and the Python runtimes a release is built with are pinned in
   `packaging/pins.json`.
 
 All their licence texts go into the application's `licenses/` folder, with `licenses/NOTICE.md`.
