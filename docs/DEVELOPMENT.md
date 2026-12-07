@@ -70,8 +70,8 @@ looking at the output.
 `tests/page/` holds the page's flows (starting a map, templates, undo, waiting and calling off, files,
 focus mode, preferences, adding data). A file whose text has `// page-test: no data packs` starts with
 no data sets added and a cache of its own; `packs.test.js` then adds the river zips from `data/raw/` as
-the shell would hand them over. With `// page-test: rivers carried` as well, the workspace's rivers are
-read as the application's own (`carried.test.js`). Each file is run by the Mac shell (`--page-test`) in the editor page itself,
+the shell would hand them over. `CHALKMAP_TEST_SLOW=3` stretches every wait three times, for a machine
+with nothing prepared yet (the automatic build). Each file is run by the Mac shell (`--page-test`) in the editor page itself,
 against this checkout's server; the shell stands aside and the test plays its part. A window comes up
 for each file. `helpers.js` is put in front of every test file.
 With `--check FILE.png` beside `--page-test`, the shell saves a picture of the page as the script left it:
