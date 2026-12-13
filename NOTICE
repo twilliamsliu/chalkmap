@@ -23,9 +23,12 @@ The packaged application bundles them, each under its own licence:
   Central Weather Administration's 月平均-地面測站資料 (9208) and 氣象測站基本資料 (106682),
   downloaded in 2026; the wetlands from 國家重要濕地 (25659); the wildlife areas from
   野生動物保護區 (25540) and 野生動物重要棲息環境 (9932).
+- The Windows program also bundles the .NET runtime and Windows Forms (Microsoft, MIT License) and the
+  Microsoft Edge WebView2 SDK's loader (Microsoft, BSD licence), unmodified; their licence texts go into
+  its licenses/ folder (packaging/build_windows.py).
 - The elevation model and the active faults are not bundled: the user adds them.
 
-The application's own licenses/NOTICE.md, written by packaging/build_mac.py, carries the
+The application's own licenses/NOTICE.md, written by the build (packaging/build_mac.py, build_windows.py), carries the
 attributions in the form the Open Government Data License asks for, and the licence texts.
 
 The colour palettes in geomaps/catalog.py are taken from:

@@ -24,7 +24,7 @@ Chalkmap is a desktop program for one user on their own Mac or Windows computer.
   makes a new random token that only the app's own page is given; every API request must carry it,
   and requests that change anything must also come from the server's own page (Host and Origin are
   checked). Another program on the same computer, or a web page in the browser, cannot drive it.
-- **Files you open are untrusted.** `.geomap` files from other people, and the user's own KML/KMZ,
+- **Files you open are untrusted.** `.chalkmap` (and older `.geomap`) files from other people, and the user's own KML/KMZ,
   GeoJSON, GPX, zipped shapefiles and CSV, are checked before use: sizes are limited, the recipe is
   validated field by field, and XML with a document type declaration (DTD) or entity declarations is
   refused. Data packs (zips, GeoTIFFs) are checked for layout, coordinate system,
@@ -63,7 +63,7 @@ Out of scope:
 ### 威脅模型（簡述）
 
 - **本機服務只有自己的視窗用得了**：只聽 127.0.0.1，網路上連不到；每次啟動產生新的隨機通行碼，只交給 app 自己的頁面，每個 API 要求都要帶；會改東西的要求還要檢查來自自己的頁面（Host 與 Origin）。同一台電腦上的其他程式或瀏覽器裡的網頁都無法操作它。
-- **打開的檔案一律視為不可信**：別人給的 `.geomap`、自己的 KML／KMZ、GeoJSON、GPX、SHP、CSV 都先檢查：限制大小、逐欄檢查出圖配方、拒絕含文件型別宣告（DTD）或實體宣告的 XML。安裝的圖資會檢查格式、座標系統、涵蓋範圍與大小，不跟隨壓縮檔裡的連結，安裝失敗不會留下半套。
+- **打開的檔案一律視為不可信**：別人給的 `.chalkmap`（或舊版 `.geomap`）、自己的 KML／KMZ、GeoJSON、GPX、SHP、CSV 都先檢查：限制大小、逐欄檢查出圖配方、拒絕含文件型別宣告（DTD）或實體宣告的 XML。安裝的圖資會檢查格式、座標系統、涵蓋範圍與大小，不跟隨壓縮檔裡的連結，安裝失敗不會留下半套。
 - **不連網**：不送出任何資料，沒有使用統計、沒有自動更新檢查、沒有帳號。只有使用者按下外部連結時，才會用系統瀏覽器打開。
 - **內附程式鎖定版本**：引擎與 Python 的版本和 SHA-256 記在 `packaging/pins.json`；發行 zip 的 SHA-256 公布在發行說明。
 

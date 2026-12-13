@@ -53,7 +53,7 @@ identity). Add `--check OUT.png` when starting the built program from a terminal
 (`Chalkmap.app/Contents/MacOS/Chalkmap --check OUT.png`) to have it draw a map, save a picture
 of its window and quit. `packaging/安裝說明-Mac.md` is what the user reads.
 
-Recipes are saved as `.geomap` files (JSON inside). Older `.json` recipes still open.
+Recipes are saved as `.chalkmap` files (JSON inside). Files saved as `.geomap` (until 0.18.0) and older `.json` recipes still open.
 
 ## Run the tests
 
@@ -63,8 +63,10 @@ node --test tests/js/*.test.mjs
 python3 tests/page/run.py         # the page's flows, in the real web view: needs the workspace and the Swift compiler
 ```
 
-The first two cover the parts that need no engine and no data files: recipe checking, the coordinate
-conversion, contour tracing, sheet layout and the translation helpers. Drawing itself is checked by
+The first two cover recipe checking, the coordinate conversion, contour tracing, sheet layout and the
+translation helpers. The JavaScript tests need nothing else; the Python tests read the prepared data
+(`python3 packaging/fetch.py inputs`), and the two that start the server (`test_server_guard`,
+`test_server_packs`) need the Mac engine (`python3 packaging/fetch.py engine`). Drawing itself is checked by
 looking at the output.
 
 `tests/page/` holds the page's flows (starting a map, templates, undo, waiting and calling off, files,
