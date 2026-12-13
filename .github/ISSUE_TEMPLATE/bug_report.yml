@@ -1,0 +1,150 @@
+name: 問題回報 / Bug report
+description: 程式出了問題，或畫出來的圖不對 / Something does not work as it should
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        謝謝你回報！填得越完整，越快能找到原因。
+        Thank you for reporting. The more complete it is, the sooner the cause can be found.
+
+        - **請不要寫入個人資料**（姓名、學校、學生資料、地址）。Please do not include personal data.
+        - **資安問題請不要開 issue**，請到 Security 分頁私下回報，見 [SECURITY.md](https://github.com/twilliamsliu/chalkmap/blob/main/SECURITY.md)。For a security problem, do not open an issue.
+
+  - type: input
+    id: version
+    attributes:
+      label: 程式版本 / Chalkmap version
+      description: 選單列的「關於」，或你下載的版本。從原始碼執行請寫 commit。/ The app menu → 關於, the release you downloaded, or the commit if you run from source.
+      placeholder: "例如 0.19.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: 作業系統 / Operating system
+      options:
+        - macOS（Apple 晶片 / Apple silicon）
+        - Windows 11
+        - Windows 10
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: 系統版本與機型 / System version and computer
+      placeholder: "例如 macOS 15.2、MacBook Air M2；Windows 11 24H2、華碩筆電"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: 安裝方式 / How you installed it
+      options:
+        - 一般下載（…-mac-arm64.zip / …-windows-x64.zip）
+        - 全套下載（…-full.zip）
+        - 從原始碼執行 / Run from source
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 問題出在哪裡 / Where it happens
+      description: 可以複選。/ Choose all that apply.
+      multiple: true
+      options:
+        - 安裝或打開程式 / Installing or launching
+        - 範本 / Templates
+        - 圖層或地圖上的標註 / Layers or labels on the map
+        - 匯入自己的資料（KML/KMZ、GeoJSON、SHP、GPX、CSV）/ Importing your own data
+        - 圖資管理（河川、地形）/ Data packs
+        - 匯出 PNG 或 PDF / Exporting
+        - 列印 / Printing
+        - 開啟或儲存地圖檔 / Opening or saving a map file
+        - 其他 / Other
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 發生了什麼 / What happened
+      description: 如果有錯誤訊息，請照原文貼上。/ Paste any error message exactly as shown.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 原本預期的結果 / What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟 / Steps to reproduce
+      description: 從打開程式開始寫，用了哪個範本、加了哪些圖層、按了什麼。/ Start from opening the app.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 多常發生 / How often
+      options:
+        - 每次都會 / Every time
+        - 有時候 / Sometimes
+        - 只發生過一次 / Only once
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: packs
+    attributes:
+      label: 安裝的圖資 / Data packs added
+      description: 沒有安裝就都不用勾。/ Leave unticked if none.
+      options:
+        - label: 河川 / Rivers
+        - label: 地形（等高線、地形暈渲）/ Elevation
+
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 截圖或匯出的圖 / Screenshot or exported map
+      description: 拖曳圖片到這裡。畫錯的地方可以圈起來。/ Drag images here; circle what is wrong.
+
+  - type: textarea
+    id: map-file
+    attributes:
+      label: 地圖檔 / The map file
+      description: |
+        可以的話附上 `.chalkmap` 地圖檔（舊版是 `.geomap`）；GitHub 不收這個副檔名時先壓成 zip。檔案裡有地圖設定和你匯入的資料，請確認可以公開。
+        If you can share it, attach the `.chalkmap` file (`.geomap` in older versions), zipped if GitHub refuses it. It holds your settings and any data you put in it, so check that it can be public.
+
+  - type: textarea
+    id: log
+    attributes:
+      label: 執行紀錄 / Log
+      description: |
+        執行紀錄 `editor.log` 在 Mac：`~/Library/Application Support/Chalkmap/`；Windows：`%LOCALAPPDATA%\Chalkmap\`。只貼問題前後的幾行，並刪掉個人資訊（例如路徑裡的名字）。
+        Paste only the lines around the problem, and remove anything personal such as your name in file paths.
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 送出前確認 / Before you submit
+      options:
+        - label: 我搜尋過既有的 issue，沒有人回報過。/ I searched the existing issues.
+          required: true
+        - label: 內容和附件裡沒有個人資料。/ There is no personal data in the text or attachments.
+          required: true

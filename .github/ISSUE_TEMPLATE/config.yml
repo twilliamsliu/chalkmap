@@ -1,2 +1,8 @@
 blank_issues_enabled: false
-# A security problem is reported privately, not as an issue: see SECURITY.md.
+contact_links:
+  - name: 資安問題 / Security vulnerability
+    url: https://github.com/twilliamsliu/chalkmap/security/advisories/new
+    about: 請私下回報，不要開公開的 issue（見 SECURITY.md）。/ Report it privately, not as an issue.
+  - name: 安裝說明 / Installation guide
+    url: https://github.com/twilliamsliu/chalkmap/blob/main/README.zh-TW.md#安裝
+    about: 下載、核對檢查碼與第一次打開的步驟。/ Downloading, checking the checksum and the first launch.

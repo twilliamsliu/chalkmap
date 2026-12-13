@@ -1,0 +1,75 @@
+name: 功能建議 / Feature request
+description: 想要的地圖、圖層或用法 / An idea for a map, a layer or a way of working
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        謝謝你的建議！先說用在什麼課、想做出什麼圖，比直接說要什麼按鈕更有幫助。
+        Thank you. Telling us the lesson and the map you want to make helps more than naming a button.
+
+        請不要寫入個人資料。/ Please do not include personal data.
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: 你想做出什麼樣的圖？ / What would you like to make?
+      description: 用在哪一課、什麼樣的圖。/ The lesson or the kind of map.
+      placeholder: "例如：國二上「臺灣的港口」，想要一張標出主要商港的全臺地圖，可以印成 A4 學習單"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: audience
+    attributes:
+      label: 使用對象 / Who uses the map
+      multiple: true
+      options:
+        - 國小 / Primary school
+        - 國中 / Junior high
+        - 高中 / Senior high
+        - 大學或師資培育 / University or teacher training
+        - 其他 / Other
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 現在卡在哪裡？ / What gets in the way now?
+      description: 現在做不到什麼，或要花很多步驟才做得到。/ What you cannot do, or what takes too many steps.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建議的做法 / How it could work
+      description: 有想法再寫，沒有也沒關係。/ Optional.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 現在的替代做法 / What you do instead now
+      description: 例如改用其他軟體、手動加工。/ For example another program, or editing by hand.
+
+  - type: textarea
+    id: data
+    attributes:
+      label: 需要的資料 / Data it would need
+      description: |
+        需要新圖資的話，請寫提供機關、資料集名稱與 data.gov.tw 編號（知道的話）。只有開放授權、允許再散布的資料才能隨程式附上。
+        Name the agency, the data set and its data.gov.tw number if you know them. Only openly licensed data can be bundled with the app.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他 / Anything else
+      description: 附上草圖或範例圖更好（自己做的或可以分享的）。/ A sketch or an example map helps (one you made or have the right to share).
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 送出前確認 / Before you submit
+      options:
+        - label: 我搜尋過既有的 issue，沒有人提過。/ I searched the existing issues.
+          required: true
