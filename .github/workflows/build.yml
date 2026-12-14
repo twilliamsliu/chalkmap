@@ -76,8 +76,19 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
           dotnet-version: "10.0.x"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "22"
       - name: Fetch what the build takes from elsewhere
         run: python repo/packaging/fetch.py windows inputs
+      # The same tests as on the Mac. The ones that start the server need the Mac engine and skip themselves here.
+      - name: Python tests
+        working-directory: repo
+        run: python -m unittest discover -s tests -t .
+      - name: JavaScript tests
+        if: ${{ !cancelled() }}              # also when the Python tests failed, to see both
+        working-directory: repo
+        run: node --test tests/js/*.test.mjs
       - name: Build the Windows program
         working-directory: repo
         run: python packaging/build_windows.py --out ../dist

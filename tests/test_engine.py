@@ -1,5 +1,8 @@
 """Running the engine: being called off, and saying which step a drawing is at."""
+import os
+import shutil
 import stat
+import sys
 import tempfile
 import threading
 import time
@@ -33,30 +36,72 @@ class StageTest(unittest.TestCase):
             engine.stage("繪圖中")
 
 
+WINDOWS = sys.platform.startswith("win")
+STANDIN_SOURCE = Path(__file__).with_name("standin") / "engine.cs"
+
+
+def windows_csc() -> Path:
+    """The C# compiler that comes with Windows (.NET Framework 4), for the stand-in engine."""
+    windir = Path(os.environ.get("WINDIR", r"C:\Windows"))
+    for framework in ("Framework64", "Framework"):
+        csc = windir / "Microsoft.NET" / framework / "v4.0.30319" / "csc.exe"
+        if csc.exists():
+            return csc
+    raise unittest.SkipTest("needs the C# compiler of Windows' .NET Framework 4 for the stand-in engine")
+
+
 class RunTest(unittest.TestCase):
-    def engine_that(self, script: str) -> None:
-        """Stands a shell script in for the engine."""
+    """A stand-in plays the engine: a shell script that ends in exec, or on Windows tests/standin/engine.cs.
+    Either way one process, as the engine is, so that what kills the engine kills it."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not WINDOWS:
+            return
+        cls.built = tempfile.TemporaryDirectory(prefix="chalkmap-standin-")
+        cls.standin = Path(cls.built.name) / "engine.exe"
+        done = subprocess.run([str(windows_csc()), "/nologo", "/optimize", f"/out:{cls.standin}", str(STANDIN_SOURCE)],
+                              capture_output=True, text=True)
+        if done.returncode != 0:
+            cls.built.cleanup()
+            raise RuntimeError(f"the stand-in engine did not compile:\n{done.stdout}{done.stderr}")
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        if WINDOWS:
+            cls.built.cleanup()
+
+    def engine_that(self, *steps: tuple) -> None:
+        """Stands in for the engine, doing these steps in order: ("stderr", line), ("exit", code), ("sleep", seconds)."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        cli = Path(folder.name) / "engine"
-        cli.write_text("#!/bin/sh\n" + script, encoding="utf-8")
-        cli.chmod(cli.stat().st_mode | stat.S_IXUSR)
+        if WINDOWS:
+            cli = Path(folder.name) / "engine.exe"
+            shutil.copyfile(self.standin, cli)
+            (Path(folder.name) / "standin.txt").write_text("".join(f"{what} {value}\n" for what, value in steps),
+                                                         encoding="utf-8")
+        else:
+            said = {"stderr": "echo '{}' >&2", "exit": "exit {}", "sleep": "exec sleep {}"}   # exec: one process
+            cli = Path(folder.name) / "engine"
+            cli.write_text("#!/bin/sh\n" + "".join(said[what].format(value) + "\n" for what, value in steps),
+                           encoding="utf-8")
+            cli.chmod(cli.stat().st_mode | stat.S_IXUSR)
         patcher = mock.patch.object(catalog, "CLI", cli)
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_notes_come_back_when_it_ends(self):
-        self.engine_that("echo 'rustgis-cli: something odd' >&2\n")
+        self.engine_that(("stderr", "rustgis-cli: something odd"))
         self.assertEqual(engine.run([], []), ["something odd"])
 
     def test_a_failure_is_reported(self):
-        self.engine_that("echo 'rustgis-cli: no such layer' >&2\nexit 3\n")
+        self.engine_that(("stderr", "rustgis-cli: no such layer"), ("exit", 3))
         with self.assertRaisesRegex(engine.EngineError, "no such layer"):
             engine.run([], [])
 
     def test_stop_all_ends_every_engine_still_running(self):
         # The server is going: an engine left running would draw on, for nobody, after the program has quit.
-        self.engine_that("exec sleep 30\n")
+        self.engine_that(("sleep", 30))
         failed = []
         def draw():
             try:
@@ -76,7 +121,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual((len(failed), engine.running()), (1, 0))
 
     def test_called_off_while_running_it_is_stopped(self):
-        self.engine_that("exec sleep 30\n")      # exec: one process, as the engine is
+        self.engine_that(("sleep", 30))
         watch = watched(self)
         threading.Timer(0.3, watch.cancel).start()
         began = time.monotonic()
@@ -85,7 +130,7 @@ class RunTest(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 5)
 
     def test_one_that_never_ends_is_stopped(self):
-        self.engine_that("exec sleep 30\n")      # exec: one process, as the engine is
+        self.engine_that(("sleep", 30))
         with mock.patch.object(engine, "TIMEOUT_SECONDS", 0.3), self.assertRaisesRegex(engine.EngineError, "已中止"):
             engine.run([], [])
 
