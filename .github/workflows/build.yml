@@ -86,6 +86,7 @@ jobs:
         working-directory: repo
         run: python -m unittest discover -s tests -t .
       - name: JavaScript tests
+        if: ${{ !cancelled() }}              # also when the Python tests failed, to see both
         working-directory: repo
         run: node --test tests/js/*.test.mjs
       - name: Build the Windows program
