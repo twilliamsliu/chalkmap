@@ -196,7 +196,7 @@ python3 packaging/build_packs.py                                                
 ```
 
 Every push is built on macOS and Windows by GitHub Actions (`.github/workflows/build.yml`), from the
-repository and the pinned downloads alone: the Python and JavaScript tests run on macOS, and each built program
+repository and the pinned downloads alone: the Python and JavaScript tests run on both, and each built program
 is started once to draw a map. The page tests are run on a Mac before every release
 ([docs/RELEASING.md](docs/RELEASING.md)). A tag `v*` attaches both programs, their full downloads, their
 SHA-256 and a provenance attestation to the release.
@@ -216,7 +216,7 @@ python3 tests/page/run.py         # the page's flows in the real web view: macOS
 The JavaScript tests need nothing else. The Python tests read the prepared data, so run
 `python3 packaging/fetch.py inputs` once first (it lays out `data/` and `fonts/` beside the repository; about
 90 MB); two of them, the server's guards and its packs, also start the server, which needs the Mac engine
-(`python3 packaging/fetch.py engine`), so on Windows or Linux those two stop with an error. The page tests
+(`python3 packaging/fetch.py engine`), so without it (on Windows or Linux) those two are skipped. The page tests
 run each flow in the Mac shell's web view.
 
 ## Data and licences

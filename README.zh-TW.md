@@ -127,7 +127,7 @@ Windows 版（`packaging/build_windows.py`）、河川圖資包（`packaging/bui
 頁面測試、換新版引擎前的比對、每個模組的用途與出圖配方的格式，都在 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 和英文版 README。
 發行的檢查清單在 [docs/RELEASING.md](docs/RELEASING.md)。
 
-每次推送，GitHub Actions 都會只用 repo 和鎖定版本的下載，在 macOS 與 Windows 上建置（`.github/workflows/build.yml`）：在 macOS 上跑 Python 與 JavaScript 測試，並把兩個平台建好的程式各打開一次畫出一張圖。頁面測試則在每次發行前於 Mac 上跑（docs/RELEASING.md）；
+每次推送，GitHub Actions 都會只用 repo 和鎖定版本的下載，在 macOS 與 Windows 上建置（`.github/workflows/build.yml`）：在兩個平台上跑 Python 與 JavaScript 測試，並把兩個平台建好的程式各打開一次畫出一張圖。頁面測試則在每次發行前於 Mac 上跑（docs/RELEASING.md）；
 打上 `v*` 標籤時，會把兩個平台的程式、全套下載、SHA-256 和來源證明附到那個 release。
 
 ## 測試
@@ -138,7 +138,7 @@ node --test tests/js/*.test.mjs
 python3 tests/page/run.py         # 在真正的 web view 裡跑頁面流程：需要 macOS、Swift 編譯器與工作區
 ```
 
-JavaScript 測試不需要其他東西。Python 測試會讀整理好的圖資，第一次請先跑 `python3 packaging/fetch.py inputs`（在 repo 旁邊放好 `data/` 與 `fonts/`，約 90 MB）；其中伺服器守門與圖資包兩組測試會啟動伺服器，需要 Mac 版引擎（`python3 packaging/fetch.py engine`），所以在 Windows 或 Linux 上這兩組會出錯。頁面測試會在 Mac 外殼的 web view 裡逐一跑每個流程。
+JavaScript 測試不需要其他東西。Python 測試會讀整理好的圖資，第一次請先跑 `python3 packaging/fetch.py inputs`（在 repo 旁邊放好 `data/` 與 `fonts/`，約 90 MB）；其中伺服器守門與圖資包兩組測試會啟動伺服器，需要 Mac 版引擎（`python3 packaging/fetch.py engine`），沒有引擎時（Windows 或 Linux）這兩組會自動略過。頁面測試會在 Mac 外殼的 web view 裡逐一跑每個流程。
 
 ## 圖資與授權
 

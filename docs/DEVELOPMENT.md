@@ -66,7 +66,7 @@ python3 tests/page/run.py         # the page's flows, in the real web view: need
 The first two cover recipe checking, the coordinate conversion, contour tracing, sheet layout and the
 translation helpers. The JavaScript tests need nothing else; the Python tests read the prepared data
 (`python3 packaging/fetch.py inputs`), and the two that start the server (`test_server_guard`,
-`test_server_packs`) need the Mac engine (`python3 packaging/fetch.py engine`). Drawing itself is checked by
+`test_server_packs`) need the Mac engine (`python3 packaging/fetch.py engine`) and are skipped without it. Drawing itself is checked by
 looking at the output.
 
 `tests/page/` holds the page's flows (starting a map, templates, undo, waiting and calling off, files,
