@@ -3,6 +3,7 @@ import dataclasses
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -633,16 +634,21 @@ class DamagedAndOddTest(unittest.TestCase):
         self.assertEqual(sorted(a["part"] for a in outcome.added), ["river-channels", "river-tributaries"])
 
     def test_files_are_flushed_through_a_handle_that_may_write(self):
-        # Windows refuses to flush a file opened only for reading (FlushFileBuffers needs write access): as it does here.
-        import fcntl
-        real = os.fsync
-
-        def windows_like(fd):
-            if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY:
-                raise OSError(9, "Bad file descriptor")
-            return real(fd)
+        # Windows refuses to flush a file opened only for reading (FlushFileBuffers needs write access): on Windows
+        # itself the real os.fsync does; elsewhere it is made to, as it does here.
         first, _ = self.rivers("flush")
-        with mock.patch.object(packs.os, "fsync", windows_like):
+        if sys.platform.startswith("win"):
+            refusing = contextlib.nullcontext()
+        else:
+            import fcntl
+            real = os.fsync
+
+            def windows_like(fd):
+                if fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY:
+                    raise OSError(9, "Bad file descriptor")
+                return real(fd)
+            refusing = mock.patch.object(packs.os, "fsync", windows_like)
+        with refusing:
             outcome = self.add(first)
         self.assertEqual(([a["part"] for a in outcome.added], outcome.problems), (["river-channels"], []))
 
@@ -724,14 +730,16 @@ class DamagedAndOddTest(unittest.TestCase):
         self.assertIn(".prj", self.add(channels).problems[0]["error"])
 
     def test_another_copy_adding_at_the_same_time_is_waited_for(self):
-        import fcntl
         channels, _ = self.rivers()
         self.packs.mkdir(parents=True, exist_ok=True)
-        with open(self.packs / packs.LOCK, "a") as held:
-            fcntl.flock(held, fcntl.LOCK_EX)
-            outcome = self.add(channels)
-            with self.assertRaises(packs.Busy):
-                packs.remove(self.packs, "rivers")
+        with open(self.packs / packs.LOCK, "a+b") as held:    # held as another copy of the program holds it
+            packs._hold(held)
+            try:
+                outcome = self.add(channels)
+                with self.assertRaises(packs.Busy):
+                    packs.remove(self.packs, "rivers")
+            finally:
+                packs._let_go(held)
         self.assertIn("另一個", outcome.problems[0]["error"])
         self.assertEqual(self.add(channels).problems, [])
 
@@ -835,8 +843,9 @@ class CommandLineTest(unittest.TestCase):
         here = folder()
         self.addCleanup(shutil.rmtree, here, ignore_errors=True)
         source = pf.shapefile(here / "src" / "riverpoly", "riverpoly", "channels")
-        env = {**os.environ, "CHALKMAP_PACKS": str(here / "packs")}
+        # Its output is Chinese: through a pipe on Windows it would otherwise be written in the console's code page.
+        env = {**os.environ, "CHALKMAP_PACKS": str(here / "packs"), "PYTHONIOENCODING": "utf-8"}
         script = str(Path(__file__).resolve().parents[1] / "prep" / "packs.py")
         for args in (["status"], ["add", "--accept-unverified", str(source)], ["remove", "rivers"]):
-            done = subprocess.run([sys.executable, script, *args], env=env, capture_output=True, text=True, timeout=120)
+            done = subprocess.run([sys.executable, script, *args], env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
             self.assertEqual(done.returncode, 0, f"{args}: {done.stderr[-400:]}")

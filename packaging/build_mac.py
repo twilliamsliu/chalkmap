@@ -375,12 +375,12 @@ def notice(version: str, python_version: str, libraries: str = PYTHON_LIBRARIES)
 
 def shipped_added_data(resources: Path) -> list:
     """Files under the application's data made from the data sets a user adds: there must be none."""
-    return sorted(str(f.relative_to(resources)) for f in (resources / "data").rglob("*") if f.name.startswith(ADDED_DATA_NAMES))
+    return sorted(f.relative_to(resources).as_posix() for f in (resources / "data").rglob("*") if f.name.startswith(ADDED_DATA_NAMES))
 
 
 def not_carried(resources: Path) -> list:
     """Files under the application's data that it must not carry (NOT_CARRIED): there must be none."""
-    return sorted(str(f.relative_to(resources)) for f in (resources / "data").rglob("*") if f.name in NOT_CARRIED)
+    return sorted(f.relative_to(resources).as_posix() for f in (resources / "data").rglob("*") if f.name in NOT_CARRIED)
 
 
 def info_plist(version: str) -> dict:

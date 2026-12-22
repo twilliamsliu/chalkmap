@@ -11,11 +11,14 @@ import unittest
 from pathlib import Path
 
 from editor import host, server, terms
-from geomaps import paths
+from geomaps import catalog, paths
 
 SERVER = Path(server.__file__)
 
 
+# The server stops at once without these (editor/server.py main), as on a machine with no engine for it.
+@unittest.skipUnless(all(p.exists() for p in (catalog.CLI, catalog.COUNTIES_FILE, catalog.FONT_HOME)),
+                     "needs the engine, fonts and data of a workspace")
 class GuardTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
