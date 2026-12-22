@@ -14,7 +14,7 @@ python3 tests/page/run.py                       # the page's flows in the real w
 
 The JavaScript tests need nothing else. The Python tests read the prepared data: run
 `python3 packaging/fetch.py inputs` once first. Two of them (the server's guards and packs) start the server and
-need the Mac engine, `python3 packaging/fetch.py engine`; on Windows or Linux those two stop with an error. The page tests need macOS, the Swift compiler from
+need the Mac engine, `python3 packaging/fetch.py engine`; without it (on Windows or Linux) those two are skipped. The page tests need macOS, the Swift compiler from
 Apple's Command Line Tools and the development workspace (the engine, fonts and prepared data; see
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)). Run the tests that touch your change; drawing is checked
 by looking at the output, so say in the pull request what you looked at.
@@ -49,7 +49,7 @@ by looking at the output, so say in the pull request what you looked at.
 
 歡迎用 issue 回報問題或提建議（請用範本，寫上 Chalkmap 與 macOS 或 Windows 的版本）；較大的改動請先開 issue 討論。
 
-- 測試：`python3 -m unittest discover -s tests -t .`（第一次先跑 `python3 packaging/fetch.py inputs` 取得圖資；伺服器的兩組測試需要 Mac 版引擎）、`node --test tests/js/*.test.mjs`；頁面測試 `python3 tests/page/run.py` 需要 macOS、Swift 編譯器與開發用的工作區。
+- 測試：`python3 -m unittest discover -s tests -t .`（第一次先跑 `python3 packaging/fetch.py inputs` 取得圖資；伺服器的兩組測試需要 Mac 版引擎，沒有時會自動略過）、`node --test tests/js/*.test.mjs`；頁面測試 `python3 tests/page/run.py` 需要 macOS、Swift 編譯器與開發用的工作區。
 - 程式只用 Python 標準函式庫與原生 ES modules，請不要加相依套件。使用者會看到的文字用臺灣慣用的繁體中文。
 - commit 訊息用 Conventional Commits（`feat:`、`fix:`、`docs:`⋯），英文撰寫。
 - repo 裡**不放圖資與二進位檔**（圖資、字型、引擎、app、zip）。要內附的新圖資，授權必須允許再散布，並把機關、正式名稱、資料集編號、版本、授權、檢查碼與加工方式寫進 DATA-SOURCES.md。不能再散布的圖資只能做成「使用者自己安裝」，說明裡只寫機關、資料集名稱與編號，不放下載連結。
