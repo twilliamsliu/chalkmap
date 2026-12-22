@@ -8,3 +8,11 @@ dist/
 # .NET build output (shell/windows)
 shell/windows/bin/
 shell/windows/obj/
+
+# Editors and operating systems
+.idea/
+.vscode/
+.vs/
+*.user
+Thumbs.db
+desktop.ini
